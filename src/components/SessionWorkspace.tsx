@@ -358,12 +358,12 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
 
     if (sessions.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center h-full bg-canvas px-6">
-                <div className="w-full max-w-[400px] flex flex-col items-center text-center">
+            <div className="flex flex-col items-center h-full overflow-y-auto bg-canvas px-6">
+                <div className="w-full max-w-[520px] m-auto py-6 flex flex-col items-center text-center">
                     <img src="/logo.svg" alt="" className="w-16 h-16 object-contain mb-5" draggable={false} />
                     <h2 className="text-[18px] font-semibold tracking-tight text-fg">No open sessions</h2>
                     <p className="text-[14px] text-muted mt-1">Pick a host to open an SSH terminal or SFTP browser.</p>
-                    <div className="flex gap-2 mt-5">
+                    <div className="flex flex-wrap justify-center gap-2 mt-5">
                         <Button ref={plusRef} variant="primary" onClick={() => openPickerAt(plusRef.current)}>
                             <Plus size={14} /> New session
                         </Button>
@@ -380,7 +380,7 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                         )}
                     </div>
                     {recentHosts.length > 0 && (
-                        <div className="mt-10 w-full text-left">
+                        <div className="mt-8 w-full text-left">
                             <h3 className="px-1 mb-2 text-[13px] font-medium text-muted">Recent</h3>
                             <div className="rounded-xl border border-line bg-raised/60 p-1">
                                 {recentHosts.map(({ entry, host }) => (
@@ -388,16 +388,17 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                                         key={`${entry.type}-${entry.hostId}`}
                                         onClick={() => openSession(host.id, entry.type)}
                                         title={`Open ${entry.type === 'ssh' ? 'SSH terminal' : 'SFTP browser'} for ${host.label}`}
-                                        className="group w-full flex items-center gap-3 h-11 px-3 rounded-lg text-left hover:bg-hover transition-colors"
+                                        className="group w-full flex items-center gap-3 h-9 px-3 rounded-lg text-left hover:bg-hover transition-colors"
                                     >
                                         {entry.type === 'ssh' ? (
                                             <TerminalIcon size={15} className="text-ssh shrink-0" />
                                         ) : (
                                             <Folder size={15} className="text-sftp shrink-0" />
                                         )}
-                                        <span className="text-[14px] text-fg truncate min-w-0">{host.label}</span>
-                                        <span className="text-xs text-subtle font-mono shrink-0">
-                                            {host.username}@{host.address}
+                                        <span className="text-[14px] text-fg truncate shrink-0 max-w-[45%]">{host.label}</span>
+                                        <span className="text-xs text-subtle font-mono truncate min-w-0 flex-1">
+                                            {/* quick-connect hosts are already named user@host:port */}
+                                            {host.label.includes(host.address) ? '' : `${host.username}@${host.address}`}
                                         </span>
                                         <span className="ml-auto shrink-0 text-xs text-subtle tabular-nums">{timeAgo(entry.at)}</span>
                                     </button>
@@ -405,7 +406,7 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                             </div>
                         </div>
                     )}
-                    <dl className="mt-8 w-full grid grid-cols-[1fr_auto] gap-y-2 text-xs text-left rounded-xl border border-line bg-raised/60 px-4 py-3.5">
+                    <dl className="mt-6 w-full grid grid-cols-[1fr_auto] gap-y-2 text-xs text-left rounded-xl border border-line bg-raised/60 px-4 py-3.5">
                         {[
                             ['Command palette', 'Ctrl+Shift+P'],
                             ['New session', 'Ctrl+Shift+N'],

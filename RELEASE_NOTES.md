@@ -1,3 +1,11 @@
+# ShellLeap 1.0.1
+
+## Improved
+
+- Dragging files in an SFTP tab now shows what you're carrying: a label with the file name (or the number of files) follows the pointer.
+- The pane you drag onto is outlined and says where the files will go, for example "Drop to upload to /home/you/app". Dropping is refused on the pane the files came from.
+- The empty Sessions screen fits small windows: it scrolls instead of being cut off, the buttons wrap, and long host names no longer push the address off the edge.
+
 # ShellLeap 1.0.0
 
 ShellLeap 1.0 is a big step up from 0.1.3. The app has a new look, it is faster to get around with the keyboard, and long sessions no longer slow it down.

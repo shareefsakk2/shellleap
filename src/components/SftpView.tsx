@@ -196,6 +196,9 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     const [menu, setMenu] = useState<MenuState>({ visible: false, x: 0, y: 0, file: null, type: 'local' });
     // Selection is per pane; ctrl/cmd-click toggles, shift-click selects a range
     const [selected, setSelected] = useState<{ pane: Pane; names: string[] }>({ pane: 'local', names: [] });
+    /** Pane a drag started in, and the pane it is over: drives the drop highlight. */
+    const dragFrom = useRef<Pane | null>(null);
+    const [dropOn, setDropOn] = useState<Pane | null>(null);
     const selectionAnchor = useRef<string | null>(null);
 
     const [dialog, setDialog] = useState<{
@@ -855,10 +858,19 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         e.dataTransfer.setData('source', source);
         e.dataTransfer.setData('names', JSON.stringify(names));
         e.dataTransfer.setData('sessionId', sessionId);
+        e.dataTransfer.effectAllowed = 'copy';
+        e.dataTransfer.setDragImage(dragChip(names, source), 12, 12);
+        dragFrom.current = source;
+    };
+
+    const endDrag = () => {
+        dragFrom.current = null;
+        setDropOn(null);
     };
 
     const handleDrop = (e: React.DragEvent, target: Pane) => {
         e.preventDefault();
+        endDrag();
         const source = e.dataTransfer.getData('source');
         // Only drags from this tab's other pane
         if (!source || source === target || e.dataTransfer.getData('sessionId') !== sessionId) return;
@@ -871,9 +883,29 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         if (names.length) void startTransfer(target === 'remote' ? 'upload' : 'download', names);
     };
 
-    const handleDragOver = (e: React.DragEvent) => {
+    const handleDragOver = (e: React.DragEvent, target: Pane) => {
         e.preventDefault();
+        const ok = dragFrom.current !== null && dragFrom.current !== target && (target === 'local' || isConnected);
+        e.dataTransfer.dropEffect = ok ? 'copy' : 'none';
+        if (ok && dropOn !== target) setDropOn(target);
     };
+
+    const handleDragLeave = (e: React.DragEvent, target: Pane) => {
+        // Leaving for a child of the same pane is not leaving the pane
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        if (dropOn === target) setDropOn(null);
+    };
+
+    const dropHint = (target: Pane) =>
+        dropOn === target && (
+            <div className="pointer-events-none absolute inset-1.5 z-10 rounded-lg border-2 border-dashed border-sftp/70 bg-sftp/10 flex items-end justify-center pb-6">
+                <span className="flex items-center gap-2 rounded-lg bg-raised border border-line px-3 py-1.5 text-[13px] text-fg shadow-lg">
+                    {target === 'remote' ? <Upload size={14} className="text-sftp" /> : <Download size={14} className="text-sftp" />}
+                    {target === 'remote' ? 'Drop to upload to ' : 'Drop to download to '}
+                    <span className="font-mono text-xs text-muted truncate max-w-[220px]">{target === 'remote' ? remotePath : localPath}</span>
+                </span>
+            </div>
+        );
 
     const onContextMenu = (e: React.MouseEvent, file: FileEntry, type: Pane) => {
         e.preventDefault();
@@ -1144,6 +1176,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                         key={f.name}
                         draggable
                         onDragStart={(e) => handleDragStart(e, f, pane)}
+                        onDragEnd={endDrag}
                         onContextMenu={(e) => onContextMenu(e, f, pane)}
                         onClick={(e) => onRowClick(e, f, pane)}
                         className={rowClass(names.includes(f.name))}
@@ -1225,10 +1258,12 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             <div className="flex-1 flex min-h-0 divide-x divide-line">
                 {/* Local Pane */}
                 <div
-                    className="flex-1 min-w-0 flex flex-col"
-                    onDragOver={handleDragOver}
+                    className="relative flex-1 min-w-0 flex flex-col"
+                    onDragOver={(e) => handleDragOver(e, 'local')}
+                    onDragLeave={(e) => handleDragLeave(e, 'local')}
                     onDrop={(e) => handleDrop(e, 'local')}
                 >
+                    {dropHint('local')}
                     <div className="h-10 shrink-0 px-2 border-b border-line bg-surface flex items-center gap-1.5">
                         <span className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted shrink-0">
                             <HardDrive size={14} className="text-subtle" />
@@ -1276,10 +1311,12 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
 
                 {/* Remote Pane */}
                 <div
-                    className="flex-1 min-w-0 flex flex-col"
-                    onDragOver={handleDragOver}
+                    className="relative flex-1 min-w-0 flex flex-col"
+                    onDragOver={(e) => handleDragOver(e, 'remote')}
+                    onDragLeave={(e) => handleDragLeave(e, 'remote')}
                     onDrop={(e) => handleDrop(e, 'remote')}
                 >
+                    {dropHint('remote')}
                     <div className="h-10 shrink-0 px-2 border-b border-line bg-surface flex items-center gap-1.5">
                         <span className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted shrink-0">
                             <Server size={14} className="text-sftp" />
@@ -1554,4 +1591,24 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             />
         </div>
     );
+}
+
+/**
+ * A compact chip used as the drag image: the file name (or a count) with an arrow
+ * showing which way it will go. The browser's default is a faint copy of the whole row.
+ */
+function dragChip(names: string[], source: Pane): HTMLElement {
+    const el = document.createElement('div');
+    const label = names.length === 1 ? names[0] : `${names.length} items`;
+    el.textContent = `${source === 'local' ? '\u2191' : '\u2193'}  ${label}`;
+    Object.assign(el.style, {
+        position: 'fixed', top: '-1000px', left: '-1000px', padding: '6px 12px', borderRadius: '8px',
+        font: '500 13px/1.3 system-ui, sans-serif', whiteSpace: 'nowrap', maxWidth: '320px', overflow: 'hidden', textOverflow: 'ellipsis',
+        background: getComputedStyle(document.documentElement).getPropertyValue('--sftp').trim() || '#5fb2ff', color: '#0a0a0b',
+        boxShadow: '0 6px 20px rgba(0,0,0,.35)',
+    });
+    document.body.appendChild(el);
+    // The browser snapshots it during dragstart; remove it right after
+    setTimeout(() => el.remove(), 0);
+    return el;
 }

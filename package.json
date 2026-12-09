@@ -1,6 +1,6 @@
 {
   "name": "shell-leap",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Advanced SSH & SFTP Client",
   "author": "Shareef",
   "main": "dist/electron/main.js",
