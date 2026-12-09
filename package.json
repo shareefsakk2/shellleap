@@ -52,6 +52,7 @@
     "zustand": "^5.0.10"
   },
   "build": {
+    "npmRebuild": false,
     "appId": "com.shareef.shellleap",
     "productName": "ShellLeap",
     "icon": "build/icon.png",
