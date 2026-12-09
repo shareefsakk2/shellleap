@@ -2,9 +2,11 @@
 
 ![ShellLeap Logo](landing-page/public/logo.png)
 
-> **A beautiful, high-performance SSH & SFTP client with persistent sessions, secure keychain, and effortless tunneling.**
+> **A free SSH and SFTP client for Linux, Windows and Mac, with saved hosts, an encrypted vault, jump hosts and port forwarding.**
 
-ShellLeap is a next-generation terminal and file manager designed for modern DevOps workflows. Built with Electron, Next.js, and TypeScript, it transforms server management from a CLI chore into a seamless, visual experience.
+Website and downloads: **[shellleap.com](https://shellleap.com)**
+
+ShellLeap keeps your servers, keys and tunnels in one desktop app: terminal tabs and a two-pane SFTP file manager, with no account and no cloud sync. It is built with Electron, Next.js and TypeScript.
 
 ## ✨ Features
 
@@ -18,7 +20,7 @@ ShellLeap is a next-generation terminal and file manager designed for modern Dev
 
 ShellLeap is built to run everywhere you work:
 *   **🐧 Linux**: Available as `.deb` and `.AppImage`.
-*   **🍎 macOS**: Native `.dmg` support (Intel & Apple Silicon).
+*   **🍎 macOS**: `.dmg` for Apple silicon.
 *   **🪟 Windows**: Portable `.exe` setup.
 
 Download the latest version for your platform from the [Releases Page](https://github.com/shareefsakk2/shellleap/releases).
@@ -90,7 +92,13 @@ Contributions are welcome!
 
 ## 📄 License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+ShellLeap is **source-available** under the [PolyForm Shield License 1.0.0](LICENSE).
+
+- You may use it for free, for any purpose, including at work.
+- You may read, change and share the code, and use parts of it in your own projects.
+- You may **not** use it to build or sell a product that competes with ShellLeap (for example a rebranded or hosted SSH client).
+
+Copies of ShellLeap 0.1.3 and earlier were published with an MIT notice in this README; this licence applies to later versions. Third-party libraries keep their own licences.
 
 ---
 
