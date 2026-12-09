@@ -1,120 +1,371 @@
 import { ipcMain } from 'electron';
 import Client from 'ssh2-sftp-client';
 import { Client as SSHClient } from 'ssh2';
-import { readdir, stat } from 'fs/promises';
+import { Target, timingFrom, openChain, hopConfig, attachKeyboard, Deadline, describeError, ConnectContext } from './connect';
+import { promptsFor, cancelPrompts } from './prompts';
+import { readdir, stat, mkdir, writeFile, unlink } from 'fs/promises';
+import { createReadStream, createWriteStream } from 'fs';
+import { Transform, Readable, Writable } from 'stream';
+import { pipeline } from 'stream/promises';
 import { join } from 'path';
 import { homedir } from 'os';
+import { randomUUID } from 'crypto';
 
-// Map of active SFTP sessions
-// Stores the SFTP client and optionally the JumpHost connection (SSHClient) to close it later
-const sftpSessions = new Map<string, { sftp: Client; jumpConn?: SSHClient }>();
+/**
+ * One live SFTP connection. `alive` flips to false the moment the transport drops,
+ * so a dead client is never handed back to the renderer.
+ */
+interface SftpSession {
+    sftp: Client;
+    /** Jump-host connections, outermost first. */
+    jumps: SSHClient[];
+    alive: boolean;
+    /** Settles when the session is torn down, so operations stuck on a dead link can give up. */
+    lost: Promise<void>;
+    markLost: () => void;
+}
+
+function newSession(sftp: Client, jumps: SSHClient[]): SftpSession {
+    let markLost = () => {};
+    const lost = new Promise<void>((resolve) => { markLost = resolve; });
+    return { sftp, jumps, alive: false, lost, markLost };
+}
+
+const sftpSessions = new Map<string, SftpSession>();
+/** Connects still in progress, so a double click or remount joins the same attempt. */
+const pendingConnects = new Map<string, Promise<any>>();
+/** Bumped by every disconnect: a connect that finishes after one is thrown away. */
+const connectGeneration = new Map<string, number>();
+/** "Edit remote" file watchers, keyed `${id}:${remotePath}`. */
+const watchers = new Map<string, { close: () => void }>();
+
+
+function closeWatchers(id: string) {
+    for (const [key, watcher] of watchers) {
+        if (key.startsWith(`${id}:`)) {
+            try { watcher.close(); } catch { /* already closed */ }
+            watchers.delete(key);
+        }
+    }
+}
+
+/**
+ * Close an sftp client without ever hanging: a polite end first, then the socket is
+ * destroyed if the server does not answer (a half-dead link never sends 'close').
+ */
+async function closeClient(sftp?: Client) {
+    if (!sftp) return;
+    try {
+        await Promise.race([sftp.end(), new Promise((r) => setTimeout(r, 3000))]);
+    } catch { /* already closed */ }
+    try { (sftp as any).client?.destroy(); } catch { /* already gone */ }
+}
+
+function endJumps(jumps: SSHClient[]) {
+    [...jumps].reverse().forEach((j) => { try { j.end(); } catch { /* already closed */ } });
+}
+
+/** End a session's connections and forget it. Safe to call more than once. */
+async function teardown(id: string, session: SftpSession) {
+    session.alive = false;
+    session.markLost();
+    if (sftpSessions.get(id) === session) sftpSessions.delete(id);
+    closeWatchers(id);
+    await closeClient(session.sftp);
+    endJumps(session.jumps);
+}
+
+/** The session for `id`, or null when there is none or its connection has died. */
+function liveSession(id: string): SftpSession | null {
+    const session = sftpSessions.get(id);
+    if (!session) return null;
+    // ssh2-sftp-client clears `.sftp` once the channel is gone
+    if (!session.alive || !(session.sftp as any).sftp) {
+        void teardown(id, session);
+        return null;
+    }
+    return session;
+}
+
+const NO_SESSION = { success: false, error: 'Not connected', disconnected: true };
+
+/**
+ * Run an operation on a live session. If it fails because the link died underneath it,
+ * the renderer gets `disconnected: true` instead of a misleading file error.
+ */
+async function withSession(id: string, op: (session: SftpSession) => Promise<any>) {
+    const session = liveSession(id);
+    if (!session) return NO_SESSION;
+    const running = op(session);
+    // If the link dies mid-operation the library may never settle the call
+    running.catch(() => {});
+    try {
+        return await Promise.race([
+            running,
+            session.lost.then(() => { throw new Error('Connection lost'); }),
+        ]);
+    } catch (err: any) {
+        if (!liveSession(id)) return { ...NO_SESSION, error: 'Connection lost' };
+        return { success: false, error: friendlyError(err) };
+    }
+}
+
+const friendlyError = (err: any) => describeError(err);
+
+/* ------------------------------------------------------------------ */
+/* Transfers: cancellable by id                                        */
+/* ------------------------------------------------------------------ */
+
+interface Transfer {
+    id: string;
+    signal: AbortSignal;
+    cancel: () => void;
+}
+
+/** Running uploads and downloads, by transferId. */
+const transfers = new Map<string, Transfer>();
+const CANCELLED = { success: false, cancelled: true, error: 'Cancelled' };
+/**
+ * Read size for transfers. ssh2 issues one request per chunk and waits for it, so
+ * small chunks are slow (64 KB: ~2 MB/s on localhost; 2 MB: ~20 MB/s).
+ */
+const CHUNK = 2 * 1024 * 1024;
+/** Progress events per transfer are spaced at least this far apart (ms). */
+const PROGRESS_INTERVAL = 120;
+
+function beginTransfer(transferId?: string): Transfer {
+    const controller = new AbortController();
+    const transfer: Transfer = {
+        id: transferId || randomUUID(),
+        signal: controller.signal,
+        cancel: () => controller.abort(),
+    };
+    transfers.set(transfer.id, transfer);
+    return transfer;
+}
+
+function endTransfer(transfer: Transfer) {
+    if (transfers.get(transfer.id) === transfer) transfers.delete(transfer.id);
+}
+
+/**
+ * Resolves once a stream has released its file (or after `ms`, for one that never will).
+ * ssh2's streams skip the 'close' event when destroyed with an error but still set
+ * `isClosed` once the remote handle is closed, so check both.
+ */
+function closed(stream: Readable | Writable, ms = 5000) {
+    const done = () => (stream as any).isClosed === true || (stream as any).closed === true;
+    return new Promise<void>((resolve) => {
+        if (done()) return resolve();
+        const started = Date.now();
+        const poll = setInterval(() => {
+            if (done() || Date.now() - started > ms) finish();
+        }, 25);
+        const finish = () => {
+            clearInterval(poll);
+            stream.off('close', finish);
+            resolve();
+        };
+        stream.once('close', finish);
+    });
+}
+
+/**
+ * Pipe `reader` into `writer`, reporting progress. A cancel destroys both streams,
+ * waits for the destination to close, then removes the partial file. Returns
+ * CANCELLED for a cancel; throws for real failures so withSession reports them.
+ */
+async function runTransfer(opts: {
+    session: SftpSession;
+    transfer: Transfer;
+    reader: Readable;
+    writer: Writable;
+    total: number;
+    send: (payload: any) => void;
+    removePartial: () => Promise<void>;
+}) {
+    const { session, transfer, reader, writer, total, send, removePartial } = opts;
+    let transferred = 0;
+    let lastSent = 0;
+    const counter = new Transform({
+        transform(chunk: Buffer, _enc, cb) {
+            transferred += chunk.length;
+            const now = Date.now();
+            if (!transfer.signal.aborted && now - lastSent >= PROGRESS_INTERVAL) {
+                lastSent = now;
+                send({ transferred, total });
+            }
+            cb(null, chunk);
+        },
+    });
+    // The link died: release both ends (the library may never settle)
+    session.lost.then(() => { reader.destroy(); writer.destroy(); });
+    try {
+        await pipeline(reader, counter, writer, { signal: transfer.signal });
+        // The remote handle closes after 'finish'; wait so the file is complete on return
+        await closed(writer);
+        return { success: true, transferred };
+    } catch (err) {
+        reader.destroy();
+        writer.destroy();
+        if (!transfer.signal.aborted) throw err;
+        // Let the handle close first, or the file could be re-created after we delete it
+        await closed(writer);
+        if (session.alive) await removePartial().catch(() => {});
+        return CANCELLED;
+    }
+}
+
+/** The last progress event for a transfer: done, cancelled or failed. */
+function finishTransfer(result: any, send: (payload: any) => void, total: number) {
+    if (result.success) send({ transferred: total, total, status: 'done' });
+    else if (result.cancelled) send({ transferred: 0, total, status: 'cancelled' });
+    else send({ transferred: 0, total, status: 'error', error: result.error });
+}
+
+/* ------------------------------------------------------------------ */
+/* New folder / new file helpers                                       */
+/* ------------------------------------------------------------------ */
+
+function invalidName(name: unknown, local = false): string | null {
+    if (typeof name !== 'string' || !name.trim()) return 'Enter a name.';
+    if (name.includes('/')) return 'Names can’t contain “/”.';
+    if (local && process.platform === 'win32' && /[\\:*?"<>|]/.test(name)) return 'Names can’t contain \\ : * ? " < > or |.';
+    if (name === '.' || name === '..') return '“.” and “..” can’t be used as names.';
+    return null;
+}
+
+const existsMessage = (name: string) => `“${name}” already exists in this folder. Choose another name.`;
+
+function remoteJoin(dir: string, name: string) {
+    const base = (dir || '.').replace(/\/+$/, '');
+    return base ? `${base}/${name}` : `/${name}`;
+}
+
+function expandHome(path: string) {
+    if (path === '~') return homedir();
+    if (path.startsWith('~/')) return join(homedir(), path.slice(2));
+    return path;
+}
+
+function localCreateError(err: any, name: string) {
+    if (err?.code === 'EEXIST') return { success: false, exists: true, error: existsMessage(name) };
+    if (err?.code === 'EACCES' || err?.code === 'EPERM') return { success: false, error: 'Permission denied: you can’t create files in this folder.' };
+    if (err?.code === 'ENOENT') return { success: false, error: 'This folder no longer exists. Refresh and try again.' };
+    return { success: false, error: err?.message || 'Could not create it' };
+}
+
+function localPathError(err: any, path: string) {
+    if (err?.code === 'ENOENT') return `No such folder: ${path}`;
+    if (err?.code === 'ENOTDIR') return `Not a folder: ${path}`;
+    if (err?.code === 'EACCES' || err?.code === 'EPERM') return `Permission denied: ${path}`;
+    return err?.message || `Cannot open ${path}`;
+}
 
 export function setupSFTPHandlers() {
-    // Helper to resolve private key paths
-    const resolveConfigKeys = async (config: any): Promise<any> => {
-        const fs = require('fs/promises');
-        const newConfig = { ...config };
+    const connectSession = async (event: Electron.IpcMainInvokeEvent, id: string, config: Target, options: any) => {
+        const generation = connectGeneration.get(id) || 0;
+        const sender = event.sender;
+        const send = (channel: string, payload: any) => {
+            if (!sender.isDestroyed()) sender.send(channel, payload);
+        };
+        const ctx: ConnectContext = {};
+        const base = { timing: timingFrom(options), prompter: promptsFor(sender, id), ctx };
+        const target: Target = { ...config, port: Number(config.port) || 22 };
 
-        if (newConfig.privateKey && typeof newConfig.privateKey === 'string') {
-            // If it doesn't start with recognized PEM headers, assume it's a path
-            if (!newConfig.privateKey.includes('-----BEGIN')) {
-                try {
-                    const keyContent = await fs.readFile(newConfig.privateKey, 'utf8');
-                    newConfig.privateKey = keyContent;
-                } catch (e) {
-                    console.warn(`Failed to read private key from path ${newConfig.privateKey}:`, e);
+        let jumps: SSHClient[] = [];
+        let sftp: Client | undefined;
+        let deadline: Deadline | undefined;
+        try {
+            const chain = await openChain(target, base);
+            jumps = chain.jumps;
+
+            const session = newSession(undefined as any, jumps);
+            // Fires once when the transport goes away while the session is registered
+            const onDrop = (message: string) => {
+                if (!session.alive) return;
+                const registered = sftpSessions.get(id) === session;
+                void teardown(id, session);
+                if (registered) {
+                    console.log(`[SFTP] ${id} dropped: ${message}`);
+                    send(`sftp-closed-${id}`, { reason: 'lost', message });
                 }
-            }
-        }
+            };
 
-        if (newConfig.jumpHost) {
-            newConfig.jumpHost = await resolveConfigKeys(newConfig.jumpHost);
-        }
-
-        return newConfig;
-    };
-
-    // Helper to establish connection (possibly via jump host)
-    const establishConnection = async (conf: any): Promise<{ socket?: any; jumpConn?: SSHClient }> => {
-        if (conf.jumpHost) {
-            console.log(`[SFTP] Connecting to Jump Host: ${conf.jumpHost.host}`);
-
-            return new Promise((resolve, reject) => {
-                const jumpConn = new SSHClient();
-
-                jumpConn.on('ready', () => {
-                    console.log('[SFTP] Jump Host Connected');
-                    jumpConn.forwardOut(
-                        '127.0.0.1', 0,
-                        conf.host, conf.port,
-                        (err, stream) => {
-                            if (err) {
-                                jumpConn.end();
-                                return reject(err);
-                            }
-                            console.log('[SFTP] Tunnel established to target');
-                            resolve({ socket: stream, jumpConn });
-                        }
-                    );
-                })
-                    .on('error', (err) => {
-                        reject(err);
-                    })
-                    .connect({ ...conf.jumpHost, tryKeyboard: true });
+            sftp = new Client(`sftp-${id}`, {
+                error: (err: unknown) => onDrop((err as Error)?.message || 'Connection error'),
+                end: () => onDrop('Connection closed by server'),
+                close: () => onDrop('Connection lost'),
             });
-        }
+            session.sftp = sftp;
+            const ssh: SSHClient = (sftp as any).client;
+            const client = sftp;
+            deadline = new Deadline(base.timing.readyTimeout, () => {
+                ctx.failure ||= `Timed out: ${target.host} did not finish logging in`;
+                try { ssh.destroy(); } catch { /* gone */ }
+            });
+            const opts = { ...base, sock: chain.sock };
+            attachKeyboard(ssh, target, opts, deadline);
+            // The library swallows drops that happen mid-operation; the raw client always reports them
+            ssh.on('close', () => onDrop('Connection lost'));
+            jumps.forEach((j) => j.on('close', () => onDrop('Jump host connection lost')));
 
-        // Direct connection
-        return { socket: undefined };
+            await client.connect(await hopConfig(target, opts, deadline));
+            deadline.clear();
+            const cwd = await client.cwd();
+
+            // Disconnected (or the tab closed) while we were connecting
+            if ((connectGeneration.get(id) || 0) !== generation) {
+                await teardown(id, session);
+                return { success: false, cancelled: true, error: 'Cancelled' };
+            }
+
+            session.alive = true;
+            const previous = sftpSessions.get(id);
+            if (previous && previous !== session) await teardown(id, previous);
+            sftpSessions.set(id, session);
+            return { success: true, cwd };
+        } catch (err: any) {
+            deadline?.clear();
+            console.error('[SFTP] Connect failed:', err?.message);
+            await closeClient(sftp);
+            endJumps(jumps);
+            if ((connectGeneration.get(id) || 0) !== generation) return { success: false, cancelled: true, error: 'Cancelled' };
+            return { success: false, error: describeError(err, ctx) };
+        }
     };
 
     // Connect SFTP
-    ipcMain.handle('sftp-connect', async (event, { id, config }) => {
-        try {
-            // Re-use session if still connected
-            if (sftpSessions.has(id)) {
-                console.log(`[SFTP] Re-using existing session for ${id}`);
-                return { success: true, reattached: true };
-            }
+    ipcMain.handle('sftp-connect', async (event, { id, config, options }) => {
+        if (liveSession(id)) return { success: true, reattached: true };
 
-            const resolvedConfig = await resolveConfigKeys(config);
+        const inFlight = pendingConnects.get(id);
+        if (inFlight) return inFlight;
 
-            const { socket, jumpConn } = await establishConnection(resolvedConfig);
-
-            const sftp = new Client();
-
-            // If we have a socket (tunnel), use it. Otherwise standard connect.
-            const connectOptions = socket
-                ? { ...resolvedConfig, sock: socket }
-                : resolvedConfig;
-
-            await sftp.connect(connectOptions);
-            const cwd = await sftp.cwd();
-
-            sftpSessions.set(id, { sftp, jumpConn });
-            return { success: true, cwd };
-        } catch (err: any) {
-            console.error('SFTP Connect Error:', err);
-            return { success: false, error: err.message };
-        }
+        const attempt = connectSession(event, id, config, options).finally(() => {
+            if (pendingConnects.get(id) === attempt) pendingConnects.delete(id);
+        });
+        pendingConnects.set(id, attempt);
+        return attempt;
     });
 
     // List Remote Files
-    ipcMain.handle('sftp-list-remote', async (event, { id, path }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-        try {
-            const list = await session.sftp.list(path || '.');
-            return { success: true, data: list };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
-    });
+    // `path` in the answer is the folder's absolute path, so typed relative paths and ~ resolve
+    ipcMain.handle('sftp-list-remote', (event, { id, path }) =>
+        withSession(id, async ({ sftp }) => {
+            let wanted: string = (path || '.').trim() || '.';
+            if (wanted === '~') wanted = '.';
+            else if (wanted.startsWith('~/')) wanted = '.' + wanted.slice(1);
+            const data = await sftp.list(wanted);
+            const resolved = await sftp.realPath(wanted).catch(() => wanted);
+            return { success: true, data, path: resolved };
+        })
+    );
 
     // List Local Files
     ipcMain.handle('sftp-list-local', async (event, { path }) => {
         try {
-            const targetPath = path || homedir();
+            const targetPath = expandHome(path || homedir());
             const files = await readdir(targetPath);
             const data = await Promise.all(files.map(async (file) => {
                 try {
@@ -131,124 +382,166 @@ export function setupSFTPHandlers() {
             }));
             return { success: true, data: data.filter(Boolean), currentPath: targetPath };
         } catch (err: any) {
-            return { success: false, error: err.message };
+            return { success: false, error: localPathError(err, path || homedir()) };
         }
     });
 
+    // Progress goes to every SFTP tab, so each payload names the session and transfer it belongs to
+    const progressSender = (event: Electron.IpcMainInvokeEvent, id: string, base: Record<string, any>) => (payload: any) => {
+        if (!event.sender.isDestroyed()) event.sender.send('sftp-transfer-progress', { id, ...base, ...payload });
+    };
+
     // Upload File
-    ipcMain.handle('sftp-upload', async (event, { id, localPath, remotePath }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
+    ipcMain.handle('sftp-upload', async (event, { id, localPath, remotePath, transferId }) => {
         if (!localPath) return { success: false, error: 'Local path is required' };
-
+        const transfer = beginTransfer(transferId);
+        const send = progressSender(event, id, { transferId: transfer.id, type: 'upload', file: remotePath });
+        let total = 0;
         try {
-            const fs = require('fs');
-            const { stat } = require('fs/promises');
-            const stats = await stat(localPath);
-            const totalSize = stats.size;
-            let transferred = 0;
-
-            const stream = fs.createReadStream(localPath);
-
-            stream.on('data', (chunk: Buffer) => {
-                transferred += chunk.length;
-                event.sender.send('sftp-transfer-progress', {
-                    type: 'upload',
-                    file: remotePath,
-                    transferred,
-                    total: totalSize
+            const result = await withSession(id, async (session) => {
+                const info = await stat(localPath);
+                if (info.isDirectory()) return { success: false, error: 'This is a folder. Only files can be transferred.' };
+                total = info.size;
+                if (transfer.signal.aborted) return CANCELLED;
+                const reader = createReadStream(localPath, { highWaterMark: CHUNK });
+                const writer = session.sftp.createWriteStream(remotePath);
+                return runTransfer({
+                    session, transfer, reader, writer, total, send,
+                    removePartial: () => session.sftp.delete(remotePath).then(() => {}),
                 });
             });
-
-            await session.sftp.put(stream, remotePath);
-            return { success: true };
-        } catch (err: any) {
-            return { success: false, error: err.message };
+            finishTransfer(result, send, total);
+            return result;
+        } finally {
+            endTransfer(transfer);
         }
     });
 
     // Download File
-    ipcMain.handle('sftp-download', async (event, { id, remotePath, localPath }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-
+    ipcMain.handle('sftp-download', async (event, { id, remotePath, localPath, transferId }) => {
+        if (!localPath) return { success: false, error: 'Local path is required' };
+        const transfer = beginTransfer(transferId);
+        const send = progressSender(event, id, { transferId: transfer.id, type: 'download', file: remotePath });
+        let total = 0;
+        let created = false;
         try {
-            const fs = require('fs');
-            const { PassThrough } = require('stream');
-
-            const stats = await session.sftp.stat(remotePath);
-            const totalSize = stats.size;
-            let transferred = 0;
-
-            const writeStream = fs.createWriteStream(localPath);
-            const tracker = new PassThrough();
-
-            tracker.on('data', (chunk: Buffer) => {
-                transferred += chunk.length;
-                event.sender.send('sftp-transfer-progress', {
-                    type: 'download',
-                    file: remotePath,
-                    transferred,
-                    total: totalSize
+            const result = await withSession(id, async (session) => {
+                const info = await session.sftp.stat(remotePath);
+                if (info.isDirectory) return { success: false, error: 'This is a folder. Only files can be transferred.' };
+                total = info.size;
+                if (transfer.signal.aborted) return CANCELLED;
+                const reader = session.sftp.createReadStream(remotePath, { highWaterMark: CHUNK });
+                const writer = createWriteStream(localPath);
+                created = true;
+                return runTransfer({
+                    session, transfer, reader, writer, total, send,
+                    removePartial: () => unlink(localPath),
                 });
             });
-
-            tracker.pipe(writeStream);
-
-            await session.sftp.get(remotePath, tracker);
-            return { success: true };
-        } catch (err: any) {
-            return { success: false, error: err.message };
+            // Don't leave a half-written file behind (a cancel has already removed it)
+            if (!result.success && !result.cancelled && created) await unlink(localPath).catch(() => {});
+            finishTransfer(result, send, total);
+            return result;
+        } finally {
+            endTransfer(transfer);
         }
     });
 
-    // Disconnect
-    ipcMain.handle('sftp-disconnect', async (event, { id }) => {
-        const session = sftpSessions.get(id);
-        if (session) {
-            try {
-                await session.sftp.end();
-            } catch (e) { console.warn('Error closing SFTP:', e); }
+    // Cancel a running upload or download. The transfer itself answers with `cancelled: true`.
+    ipcMain.handle('sftp-cancel-transfer', (event, { transferId }) => {
+        const transfer = transfers.get(transferId);
+        if (!transfer) return { success: false, error: 'That transfer has already finished' };
+        transfer.cancel();
+        return { success: true };
+    });
 
-            if (session.jumpConn) {
-                try {
-                    session.jumpConn.end();
-                } catch (e) { console.warn('Error closing JumpConn:', e); }
-            }
-            sftpSessions.delete(id);
+    // New remote folder in `dir`
+    ipcMain.handle('sftp-mkdir', (event, { id, dir, name }) => {
+        const invalid = invalidName(name);
+        if (invalid) return { success: false, error: invalid };
+        const path = remoteJoin(dir, name);
+        return withSession(id, async ({ sftp }) => {
+            if (await sftp.exists(path)) return { success: false, exists: true, error: existsMessage(name) };
+            await sftp.mkdir(path, false);
+            return { success: true, path };
+        });
+    });
+
+    // New empty remote file in `dir`; never replaces an existing one
+    ipcMain.handle('sftp-new-file', (event, { id, dir, name }) => {
+        const invalid = invalidName(name);
+        if (invalid) return { success: false, error: invalid };
+        const path = remoteJoin(dir, name);
+        return withSession(id, async ({ sftp }) => {
+            if (await sftp.exists(path)) return { success: false, exists: true, error: existsMessage(name) };
+            const raw = (sftp as any).sftp;
+            await new Promise<void>((resolve, reject) => {
+                // 'wx' = create exclusively: fails rather than truncating a file that appeared meanwhile
+                raw.open(path, 'wx', (err: any, handle: Buffer) => {
+                    if (err) return reject(err);
+                    raw.close(handle, (closeErr: any) => (closeErr ? reject(closeErr) : resolve()));
+                });
+            });
+            return { success: true, path };
+        });
+    });
+
+    // New local folder in `dir`
+    ipcMain.handle('local-mkdir', async (event, { dir, name }) => {
+        const invalid = invalidName(name, true);
+        if (invalid) return { success: false, error: invalid };
+        const path = join(expandHome(dir || homedir()), name);
+        try {
+            await mkdir(path);
+            return { success: true, path };
+        } catch (err: any) {
+            return localCreateError(err, name);
         }
+    });
+
+    // New empty local file in `dir`; never replaces an existing one
+    ipcMain.handle('local-new-file', async (event, { dir, name }) => {
+        const invalid = invalidName(name, true);
+        if (invalid) return { success: false, error: invalid };
+        const path = join(expandHome(dir || homedir()), name);
+        try {
+            await writeFile(path, '', { flag: 'wx' });
+            return { success: true, path };
+        } catch (err: any) {
+            return localCreateError(err, name);
+        }
+    });
+
+    // Disconnect (also cancels a connect that is still in progress)
+    ipcMain.handle('sftp-disconnect', async (event, { id }) => {
+        connectGeneration.set(id, (connectGeneration.get(id) || 0) + 1);
+        // A connect right after this must start fresh, not join the cancelled attempt
+        pendingConnects.delete(id);
+        cancelPrompts(id);
+        const session = sftpSessions.get(id);
+        if (session) await teardown(id, session);
+        closeWatchers(id);
         return true;
     });
 
     // --- Context Menu Actions ---
 
     // Remote Delete
-    ipcMain.handle('sftp-delete', async (event, { id, path, isDir }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-        try {
-            if (isDir) {
-                await session.sftp.rmdir(path, true); // recursive
-            } else {
-                await session.sftp.delete(path);
-            }
+    ipcMain.handle('sftp-delete', (event, { id, path, isDir }) =>
+        withSession(id, async ({ sftp }) => {
+            if (isDir) await sftp.rmdir(path, true); // recursive
+            else await sftp.delete(path);
             return { success: true };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
-    });
+        })
+    );
 
     // Remote Rename
-    ipcMain.handle('sftp-rename', async (event, { id, oldPath, newPath }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-        try {
-            await session.sftp.rename(oldPath, newPath);
+    ipcMain.handle('sftp-rename', (event, { id, oldPath, newPath }) =>
+        withSession(id, async ({ sftp }) => {
+            await sftp.rename(oldPath, newPath);
             return { success: true };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
-    });
+        })
+    );
 
     // Local Rename
     ipcMain.handle('local-rename', async (event, { oldPath, newPath }) => {
@@ -261,72 +554,84 @@ export function setupSFTPHandlers() {
         }
     });
 
-    const watchers = new Map<string, any>();
-
     // Open Remote File and Sync Changes
-    ipcMain.handle('sftp-open-remote', async (event, { id, remotePath, fileName }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-        try {
+    ipcMain.handle('sftp-open-remote', (event, { id, remotePath, fileName }) =>
+        withSession(id, async ({ sftp }) => {
             const fs = require('fs');
             const os = require('os');
             const { shell } = require('electron');
             const tempDir = join(os.tmpdir(), 'shellleap_sync_' + id);
-            if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
-
+            fs.mkdirSync(tempDir, { recursive: true });
             const localPath = join(tempDir, fileName);
 
-            // Download using stream (get mechanism handles it if we pass stream?)
-            // Actually sftp.get(remote, local) is fine for initial download usually, 
-            // but let's be consistent.
-            // But for download, passing a path string to get() triggers fastGet which we said might be risky?
-            // Let's use the same stream approach as sftp-download
-            const { PassThrough } = require('stream');
+            // Download fully (flushed) before handing the file to the editor
             const writeStream = fs.createWriteStream(localPath);
-            await session.sftp.get(remotePath, writeStream);
-
+            const flushed = new Promise<void>((resolve, reject) => {
+                writeStream.once('finish', resolve);
+                writeStream.once('error', reject);
+            });
+            await sftp.get(remotePath, writeStream);
+            await flushed;
             await shell.openPath(localPath);
 
+            const send = (payload: any) => {
+                if (!event.sender.isDestroyed()) event.sender.send('sftp-sync-status', payload);
+            };
             const watcherKey = `${id}:${remotePath}`;
-            if (watchers.has(watcherKey)) watchers.get(watcherKey).close();
+            watchers.get(watcherKey)?.close();
 
-            let isSyncing = false;
-            const watcher = fs.watch(localPath, async (eventType: string) => {
-                if (eventType === 'change' && !isSyncing) {
-                    isSyncing = true;
+            let timer: NodeJS.Timeout | null = null;
+            let syncing = false;
+            let again = false;
+            const sync = async () => {
+                if (syncing) { again = true; return; }
+                syncing = true;
+                try {
+                    // Look the session up each time: the link may have been re-established since
+                    const live = liveSession(id);
+                    if (!live) throw new Error('Not connected, changes not uploaded');
+                    const readStream = fs.createReadStream(localPath);
                     try {
-                        // Debounce slightly
-                        await new Promise(r => setTimeout(r, 500));
-
-                        // Upload using stream logic to avoid fastPut issues
-                        const readStream = fs.createReadStream(localPath);
-                        await session.sftp.put(readStream, remotePath);
-
-                        event.sender.send('sftp-sync-status', { id, remotePath, status: 'synced' });
-                    } catch (e: any) {
-                        event.sender.send('sftp-sync-status', { id, remotePath, status: 'error', error: e.message });
-                    } finally { isSyncing = false; }
+                        await live.sftp.put(readStream, remotePath);
+                    } finally {
+                        readStream.destroy();
+                    }
+                    send({ id, remotePath, status: 'synced' });
+                } catch (e: any) {
+                    send({ id, remotePath, status: 'error', error: friendlyError(e) });
+                } finally {
+                    syncing = false;
+                    // A save landed while uploading: send the newer copy too
+                    if (again) { again = false; void sync(); }
                 }
+            };
+            // Watch the folder, not the file: many editors save by writing a new file and
+            // renaming it over the old one, which silently ends a per-file watch.
+            // Editors also fire several events per save; upload once things settle.
+            const watcher = fs.watch(tempDir, (_evt: string, changed: string | null) => {
+                if (changed && changed !== fileName) return;
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(() => { timer = null; void sync(); }, 500);
             });
-            watchers.set(watcherKey, watcher);
+            watchers.set(watcherKey, {
+                close: () => {
+                    if (timer) clearTimeout(timer);
+                    watcher.close();
+                },
+            });
             return { success: true, localPath };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
-    });
+        })
+    );
 
     // Remote Chmod
-    ipcMain.handle('sftp-chmod', async (event, { id, path, mode }) => {
-        const session = sftpSessions.get(id);
-        if (!session) return { success: false, error: 'No active session' };
-        try {
+    ipcMain.handle('sftp-chmod', (event, { id, path, mode }) =>
+        withSession(id, async ({ sftp }) => {
             const finalMode = typeof mode === 'string' ? parseInt(mode, 8) : mode;
-            await session.sftp.chmod(path, finalMode);
+            if (!Number.isInteger(finalMode)) return { success: false, error: 'Permissions must be an octal number like 755' };
+            await sftp.chmod(path, finalMode);
             return { success: true };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
-    });
+        })
+    );
 
     // Local Delete
     ipcMain.handle('local-delete', async (event, { path }) => {

@@ -1,13 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { useHostStore, Host } from '@/stores/hostStore';
+import { useHostStore, Host, Tunnel, HOST_COLORS } from '@/stores/hostStore';
 import { useIdentityStore } from '@/stores/identityStore';
-import { Monitor, Globe, User, Lock, Server, ArrowRight, Folder } from 'lucide-react';
+import clsx from 'clsx';
+import { ArrowRight, Plus, X, Check } from 'lucide-react';
+import { Button, Field, IconButton, Input, inputClass, cn, Select, Toggle } from './ui';
+import { hostColorClass } from '@/lib/hostColors';
 
 interface HostFormProps {
     onClose: () => void;
     initialData?: Host;
+}
+
+/** Plain-language explanation of what a forward does. */
+function describeTunnel(t: Tunnel) {
+    const dst = `${t.dstHost || 'localhost'}:${t.dstPort || '?'}`;
+    if (t.type === 'local') return `localhost:${t.srcPort} on this computer reaches ${dst} as seen from the server.`;
+    if (t.type === 'remote') return `Port ${t.srcPort} on the server reaches ${dst} on this computer.`;
+    return `SOCKS5 proxy on localhost:${t.srcPort}. Point a browser or tool at it to browse from the server.`;
 }
 
 export function HostForm({ onClose, initialData }: HostFormProps) {
@@ -15,6 +26,7 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
     const updateHost = useHostStore((state: any) => state.updateHost);
     const identities = useIdentityStore((state: any) => state.identities);
     const groups = useHostStore((state: any) => state.groups);
+    const hosts = useHostStore((state: any) => state.hosts);
 
     const [formData, setFormData] = useState<Partial<Host>>(
         initialData || {
@@ -26,6 +38,14 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
             tunnels: []
         }
     );
+
+    const setTunnels = (tunnels: Tunnel[]) => setFormData({ ...formData, tunnels });
+    const updateTunnel = (idx: number, patch: Partial<Tunnel>) =>
+        setTunnels((formData.tunnels || []).map((t, i) => (i === idx ? { ...t, ...patch } : t)));
+    const updateEnv = (idx: number, patch: Partial<{ key: string; value: string }>) =>
+        setFormData({ ...formData, env: (formData.env || []).map((v, i) => (i === idx ? { ...v, ...patch } : v)) });
+    const tunnelInput = (extra: string) =>
+        cn('h-7 rounded-md bg-canvas border border-line px-2 font-mono text-xs text-fg focus:border-accent/70 focus:outline-none', extra);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -41,207 +61,280 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-4">
-                <div className="relative">
-                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1 block">Alias</label>
-                    <div className="relative">
-                        <Monitor className="absolute left-3 top-2.5 text-gray-500 w-4 h-4" />
-                        <input
+                <Field label="Name">
+                    <Input
+                        type="text"
+                        value={formData.label}
+                        onChange={(e) => setFormData({ ...formData, label: e.target.value })}
+                        placeholder="Production server"
+                        required
+                    />
+                </Field>
+
+                <div className="grid grid-cols-[1fr_96px] gap-4">
+                    <Field label="Address">
+                        <Input
                             type="text"
-                            value={formData.label}
-                            onChange={(e) => setFormData({ ...formData, label: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all font-medium"
-                            placeholder="Production Server"
+                            value={formData.address}
+                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                            className="font-mono"
+                            placeholder="192.168.1.1"
+                            spellCheck={false}
                             required
                         />
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                    <div className="col-span-2 relative">
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Hostname / IP</label>
-                        <div className="relative">
-                            <Globe className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                            <input
-                                type="text"
-                                value={formData.address}
-                                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                                className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all font-mono text-sm"
-                                placeholder="192.168.1.1"
-                                required
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Port</label>
-                        <input
+                    </Field>
+                    <Field label="Port">
+                        <Input
                             type="number"
                             value={formData.port}
                             onChange={(e) => setFormData({ ...formData, port: parseInt(e.target.value) })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 px-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all font-mono text-sm"
+                            className="font-mono"
                             placeholder="22"
                         />
-                    </div>
+                    </Field>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                    <div className="relative">
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Username</label>
-                        <div className="relative">
-                            <User className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                            <input
-                                type="text"
-                                value={formData.username}
-                                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                                className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all text-sm font-medium"
-                                placeholder="root"
-                            />
-                        </div>
-                    </div>
-                    <div className="relative">
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Group</label>
-                        <select
-                            value={formData.groupId || ''}
-                            onChange={(e) => setFormData({ ...formData, groupId: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 px-3 text-white focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all text-sm h-[42px] appearance-none"
-                        >
-                            <option value="">No Group</option>
-                            {groups.map((g: any) => (
-                                <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                        </select>
-                    </div>
+                    <Field label="Username">
+                        <Input
+                            type="text"
+                            value={formData.username}
+                            onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                            placeholder="root"
+                            spellCheck={false}
+                        />
+                    </Field>
+                    <Field label="Identity">
+                        <Select
+                            aria-label="Identity"
+                            value={formData.identityId || ''}
+                            onChange={(v) => setFormData({ ...formData, identityId: v })}
+                            options={[
+                                { value: '', label: 'None' },
+                                ...identities.map((id: any) => ({ value: id.id, label: id.label, hint: id.type === 'key' ? 'Key' : id.type === 'agent' ? 'Agent' : 'Password' })),
+                            ]}
+                        />
+                    </Field>
                 </div>
 
-                <div className="relative">
-                    <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Default Path (Optional)</label>
-                    <div className="relative">
-                        <Folder className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                        <input
+                <div className="grid grid-cols-2 gap-4">
+                    <Field label="Group">
+                        <Select
+                            aria-label="Group"
+                            value={formData.groupId || ''}
+                            onChange={(v) => setFormData({ ...formData, groupId: v })}
+                            options={[{ value: '', label: 'No group' }, ...groups.map((g: any) => ({ value: g.id, label: g.name }))]}
+                        />
+                    </Field>
+                    <Field label="Default path" hint="Optional. Opened first in SFTP.">
+                        <Input
                             type="text"
                             value={formData.defaultPath || ''}
                             onChange={(e) => setFormData({ ...formData, defaultPath: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all text-sm font-medium font-mono"
+                            className="font-mono"
                             placeholder="/var/www/html"
+                            spellCheck={false}
                         />
-                    </div>
+                    </Field>
+                </div>
+            </div>
+
+            <div className="border-t border-line pt-5 space-y-4">
+                <div>
+                    <h4 className="text-[14px] font-semibold text-fg">Network and tunneling</h4>
+                    <p className="text-xs text-subtle mt-0.5">Reach this host through another one, or forward ports over the connection.</p>
                 </div>
 
-                <div className="relative">
-                    <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Identity</label>
-                    <div className="relative">
-                        <Lock className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                        <select
-                            value={formData.identityId || ''}
-                            onChange={(e) => setFormData({ ...formData, identityId: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all appearance-none text-sm"
-                        >
-                            <option value="">Select Identity...</option>
-                            {identities.map((id: any) => (
-                                <option key={id.id} value={id.id}>{id.label}</option>
+                <Field label="Jump host">
+                    <Select
+                        aria-label="Jump host"
+                        value={formData.jumpHostId || ''}
+                        onChange={(v) => setFormData({ ...formData, jumpHostId: v })}
+                        options={[
+                            { value: '', label: 'None (direct connection)' },
+                            ...hosts.filter((h: any) => h.id !== initialData?.id).map((h: any) => ({ value: h.id, label: h.label, hint: h.address })),
+                        ]}
+                    />
+                </Field>
+
+                <div>
+                    <div className="flex items-center justify-between mb-1">
+                        <span className="text-[13px] font-medium text-fg/85">Port forwards</span>
+                        <div className="flex gap-1">
+                            {(
+                                [
+                                    ['local', 'Local', { type: 'local', srcPort: 8080, dstHost: 'localhost', dstPort: 80 }],
+                                    ['remote', 'Remote', { type: 'remote', srcPort: 9000, dstHost: 'localhost', dstPort: 3000 }],
+                                    ['dynamic', 'SOCKS', { type: 'dynamic', srcPort: 1080 }],
+                                ] as const
+                            ).map(([key, label, preset]) => (
+                                <Button key={key} size="sm" variant="ghost" onClick={() => setTunnels([...(formData.tunnels || []), { ...preset }])}>
+                                    <Plus size={14} /> {label}
+                                </Button>
                             ))}
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <div className="border-t border-[#2C2C2E] pt-6">
-                <div className="flex items-center justify-between mb-4">
-                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                        <Server size={14} className="text-[#8E8E93]" />
-                        Network & Tunneling
-                    </h4>
-                </div>
-
-
-                <div className="space-y-4">
-                    <div>
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Jump Host</label>
-                        <select
-                            value={formData.jumpHostId || ''}
-                            onChange={(e) => setFormData({ ...formData, jumpHostId: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl p-2.5 text-white focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all text-sm appearance-none"
-                        >
-                            <option value="">None (Direct Connection)</option>
-                            {useHostStore((state: any) => state.hosts)
-                                .filter((h: any) => h.id !== initialData?.id)
-                                .map((h: any) => (
-                                    <option key={h.id} value={h.id}>
-                                        {h.label} ({h.address})
-                                    </option>
-                                ))}
-                        </select>
-                    </div>
-
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider">Port Forwards</label>
-                            <div className="flex gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setFormData({ ...formData, tunnels: [...(formData.tunnels || []), { type: 'dynamic', srcPort: 1080 }] as any })}
-                                    className="text-[10px] bg-white/5 text-white px-2.5 py-1 rounded-md hover:bg-white/10 transition-colors uppercase font-bold tracking-widest border border-white/5"
-                                >
-                                    + Dynamic
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setFormData({ ...formData, tunnels: [...(formData.tunnels || []), { type: 'local', srcPort: 8080, dstHost: 'localhost', dstPort: 80 }] as any })}
-                                    className="text-[10px] bg-white/5 text-white px-2.5 py-1 rounded-md hover:bg-white/10 transition-colors uppercase font-bold tracking-widest border border-white/5"
-                                >
-                                    + Local
-                                </button>
-                            </div>
                         </div>
-
-                        {(formData.tunnels && formData.tunnels.length > 0) ? (
-                            <div className="space-y-2">
-                                {formData.tunnels.map((tunnel: any, idx: number) => (
-                                    <div key={idx} className="flex items-center gap-3 bg-black border border-[#2C2C2E] p-2.5 rounded-lg text-sm group">
-                                        <span className="uppercase text-[10px] font-bold text-black bg-white px-1.5 py-0.5 rounded">{tunnel.type}</span>
-                                        <div className="flex items-center gap-2 font-mono text-[#8E8E93]">
-                                            <span>{tunnel.srcPort}</span>
-                                            <ArrowRight size={12} className="text-[#505055]" />
-                                            <span>{tunnel.dstHost || 'SOCKS'}:{tunnel.dstPort || ''}</span>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const newTunnels = [...(formData.tunnels!)];
-                                                newTunnels.splice(idx, 1);
-                                                setFormData({ ...formData, tunnels: newTunnels });
-                                            }}
-                                            className="ml-auto text-[#505055] hover:text-red-400 transition-colors"
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="text-center py-4 bg-black/50 rounded-xl border border-dashed border-[#2C2C2E] text-xs text-[#505055]">
-                                No active port forwarding rules.
-                            </div>
-                        )}
                     </div>
+
+                    {formData.tunnels && formData.tunnels.length > 0 ? (
+                        <div className="rounded-lg border border-line divide-y divide-line bg-field">
+                            {formData.tunnels.map((t, idx) => (
+                                <div key={idx} className="px-3 py-2.5 space-y-1.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-16 shrink-0 rounded-md py-0.5 bg-raised text-muted text-xs text-center">
+                                            {t.type === 'dynamic' ? 'SOCKS' : t.type === 'local' ? 'Local' : 'Remote'}
+                                        </span>
+                                        <input
+                                            aria-label={t.type === 'remote' ? 'Server port' : 'Port on this computer'}
+                                            value={t.srcPort || ''}
+                                            onChange={(e) => updateTunnel(idx, { srcPort: parseInt(e.target.value) || 0 })}
+                                            className={tunnelInput('w-[72px]')}
+                                            inputMode="numeric"
+                                        />
+                                        {t.type !== 'dynamic' && (
+                                            <>
+                                                <ArrowRight size={13} className="text-subtle shrink-0" />
+                                                <input
+                                                    aria-label="Destination host"
+                                                    value={t.dstHost || ''}
+                                                    onChange={(e) => updateTunnel(idx, { dstHost: e.target.value })}
+                                                    className={tunnelInput('flex-1 min-w-0')}
+                                                    placeholder="localhost"
+                                                    spellCheck={false}
+                                                />
+                                                <span className="text-subtle text-xs">:</span>
+                                                <input
+                                                    aria-label="Destination port"
+                                                    value={t.dstPort || ''}
+                                                    onChange={(e) => updateTunnel(idx, { dstPort: parseInt(e.target.value) || 0 })}
+                                                    className={tunnelInput('w-[64px]')}
+                                                    inputMode="numeric"
+                                                />
+                                            </>
+                                        )}
+                                        <IconButton
+                                            label="Remove port forward"
+                                            size="sm"
+                                            className="ml-auto hover:text-danger"
+                                            onClick={() => setTunnels((formData.tunnels || []).filter((_, i) => i !== idx))}
+                                        >
+                                            <X size={14} />
+                                        </IconButton>
+                                    </div>
+                                    <p className="text-xs text-subtle pl-[72px]">{describeTunnel(t)}</p>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="h-11 flex items-center justify-center rounded-lg border border-dashed border-line-strong text-xs text-subtle">
+                            No port forwards
+                        </div>
+                    )}
                 </div>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-[#2C2C2E]">
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="mr-3 px-5 py-2.5 text-sm text-[#8E8E93] hover:text-white transition-colors font-medium"
-                >
+            <div className="border-t border-line pt-5 space-y-4">
+                <div>
+                    <h4 className="text-[14px] font-semibold text-fg">Session</h4>
+                    <p className="text-xs text-subtle mt-0.5">What happens when a terminal opens on this host.</p>
+                </div>
+
+                <div className="flex items-start justify-between gap-6">
+                    <div>
+                        <div className="text-[13px] font-medium text-fg/85">Forward SSH agent</div>
+                        <div className="text-xs text-subtle mt-0.5">Lets commands on the server (git, ssh to another host) use your local keys. Only enable for servers you trust.</div>
+                    </div>
+                    <Toggle label="Forward SSH agent" checked={!!formData.agentForward} onChange={(v) => setFormData({ ...formData, agentForward: v })} />
+                </div>
+
+                <Field label="Startup command" hint="Typed into the shell right after login.">
+                    <Input
+                        value={formData.startupCommand || ''}
+                        onChange={(e) => setFormData({ ...formData, startupCommand: e.target.value })}
+                        className="font-mono"
+                        placeholder="cd /var/www && tmux attach || tmux"
+                        spellCheck={false}
+                    />
+                </Field>
+
+                <div>
+                    <div className="flex items-center justify-between mb-1">
+                        <span className="text-[13px] font-medium text-fg/85">Environment variables</span>
+                        <Button size="sm" variant="ghost" onClick={() => setFormData({ ...formData, env: [...(formData.env || []), { key: '', value: '' }] })}>
+                            <Plus size={14} /> Variable
+                        </Button>
+                    </div>
+                    {formData.env && formData.env.length > 0 && (
+                        <div className="space-y-1.5">
+                            {formData.env.map((v, idx) => (
+                                <div key={idx} className="flex items-center gap-2">
+                                    <input
+                                        aria-label="Variable name"
+                                        value={v.key}
+                                        onChange={(e) => updateEnv(idx, { key: e.target.value })}
+                                        className={tunnelInput('w-40 h-8')}
+                                        placeholder="NAME"
+                                        spellCheck={false}
+                                    />
+                                    <span className="text-subtle text-xs">=</span>
+                                    <input
+                                        aria-label="Variable value"
+                                        value={v.value}
+                                        onChange={(e) => updateEnv(idx, { value: e.target.value })}
+                                        className={tunnelInput('flex-1 min-w-0 h-8')}
+                                        placeholder="value"
+                                        spellCheck={false}
+                                    />
+                                    <IconButton label="Remove variable" size="sm" className="hover:text-danger" onClick={() => setFormData({ ...formData, env: (formData.env || []).filter((_, i) => i !== idx) })}>
+                                        <X size={14} />
+                                    </IconButton>
+                                </div>
+                            ))}
+                            <p className="text-xs text-subtle">The server only applies variables it allows (AcceptEnv in sshd_config). LANG and LC_* usually work.</p>
+                        </div>
+                    )}
+                </div>
+
+                <div>
+                    <span className="block text-[13px] font-medium text-fg/85 mb-1.5">Colour tag</span>
+                    <div className="flex items-center gap-2" role="radiogroup" aria-label="Colour tag">
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={!formData.color}
+                            aria-label="No colour"
+                            onClick={() => setFormData({ ...formData, color: undefined })}
+                            className={cn('w-7 h-7 rounded-full border border-line-strong flex items-center justify-center text-subtle', !formData.color && 'ring-2 ring-fg/60 ring-offset-2 ring-offset-overlay')}
+                        >
+                            <X size={12} />
+                        </button>
+                        {HOST_COLORS.map((c) => (
+                            <button
+                                key={c}
+                                type="button"
+                                role="radio"
+                                aria-checked={formData.color === c}
+                                aria-label={c}
+                                title={c}
+                                onClick={() => setFormData({ ...formData, color: c })}
+                                className={cn('w-7 h-7 rounded-full flex items-center justify-center text-white', hostColorClass[c].dot, formData.color === c && 'ring-2 ring-fg/60 ring-offset-2 ring-offset-overlay')}
+                            >
+                                {formData.color === c && <Check size={13} />}
+                            </button>
+                        ))}
+                    </div>
+                    <p className="text-xs text-subtle mt-1.5">Shown on the host card and the session tab, so production stands out.</p>
+                </div>
+            </div>
+
+            <div className="sticky -bottom-6 z-10 flex justify-end gap-2 -mx-6 -mb-6 mt-6 px-6 py-4 border-t border-line bg-[color-mix(in_srgb,var(--surface)_50%,var(--overlay))] rounded-b-2xl">
+                <Button variant="ghost" onClick={onClose}>
                     Cancel
-                </button>
-                <button
-                    type="submit"
-                    className="px-6 py-2.5 bg-white text-black hover:bg-gray-200 rounded-lg transition-all font-bold text-sm shadow-lg shadow-white/5 uppercase tracking-wide"
-                >
-                    {initialData ? 'Save Changes' : 'Create Host'}
-                </button>
+                </Button>
+                <Button variant="primary" type="submit">
+                    {initialData ? 'Save host' : 'Add host'}
+                </Button>
             </div>
         </form>
     );

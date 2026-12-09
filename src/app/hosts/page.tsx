@@ -1,338 +1,397 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useHostStore } from '@/stores/hostStore';
-import { useSessionStore } from '@/stores/sessionStore';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Plus, MoreHorizontal, Pencil, Trash2, FolderPlus, Search, Terminal as TerminalIcon, Folder, Server, KeyRound, Lock, Route, ArrowRightLeft, Clock, UserX, FileDown } from 'lucide-react';
+import clsx from 'clsx';
+import { useHostStore, Host } from '@/stores/hostStore';
+import { useSessionStore, newSessionId, timeAgo } from '@/stores/sessionStore';
+import { useIdentityStore } from '@/stores/identityStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { Plus, Monitor, MoreVertical, Edit2, Trash2, Folder, Search } from 'lucide-react';
+import { useConnectionStore, ConnectionState } from '@/stores/connectionStore';
 import { Modal } from '@/components/Modal';
 import { HostForm } from '@/components/HostForm';
-import { ContextMenu } from '@/components/ContextMenu';
-import { useRouter } from 'next/navigation';
+import { ImportSshConfigDialog } from '@/components/ImportSshConfig';
+import { StatusDot } from '@/components/StatusDot';
+import { hostColorClass } from '@/lib/hostColors';
+import { Button, ConfirmDialog, IconButton, Input, Menu, MenuEntry, PageHeader, inputClass, cn } from '@/components/ui';
 
-// Module-level variable to persist scroll position across remounts
+// Module-level so the scroll position survives navigating away and back
 let savedScrollPosition = 0;
 
-export default function HostsPage() {
-    const [mounted, setMounted] = useState(false);
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+/** Best state across all of a host's open tabs. */
+const rank: ConnectionState[] = ['connected', 'connecting', 'error', 'disconnected', 'idle'];
 
-    const hosts = useHostStore((state: any) => state.hosts);
-    const groups = useHostStore((state: any) => state.groups);
-    const removeHost = useHostStore((state: any) => state.removeHost);
-    const addGroup = useHostStore((state: any) => state.addGroup);
-    const removeGroup = useHostStore((state: any) => state.removeGroup);
-    const sessions = useSessionStore((state) => state.sessions);
-    const addSession = useSessionStore((state) => state.addSession);
-    const defaultConnectionType = useSettingsStore((state) => state.settings.behavior.defaultConnectionType);
-    const [isModalOpen, setIsModalOpen] = useState(false);
-    const [editingHost, setEditingHost] = useState<any>(null);
+export default function HostsPage() {
+    const hosts = useHostStore((s) => s.hosts);
+    const groups = useHostStore((s) => s.groups);
+    const removeHost = useHostStore((s) => s.removeHost);
+    const addGroup = useHostStore((s) => s.addGroup);
+    const removeGroup = useHostStore((s) => s.removeGroup);
+    const sessions = useSessionStore((s) => s.sessions);
+    const addSession = useSessionStore((s) => s.addSession);
+    const recent = useSessionStore((s) => s.recent);
+    const identities = useIdentityStore((s: any) => s.identities);
+    const connections = useConnectionStore((s) => s.connections);
+    const defaultConnectionType = useSettingsStore((s) => s.settings.behavior.defaultConnectionType);
     const router = useRouter();
 
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingHost, setEditingHost] = useState<any>(null);
     const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
+    const [importOpen, setImportOpen] = useState(false);
     const [groupName, setGroupName] = useState('');
-    const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'host' | 'group', id: string, name: string } | null>(null);
-    const scrollContainerRef = useRef<HTMLDivElement>(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'host' | 'group'; id: string; name: string } | null>(null);
+    const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
 
-    // Restore scroll position on mount
     useEffect(() => {
-        if (scrollContainerRef.current && savedScrollPosition > 0) {
-            scrollContainerRef.current.scrollTop = savedScrollPosition;
-        }
-    }, [mounted]);
+        if (scrollRef.current) scrollRef.current.scrollTop = savedScrollPosition;
+    }, []);
 
-    const handleScroll = () => {
-        if (scrollContainerRef.current) {
-            savedScrollPosition = scrollContainerRef.current.scrollTop;
-        }
+    // "/" focuses search, like most tools
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement;
+            if (e.key === '/' && !e.ctrlKey && !e.metaKey && t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA' && !t.closest('.xterm')) {
+                e.preventDefault();
+                searchRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
+    const hostState = (hostId: string): ConnectionState | null => {
+        const states = sessions.filter((s) => s.hostId === hostId).map((s) => connections[s.id]?.state ?? 'idle');
+        if (states.length === 0) return null;
+        return rank.find((r) => states.includes(r)) ?? 'idle';
+    };
+
+    const q = searchQuery.trim().toLowerCase();
+    const matches = (h: Host) =>
+        !q || h.label.toLowerCase().includes(q) || h.address.toLowerCase().includes(q) || (h.username || '').toLowerCase().includes(q);
+
+    const sections = useMemo(() => {
+        const list = groups.map((g) => ({ id: g.id, name: g.name, hosts: hosts.filter((h) => h.groupId === g.id && matches(h)) }));
+        const ungrouped = hosts.filter((h) => (!h.groupId || !groups.some((g) => g.id === h.groupId)) && matches(h));
+        if (ungrouped.length > 0 || groups.length === 0) list.push({ id: '', name: groups.length ? 'Ungrouped' : 'All hosts', hosts: ungrouped });
+        // While searching, hide groups with no matches
+        return q ? list.filter((s) => s.hosts.length > 0) : list;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hosts, groups, q]);
+
+    const matchCount = sections.reduce((n, s) => n + s.hosts.length, 0);
+
+    const open = (hostId: string, type: 'ssh' | 'sftp') => {
+        const host = hosts.find((h) => h.id === hostId);
+        if (!host) return;
+        addSession({ id: newSessionId(type, host.id), type, hostId: host.id, label: host.label });
+        router.push('/');
     };
 
     const handleAddGroupSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (groupName.trim()) {
-            const id = typeof crypto.randomUUID === 'function'
-                ? crypto.randomUUID()
-                : Math.random().toString(36).substring(2, 11);
-
-            addGroup({ id, name: groupName.trim() });
-            setGroupName('');
-            setIsGroupModalOpen(false);
-        }
+        if (!groupName.trim()) return;
+        addGroup({ id: crypto.randomUUID(), name: groupName.trim() });
+        setGroupName('');
+        setIsGroupModalOpen(false);
     };
 
     const handleDelete = () => {
         if (!deleteConfirm) return;
-        if (deleteConfirm.type === 'host') {
-            removeHost(deleteConfirm.id);
-        } else {
-            removeGroup(deleteConfirm.id);
-        }
+        if (deleteConfirm.type === 'host') removeHost(deleteConfirm.id);
+        else removeGroup(deleteConfirm.id);
         setDeleteConfirm(null);
     };
 
-    // Uses default connection type from settings
-    const handleConnectDefault = (hostId: string) => {
-        if (defaultConnectionType === 'sftp') {
-            handleSFTP(hostId);
-        } else {
-            handleConnect(hostId);
-        }
+    const newHost = (groupId?: string) => {
+        setEditingHost(groupId ? { groupId } : null);
+        setIsModalOpen(true);
     };
 
-    const handleConnect = (hostId: string) => {
-        const host = hosts.find((h: any) => h.id === hostId);
-        if (host) {
-            addSession({
-                id: crypto.randomUUID(),
-                type: 'ssh',
-                hostId: host.id,
-                label: host.label
-            });
-            router.push('/');
-        }
-    };
+    // The command palette opens this page with ?action=new or ?action=import
+    const searchParams = useSearchParams();
+    const action = searchParams.get('action');
+    useEffect(() => {
+        if (!action) return;
+        if (action === 'new') newHost();
+        else if (action === 'import') setImportOpen(true);
+        router.replace('/hosts');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [action]);
 
-    const handleSFTP = (hostId: string) => {
-        const host = hosts.find((h: any) => h.id === hostId);
-        if (host) {
-            addSession({
-                id: crypto.randomUUID(),
-                type: 'sftp',
-                hostId: host.id,
-                label: 'SFTP: ' + host.label
-            });
-            router.push('/');
-        }
-    };
+    const hostMenu = (host: Host): MenuEntry[] => [
+        { label: 'Open SSH terminal', icon: <TerminalIcon size={14} className="text-ssh" />, onSelect: () => open(host.id, 'ssh') },
+        { label: 'Open SFTP browser', icon: <Folder size={14} className="text-sftp" />, onSelect: () => open(host.id, 'sftp') },
+        'separator',
+        { label: 'Edit…', icon: <Pencil size={14} />, onSelect: () => { setEditingHost(host); setIsModalOpen(true); } },
+        { label: 'Delete…', icon: <Trash2 size={14} />, danger: true, onSelect: () => setDeleteConfirm({ type: 'host', id: host.id, name: host.label }) },
+    ];
 
-    const renderHostCard = (host: any) => (
-        <div
-            key={host.id}
-            className="group relative bg-[#09090b] border border-[#1C1C1E] rounded-2xl p-6 transition-all duration-300 hover:border-[#3A3A3C] hover:shadow-2xl h-[180px] flex flex-col justify-between overflow-hidden"
-        >
-            <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                <ContextMenu
-                    trigger={
-                        <button className="text-[#8E8E93] hover:text-white transition-colors">
-                            <MoreVertical size={18} />
-                        </button>
-                    }
-                    items={[
-                        {
-                            label: 'Edit',
-                            icon: <Edit2 size={14} />,
-                            onClick: () => { setEditingHost(host); setIsModalOpen(true); }
-                        },
-                        {
-                            label: 'Delete',
-                            icon: <Trash2 size={14} />,
-                            danger: true,
-                            onClick: () => setDeleteConfirm({ type: 'host', id: host.id, name: host.label })
-                        }
-                    ]}
-                />
-            </div>
-
-            <div className="flex items-start gap-4">
-                <div className="w-12 h-12 bg-[#1C1C1E] rounded-xl flex items-center justify-center text-[#8E8E93] group-hover:text-white transition-colors shrink-0">
-                    <Monitor size={24} />
-                </div>
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-[#E5E5EA] text-lg tracking-tight">{host.label}</h3>
-                        {/* Status Badge - Shows Connected if any session exists for this host */}
-                        {sessions.some((s: any) => s.hostId === host.id) ? (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-[#0F291E] border border-[#133F2E] rounded-full">
-                                <div className="w-1.5 h-1.5 rounded-full bg-[#34D399] animate-pulse"></div>
-                                <span className="text-[#34D399] text-[10px] font-bold uppercase tracking-wide">Connected</span>
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-[#1C1C1E] border border-[#2C2C2E] rounded-full">
-                                <div className="w-1.5 h-1.5 rounded-full bg-[#8E8E93]"></div>
-                                <span className="text-[#8E8E93] text-[10px] font-bold uppercase tracking-wide">Idle</span>
-                            </div>
+    const renderHost = (host: Host) => {
+        const state = hostState(host.id);
+        const open_ = sessions.filter((s) => s.hostId === host.id).length;
+        const h = host as any;
+        const identity = h.identityId ? identities.find((i: any) => i.id === h.identityId) : null;
+        const jump = h.jumpHostId ? hosts.find((x) => x.id === h.jumpHostId) : null;
+        const forwards = (h.tunnels || []).length;
+        const lastOpened = (recent || []).find((r) => r.hostId === host.id)?.at;
+        const meta = 'inline-flex items-center gap-1 min-w-0 shrink rounded-md bg-hover/70 px-1.5 py-0.5 text-[12px] text-muted whitespace-nowrap [&>svg]:shrink-0 [&>svg]:text-subtle';
+        return (
+            <div
+                key={host.id}
+                onDoubleClick={() => open(host.id, defaultConnectionType)}
+                onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ x: e.clientX, y: e.clientY, items: hostMenu(host) });
+                }}
+                className="group flex flex-col justify-between gap-4 rounded-xl border border-line bg-raised p-4 hover:border-line-strong hover:bg-hover/40 transition-colors"
+            >
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                        className={cn(
+                            'relative w-7 h-7 rounded-lg bg-accent-soft flex items-center justify-center shrink-0',
+                            host.color && hostColorClass[host.color] ? hostColorClass[host.color].text : 'text-accent'
                         )}
+                    >
+                        <Server size={14} />
                     </div>
-                    <p className="text-sm text-[#8E8E93] font-mono mt-1">{host.username}@{host.address}</p>
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <h3 className="text-[14px] font-medium text-fg truncate">{host.label}</h3>
+                            {state && (
+                                <span className="flex items-center gap-1 text-[12px] text-subtle shrink-0" title={`${open_} open ${open_ === 1 ? 'tab' : 'tabs'}`}>
+                                    <StatusDot state={state} />
+                                    {state === 'connected' ? (open_ > 1 ? `${open_} open` : 'Connected') : null}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    {/* Last opened, swapped for the actions button on hover */}
+                    <div className="relative shrink-0 h-6 flex items-center justify-end min-w-6">
+                        <span
+                            className="inline-flex items-center gap-1 text-[12px] text-subtle whitespace-nowrap group-hover:invisible group-focus-within:invisible"
+                            title={lastOpened ? `Last opened ${new Date(lastOpened).toLocaleString()}` : 'Never opened'}
+                        >
+                            <Clock size={11} /> {lastOpened ? timeAgo(lastOpened) : 'Never'}
+                        </span>
+                        <IconButton
+                            size="sm"
+                            label="More actions"
+                            className="absolute right-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            onClick={(e) => {
+                                const r = e.currentTarget.getBoundingClientRect();
+                                setMenu({ x: r.right - 200, y: r.bottom + 4, items: hostMenu(host) });
+                            }}
+                        >
+                            <MoreHorizontal size={14} />
+                        </IconButton>
+                    </div>
+                </div>
+                <p className="-mt-2 text-[13px] text-muted font-mono leading-snug [overflow-wrap:anywhere]" title={`${host.username}@${host.address}:${host.port || 22}`}>
+                    {host.username}@{host.address}
+                    {host.port && host.port !== 22 ? `:${host.port}` : ''}
+                </p>
+                <div className="flex items-center gap-1.5 h-6 -mt-2 overflow-hidden">
+                    {identity ? (
+                        <span className={meta} title={`Login: ${identity.label}`}>
+                            {identity.type === 'key' ? <KeyRound size={11} /> : <Lock size={11} />}
+                            <span className="truncate">{identity.label}</span>
+                        </span>
+                    ) : (
+                        <span className={meta} title="No saved password or key; you may be asked when connecting">
+                            <UserX size={11} /> No saved login
+                        </span>
+                    )}
+                    {jump && (
+                        <span className={meta} title={`Connects through ${jump.label}`}>
+                            <Route size={11} />
+                            <span className="truncate">via {jump.label}</span>
+                        </span>
+                    )}
+                    {forwards > 0 && (
+                        <span className={cn(meta, 'shrink-0')} title={`${forwards} port ${forwards === 1 ? 'forward' : 'forwards'}`}>
+                            <ArrowRightLeft size={11} /> {forwards}
+                        </span>
+                    )}
+                </div>
+                <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" className="flex-1" onClick={() => open(host.id, 'ssh')} title={defaultConnectionType === 'ssh' ? 'Default (double-click card)' : undefined}>
+                        <TerminalIcon size={12} className="text-ssh" /> SSH
+                    </Button>
+                    <Button size="sm" variant="secondary" className="flex-1" onClick={() => open(host.id, 'sftp')} title={defaultConnectionType === 'sftp' ? 'Default (double-click card)' : undefined}>
+                        <Folder size={12} className="text-sftp" /> SFTP
+                    </Button>
                 </div>
             </div>
+        );
+    };
 
-            <div className="flex items-center gap-3 mt-4">
-                <button
-                    onClick={() => handleSFTP(host.id)}
-                    className="flex-1 flex items-center justify-center py-2.5 rounded-full border border-[#2C2C2E] text-[#8E8E93] hover:text-white hover:border-gray-500 hover:bg-[#1C1C1E] transition-all text-xs font-bold tracking-widest uppercase"
-                >
-                    SFTP
-                </button>
-                <button
-                    onClick={() => handleConnectDefault(host.id)}
-                    className="flex-1 flex items-center justify-center py-2.5 rounded-full bg-white text-black hover:bg-gray-200 transition-all text-xs font-bold tracking-widest uppercase shadow-lg shadow-white/5"
-                >
-                    CONNECT
-                </button>
-            </div>
-        </div>
-    );
+    // One card per host, most recently opened first (SSH and SFTP opens count the same)
+    const recentHosts = useMemo(() => {
+        const seen = new Set<string>();
+        const out: Host[] = [];
+        for (const r of recent || []) {
+            if (seen.has(r.hostId)) continue;
+            seen.add(r.hostId);
+            const h = hosts.find((x) => x.id === r.hostId);
+            if (h) out.push(h);
+        }
+        return out.slice(0, 4);
+    }, [recent, hosts]);
 
     return (
-        <div className="flex flex-col h-full bg-black text-[#EDEDED]">
-            <div className="px-8 py-8 flex justify-between items-end mb-4 border-b border-[#1C1C1E]">
-                <h1 className="text-4xl font-bold text-[#E5E5EA] tracking-tight">Hosts</h1>
-                <div className="flex gap-3 items-center">
-                    {/* Search Input */}
-                    <div className="relative">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8E8E93]" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search hosts..."
-                            className="pl-9 pr-4 py-2.5 bg-[#1C1C1E] border border-[#2C2C2E] rounded-full text-sm text-[#E5E5EA] placeholder:text-[#505055] focus:outline-none focus:border-[#3A3A3C] w-48 transition-all"
-                        />
-                    </div>
-                    <button
-                        onClick={() => setIsGroupModalOpen(true)}
-                        className="flex items-center gap-2 px-5 py-2.5 border border-[#3A3A3C] hover:border-gray-500 text-[#EDEDED] rounded-full transition-all bg-transparent group"
-                    >
-                        <Folder size={16} className="text-[#8E8E93] group-hover:text-white transition-colors" />
-                        <span className="text-sm font-semibold tracking-wide">Add Group</span>
-                    </button>
-                    <button
-                        onClick={() => { setEditingHost(null); setIsModalOpen(true); }}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-[#D4D4D4] hover:bg-[#E5E5E5] text-black rounded-full transition-all"
-                    >
-                        <Plus size={16} strokeWidth={3} />
-                        <span className="text-sm font-bold tracking-wide">New Host</span>
-                    </button>
+        <div className="flex flex-col h-full bg-canvas">
+            <PageHeader title="Hosts" meta={hosts.length > 0 ? `${hosts.length}` : undefined}>
+                <div className="relative">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle pointer-events-none" />
+                    <input
+                        ref={searchRef}
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Escape' && (setSearchQuery(''), e.currentTarget.blur())}
+                        placeholder="Search hosts   /"
+                        aria-label="Search hosts"
+                        className={cn(inputClass, 'w-56 pl-8')}
+                    />
                 </div>
-            </div>
+                <Button variant="secondary" onClick={() => setImportOpen(true)} title="Add hosts from ~/.ssh/config">
+                    <FileDown size={14} /> Import
+                </Button>
+                <Button variant="secondary" onClick={() => setIsGroupModalOpen(true)}>
+                    <FolderPlus size={14} /> New group
+                </Button>
+                <Button variant="primary" onClick={() => newHost()}>
+                    <Plus size={14} /> New host
+                </Button>
+            </PageHeader>
+            <ImportSshConfigDialog open={importOpen} onClose={() => setImportOpen(false)} />
 
-            <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-8 pb-8 custom-scrollbar">
+            <div
+                ref={scrollRef}
+                onScroll={() => (savedScrollPosition = scrollRef.current?.scrollTop || 0)}
+                className="flex-1 overflow-y-auto px-6 py-6"
+            >
                 {hosts.length === 0 && groups.length === 0 ? (
-                    <div className="text-center text-[#8E8E93] mt-20">
-                        <Monitor size={48} className="mx-auto mb-4 opacity-20" />
-                        <p className="text-lg">No hosts found.</p>
-                        <p className="text-sm">Create your first group or host to get started.</p>
+                    <div className="max-w-[360px] mx-auto mt-20">
+                        <h2 className="text-[16px] font-semibold text-fg">Add your first host</h2>
+                        <p className="text-[14px] text-muted mt-1">Save a server's address and login once, then open SSH or SFTP sessions with one click.</p>
+                        <div className="flex gap-2 mt-4">
+                            <Button variant="primary" onClick={() => newHost()}>
+                                <Plus size={14} /> New host
+                            </Button>
+                            <Button variant="secondary" onClick={() => setImportOpen(true)}>
+                                <FileDown size={14} /> Import from SSH config
+                            </Button>
+                        </div>
                     </div>
+                ) : q && matchCount === 0 ? (
+                    <p className="text-[14px] text-muted mt-10 text-center">No hosts match “{searchQuery}”.</p>
                 ) : (
-                    <>
-                        {/* Render Groups */}
-                        {groups.map((group: any) => {
-                            const groupHosts = hosts.filter((h: any) => h.groupId === group.id && (h.label.toLowerCase().includes(searchQuery.toLowerCase()) || h.address.toLowerCase().includes(searchQuery.toLowerCase())));
-                            return (
-                                <div key={group.id} className="space-y-4 mb-8">
-                                    <div className="flex items-center justify-between group pb-2">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 bg-[#1C1C1E] rounded-lg text-[#8E8E93] flex items-center justify-center">
-                                                <Folder size={20} fill="currentColor" />
-                                            </div>
-                                            <div>
-                                                <h2 className="text-lg font-bold text-[#E5E5EA] tracking-tight leading-none">{group.name}</h2>
-                                                <p className="text-xs text-[#8E8E93] font-medium mt-0.5">{groupHosts.length} Active Hosts</p>
-                                            </div>
-                                        </div>
-                                        <button
-                                            onClick={() => setDeleteConfirm({ type: 'group', id: group.id, name: group.name })}
-                                            className="opacity-0 group-hover:opacity-100 text-[#8E8E93] hover:text-red-400 transition-all"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                                        {groupHosts.map(renderHostCard)}
-
-                                        {/* Add Host Placeholder Card */}
-                                        <button
-                                            onClick={() => { setEditingHost({ groupId: group.id }); setIsModalOpen(true); }}
-                                            className="h-[180px] border border-dashed border-[#2C2C2E] rounded-2xl flex flex-col items-center justify-center gap-3 text-[#505055] hover:border-gray-500 hover:text-gray-400 transition-all group w-full"
-                                        >
-                                            <div className="w-10 h-10 rounded-full border border-current flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
-                                                <Plus size={18} />
-                                            </div>
-                                            <span className="text-xs font-bold tracking-widest uppercase">Add Host to Group</span>
-                                        </button>
-                                    </div>
+                    <div className="flex flex-col gap-7">
+                        {!q && recentHosts.length > 0 && (
+                            <section>
+                                <div className="flex items-center gap-2 h-7 mb-2">
+                                    <h2 className="text-[14px] font-semibold text-fg">Recent</h2>
+                                    <span className="text-xs text-subtle">Last opened</span>
                                 </div>
-                            );
-                        })}
-
-                        {/* Render Ungrouped Hosts */}
-                        {hosts.filter((h: any) => !h.groupId && (h.label.toLowerCase().includes(searchQuery.toLowerCase()) || h.address.toLowerCase().includes(searchQuery.toLowerCase()))).length > 0 && (
-                            <div className="space-y-4">
-                                <div className="flex items-center gap-3 pb-2 mb-4">
-                                    <div className="w-10 h-10 bg-[#1C1C1E] rounded-lg text-[#8E8E93] flex items-center justify-center">
-                                        <Monitor size={20} />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-lg font-bold text-[#E5E5EA] tracking-tight leading-none">Ungrouped</h2>
-                                        <p className="text-xs text-[#8E8E93] font-medium mt-0.5">{hosts.filter((h: any) => !h.groupId).length} Active Hosts</p>
-                                    </div>
+                                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+                                    {recentHosts.map(renderHost)}
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                                    {hosts.filter((h: any) => !h.groupId && (h.label.toLowerCase().includes(searchQuery.toLowerCase()) || h.address.toLowerCase().includes(searchQuery.toLowerCase()))).map(renderHostCard)}
-                                </div>
-                            </div>
+                            </section>
                         )}
-                    </>
+                        {sections.map((section) => (
+                            <section key={section.id || 'ungrouped'}>
+                                <div className="group/header flex items-center gap-2 h-7 mb-2">
+                                    <h2 className="text-[14px] font-semibold text-fg">{section.name}</h2>
+                                    <span className="text-xs text-subtle">
+                                        {section.hosts.length} {section.hosts.length === 1 ? 'host' : 'hosts'}
+                                    </span>
+                                    {section.id && (
+                                        <div className="ml-auto flex gap-1 opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
+                                            <Button size="sm" variant="ghost" onClick={() => newHost(section.id)}>
+                                                <Plus size={12} /> Add host
+                                            </Button>
+                                            <IconButton
+                                                size="sm"
+                                                label="Delete group"
+                                                className="hover:!text-danger"
+                                                onClick={() => setDeleteConfirm({ type: 'group', id: section.id, name: section.name })}
+                                            >
+                                                <Trash2 size={13} />
+                                            </IconButton>
+                                        </div>
+                                    )}
+                                </div>
+                                {section.hosts.length > 0 ? (
+                                    <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+                                        {section.hosts.map(renderHost)}
+                                    </div>
+                                ) : (
+                                    <button
+                                        onClick={() => newHost(section.id || undefined)}
+                                        className="w-full h-16 rounded-xl border border-dashed border-line-strong text-[14px] text-subtle hover:text-fg hover:border-subtle transition-colors"
+                                    >
+                                        No hosts in this group yet. Add one
+                                    </button>
+                                )}
+                            </section>
+                        ))}
+                    </div>
                 )}
             </div>
 
-            <Modal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                title={editingHost?.id ? "Edit Host" : "New Host"}
-            >
-                <HostForm
-                    initialData={editingHost}
-                    onClose={() => setIsModalOpen(false)}
-                />
+            {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+
+            <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingHost?.id ? 'Edit host' : 'New host'} width={520}>
+                <HostForm initialData={editingHost} onClose={() => setIsModalOpen(false)} />
             </Modal>
 
-            {/* New Group Modal */}
             <Modal
                 isOpen={isGroupModalOpen}
                 onClose={() => setIsGroupModalOpen(false)}
-                title="New Group"
+                title="New group"
+                width={380}
             >
-                <form onSubmit={handleAddGroupSubmit} className="space-y-4">
-                    <div>
-                        <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Group Name</label>
-                        <input
-                            type="text"
-                            autoFocus
-                            value={groupName}
-                            onChange={(e) => setGroupName(e.target.value)}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 px-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all"
-                            placeholder="e.g. Production"
-                        />
-                    </div>
-                    <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-[#2C2C2E]">
-                        <button type="button" onClick={() => setIsGroupModalOpen(false)} className="px-5 py-2.5 text-sm text-[#8E8E93] hover:text-white transition-colors font-medium">Cancel</button>
-                        <button type="submit" className="px-6 py-2.5 bg-[#D4D4D4] hover:bg-[#E5E5E5] text-black rounded-lg transition-all font-bold text-sm">Create Group</button>
+                <form onSubmit={handleAddGroupSubmit}>
+                    <label className="block">
+                        <span className="block text-xs font-medium text-muted mb-1">Name</span>
+                        <Input value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="e.g. Production" />
+                    </label>
+                    <div className="flex justify-end gap-2 mt-5">
+                        <Button variant="ghost" onClick={() => setIsGroupModalOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" disabled={!groupName.trim()}>
+                            Create group
+                        </Button>
                     </div>
                 </form>
             </Modal>
 
-            {/* Delete Confirmation Modal */}
-            <Modal
-                isOpen={!!deleteConfirm}
-                onClose={() => setDeleteConfirm(null)}
-                title="Confirm Deletion"
-            >
-                <div className="space-y-4">
-                    <p className="text-[#EDEDED]">
-                        Are you sure you want to delete {deleteConfirm?.type} <span className="text-white font-semibold">"{deleteConfirm?.name}"</span>?
-                        {deleteConfirm?.type === 'group' && " Hosts in this group will be moved to Ungrouped."}
-                    </p>
-                    <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-[#2C2C2E]">
-                        <button onClick={() => setDeleteConfirm(null)} className="px-5 py-2.5 text-sm text-[#8E8E93] hover:text-white transition-colors font-medium">Cancel</button>
-                        <button onClick={handleDelete} className="px-6 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-lg transition-all font-bold text-sm">Delete</button>
-                    </div>
-                </div>
-            </Modal>
+            <ConfirmDialog
+                open={!!deleteConfirm}
+                title={deleteConfirm?.type === 'group' ? 'Delete group?' : 'Delete host?'}
+                message={
+                    deleteConfirm?.type === 'group' ? (
+                        <>
+                            Delete the group <span className="text-fg font-medium">{deleteConfirm?.name}</span>? Its hosts move to Ungrouped.
+                        </>
+                    ) : (
+                        <>
+                            Delete <span className="text-fg font-medium">{deleteConfirm?.name}</span>? Open tabs for this host stay open until you close them.
+                        </>
+                    )
+                }
+                confirmLabel="Delete"
+                danger
+                onCancel={() => setDeleteConfirm(null)}
+                onConfirm={handleDelete}
+            />
         </div>
     );
 }

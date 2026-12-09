@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useHostStore } from '@/stores/hostStore';
-import { useSessionStore } from '@/stores/sessionStore';
+import { useSessionStore, newSessionId } from '@/stores/sessionStore';
 
 function PageContent() {
     const searchParams = useSearchParams();
@@ -18,7 +18,7 @@ function PageContent() {
             const host = hosts.find((h: any) => h.id === hostId);
             if (host) {
                 addSession({
-                    id: crypto.randomUUID(),
+                    id: newSessionId('ssh', host.id),
                     type: 'ssh',
                     hostId: host.id,
                     label: host.label,

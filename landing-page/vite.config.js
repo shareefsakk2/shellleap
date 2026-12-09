@@ -1,5 +1,5 @@
 export default {
-    base: '/shellleap/', // Repository name for GitHub Pages
+    base: '/', // Served from the custom domain shellleap.com
     build: {
         outDir: 'dist'
     }

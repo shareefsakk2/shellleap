@@ -36,12 +36,12 @@ jobs:
         run: |
           npm run build
           if [ "${{ matrix.os }}" == "ubuntu-latest" ]; then
-            npx electron-builder build --linux --dir
-            npx electron-builder build --linux
+            npx electron-builder build --linux --dir --publish never
+            npx electron-builder build --linux --publish never
           elif [ "${{ matrix.os }}" == "macos-latest" ]; then
-            npx electron-builder build --macos
+            npx electron-builder build --macos --publish never
           else
-            npx electron-builder build --windows
+            npx electron-builder build --windows --publish never
           fi
         shell: bash
 
@@ -53,7 +53,7 @@ jobs:
             dist/build/*.deb
             dist/build/*.AppImage
             dist/build/*.dmg
-            dist/build/*.exe
+            dist/build/ShellLeap-Setup-*.exe
             dist/build/*.zip
           if-no-files-found: error
 

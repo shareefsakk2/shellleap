@@ -1,99 +1,57 @@
+<img src="landing-page/public/logo.png" alt="" width="64" height="64">
+
 # ShellLeap
 
-![ShellLeap Logo](landing-page/public/logo.png)
+A free SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer, encrypted with a master password.
 
-> **A beautiful, high-performance SSH & SFTP client with persistent sessions, secure keychain, and effortless tunneling.**
+Download it from [shellleap.com](https://shellleap.com) or the [releases page](https://github.com/shareefsakk2/shellleap/releases).
 
-ShellLeap is a next-generation terminal and file manager designed for modern DevOps workflows. Built with Electron, Next.js, and TypeScript, it transforms server management from a CLI chore into a seamless, visual experience.
+![ShellLeap with several SSH tabs open](landing-page/public/shots/shellleap-ssh-client-tabs-light.webp)
 
-## ✨ Features
+## What it does
 
-*   **🚀 Persistent Sessions**: Your workspace stays alive. Switch tabs, navigate the app, or restart the client—your SSH sessions resume exactly where you left them, preserving context and history.
-*   **📂 Integrated Visual SFTP**: A full-fidelity file manager lives right next to your terminal. Drag-and-drop file transfers are implicitly connected with every session—no extra login required.
-*   **🔐 Smart Keychain**: Securely manage identities (SSH keys, passwords). Map a single identity to multiple hosts and update credentials in one place.
-*   **🚇 Effortless Tunneling**: Configure Jump Hosts (Bastion) and complex port forwarding in seconds. Access private databases and internal services without the configuration headache.
-*   **🎨 Premium Dark UI**: A distraction-free, glassmorphic interface designed for focus and clarity during long coding sessions.
+- **Saved hosts.** Keep your servers in groups, search them, and open an SSH terminal or an SFTP browser from the same entry.
+- **Tabs that survive.** Sessions keep running when you switch tabs or pages. Reorder tabs by dragging them, duplicate one, or reopen it as SFTP from the right-click menu.
+- **Two-pane SFTP.** Your computer on one side, the server on the other. Transfers show their progress, and each host can open in its own default folder.
+- **Command palette and quick connect.** Press Ctrl+Shift+P to open a host, switch tabs or run a command by typing a few letters. Type `user@server` to connect to a new one.
+- **Split panes.** Two terminals in one tab, side by side or stacked. Type in both at once when you need to run the same thing on two servers.
+- **Snippets.** Save commands you run often and run them in the current terminal.
+- **Local terminal.** A shell on your own computer, in a tab next to your servers.
+- **Keyword highlighting.** Errors, warnings and IP addresses stand out in plain log output. Full-screen programs like vim are left alone.
+- **Host key checks and two-step logins.** You confirm a server's key the first time, and are warned if it changes. One-time codes and other login questions are asked in the app.
+- **Import and backup.** Add hosts from `~/.ssh/config`, and move everything to another computer in one encrypted file.
+- **Keychain.** Store a password or SSH key once and use it on as many hosts as you like. Change it in one place.
+- **Jump hosts and port forwarding.** Reach a server through a bastion, and forward local ports to databases and other internal services.
+- **Encrypted vault.** Hosts and credentials are stored with AES-256-GCM under your master password. On a desktop with a system keychain, the password is remembered so you aren't asked at every start.
 
-## 💻 Cross-Platform Support
+The Mac build is for Apple silicon only. For Windows there's an installer (`.exe`), and for Linux a `.deb` and an AppImage.
 
-ShellLeap is built to run everywhere you work:
-*   **🐧 Linux**: Available as `.deb` and `.AppImage`.
-*   **🍎 macOS**: Native `.dmg` support (Intel & Apple Silicon).
-*   **🪟 Windows**: Portable `.exe` setup.
+## Building it yourself
 
-Download the latest version for your platform from the [Releases Page](https://github.com/shareefsakk2/shellleap/releases).
-
-## 🛠️ Technology Stack
-
-*   **Runtime**: [Electron](https://www.electronjs.org/) (Main Process)
-*   **Frontend**: [Next.js](https://nextjs.org/) (App Router), React, Tailwind CSS
-*   **State Management**: Zustand (with distinct stores for Hosts, Identities, and Sessions)
-*   **SSH Core**: `ssh2` and `ssh2-sftp-client` for robust protocol handling
-*   **Terminal**: xterm.js for a full-featured terminal emulation
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-*   Node.js 18+
-*   npm or yarn
-
-### Installation
-
-1.  **Clone the repository**
-    ```bash
-    git clone https://github.com/shareefsakk2/shellleap.git
-    cd shellleap
-    ```
-
-2.  **Install dependencies**
-    ```bash
-    npm install
-    # Also install landing page deps if you want to work on the site
-    cd landing-page && npm install && cd ..
-    ```
-
-3.  **Run Development Mode**
-    Start both the Next.js renderer and the Electron main process concurrently:
-    ```bash
-    npm run dev
-    ```
-    *   The app window should appear shortly.
-    *   Hot Reloading is enabled for both the React UI and Electron main process.
-
-### Building for Production
-
-To create a distributable package for your specific OS:
+You need Node.js 20 or newer.
 
 ```bash
-# General production build
-npm run build
-
-# Package for all platforms
-npx electron-builder build --linux --macos --windows
+git clone https://github.com/shareefsakk2/shellleap.git
+cd shellleap
+npm install
+npm run dev        # starts Next.js and opens the Electron window
 ```
 
-This will:
-1.  Build the Next.js app (static export).
-2.  Compile the Electron TypeScript code.
-3.  Package the application into `.deb`, `.AppImage`, `.dmg`, or `.exe` formats based on your configuration.
+To make an installer:
 
-## 🤝 Contributing
+```bash
+npm run build                       # static Next.js export + compiled Electron code
+npx electron-builder build --linux  # or --win, or --mac (on a Mac)
+```
 
-Contributions are welcome!
+The app is Electron with a Next.js front end. SSH and SFTP go through [ssh2](https://github.com/mscdex/ssh2) and [ssh2-sftp-client](https://github.com/theophilusx/ssh2-sftp-client), and the terminal is [xterm.js](https://xtermjs.org/). The website lives in `landing-page/`.
 
-1.  Fork the Project
-2.  Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3.  Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4.  Push to the Branch (`git push origin feature/AmazingFeature`)
-5.  Open a Pull Request
+## Bugs and ideas
 
-## 📄 License
+Open an [issue](https://github.com/shareefsakk2/shellleap/issues). Pull requests are welcome too. For anything bigger than a small fix, open an issue first so we can agree on the approach.
 
-Distributed under the MIT License. See `LICENSE` for more information.
+## Licence
 
----
+ShellLeap is source-available under the [PolyForm Shield License 1.0.0](LICENSE). You can use it for free, for any purpose, including at work. You can read the code, change it, and reuse parts of it. What you can't do is use it to build or sell a product that competes with ShellLeap, such as a rebranded or hosted SSH client.
 
-<p align="center">
-  Built with ❤️ for Developers
-</p>
+Version 0.1.3 and earlier were published with an MIT notice, and those copies stay under MIT. Third-party libraries keep their own licences.

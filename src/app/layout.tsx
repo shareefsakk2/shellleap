@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import React from "react";
 import dynamic from "next/dynamic";
 
-const inter = Inter({ subsets: ["latin"] });
+const uiFont = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-ui" });
+const codeFont = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-code" });
 
 export const metadata: Metadata = {
   title: "ShellLeap",
@@ -21,10 +22,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${inter.className} antialiased flex flex-col h-screen bg-black text-[#EDEDED] overflow-hidden`}
-      >
+    <html lang="en" data-theme="dark" className={`${uiFont.variable} ${codeFont.variable}`}>
+      <body className="antialiased flex flex-col h-screen bg-canvas text-fg overflow-hidden">
         <ShellLayout>{children}</ShellLayout>
       </body>
     </html>

@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { useIdentityStore, Identity, IdentityType } from '@/stores/identityStore';
-import { Key, Lock, Tag } from 'lucide-react';
+import clsx from 'clsx';
+import { Lock, KeyRound, Cpu, FolderOpen } from 'lucide-react';
+import { Button, Field, Input, inputClass, cn } from './ui';
 
 interface IdentityFormProps {
     onClose: () => void;
@@ -22,14 +24,26 @@ export function IdentityForm({ onClose, initialData }: IdentityFormProps) {
     // If editing, secret is likely already in initialData.secret due to our previous unsafe store change (which is fine for MVP)
     // We initialize secret state from it.
     const [secret, setSecret] = useState(initialData?.secret || '');
+    const [passphrase, setPassphrase] = useState(initialData?.passphrase || '');
+    // A key is either pasted text or a path to a key file on this computer
+    const looksLikePath = (v: string) => !!v && !v.includes('-----BEGIN') && !v.startsWith('PuTTY-User-Key-File');
+    const [keySource, setKeySource] = useState<'paste' | 'file'>(looksLikePath(initialData?.secret || '') ? 'file' : 'paste');
+
+    const pickKeyFile = async () => {
+        const home = await window.electron.invoke('get-home-dir');
+        const path = await window.electron.invoke('pick-path', { kind: 'file', title: 'Choose a private key', defaultPath: `${home}/.ssh` });
+        if (path) setSecret(path);
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
+        const type = formData.type as IdentityType;
         const identityData = {
             label: formData.label!,
-            type: formData.type as IdentityType,
-            secret: secret,
+            type,
+            secret: type === 'agent' ? undefined : secret,
+            passphrase: type === 'key' && passphrase ? passphrase : undefined,
         };
 
         if (initialData) {
@@ -44,78 +58,132 @@ export function IdentityForm({ onClose, initialData }: IdentityFormProps) {
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-4">
-                <div className="relative">
-                    <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Label</label>
-                    <div className="relative">
-                        <Tag className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                        <input
+                <div className="space-y-4">
+                    <Field label="Name">
+                        <Input
                             type="text"
                             value={formData.label}
                             onChange={(e) => setFormData({ ...formData, label: e.target.value })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all font-medium"
-                            placeholder="My AWS Key"
+                            placeholder="My AWS key"
                             required
                         />
+                    </Field>
+                    <div>
+                        <span className="block text-[13px] font-medium text-fg/85 mb-1.5">Type</span>
+                        <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-field border border-line-strong">
+                            {([
+                                ['password', 'Password', Lock],
+                                ['key', 'Private key', KeyRound],
+                                ['agent', 'SSH agent', Cpu],
+                            ] as const).map(([value, label, Icon]) => {
+                                const on = formData.type === value;
+                                return (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={on}
+                                        onClick={() => setFormData({ ...formData, type: value as IdentityType })}
+                                        className={cn(
+                                            'h-8 flex items-center justify-center gap-2 rounded-md text-[14px] transition-colors [&>svg]:-translate-y-px',
+                                            on ? 'bg-raised text-fg font-medium shadow-[inset_0_0_0_1px_var(--line-strong)]' : 'text-muted hover:text-fg'
+                                        )}
+                                    >
+                                        <Icon size={14} />
+                                        {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
 
-                <div className="relative">
-                    <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">Type</label>
-                    <div className="relative">
-                        <Lock className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                        <select
-                            value={formData.type}
-                            onChange={(e) => setFormData({ ...formData, type: e.target.value as IdentityType })}
-                            className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all appearance-none text-sm"
-                        >
-                            <option value="password">Password</option>
-                            <option value="key">Key</option>
-                        </select>
-                    </div>
-                </div>
+                {formData.type === 'password' && (
+                    <Field label="Password">
+                        <Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="••••••••" />
+                    </Field>
+                )}
 
-                <div className="relative">
-                    <label className="text-xs font-bold text-[#8E8E93] uppercase tracking-wider mb-1.5 block">
-                        {formData.type === 'password' ? 'Password' : 'Private Key'}
-                    </label>
-                    <div className="relative">
-                        <Key className="absolute left-3 top-3 text-[#505055] w-4 h-4" />
-                        {formData.type === 'key' ? (
-                            <textarea
-                                value={secret}
-                                onChange={(e) => setSecret(e.target.value)}
-                                className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-gray-300 font-mono text-xs h-32 focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all resize-none"
-                                placeholder="-----BEGIN PRIVATE KEY-----"
-                            />
-                        ) : (
-                            <input
-                                type="password"
-                                value={secret}
-                                onChange={(e) => setSecret(e.target.value)}
-                                className="w-full bg-black border border-[#2C2C2E] rounded-xl py-2.5 pl-9 pr-3 text-white placeholder-[#505055] focus:outline-none focus:ring-1 focus:ring-white/20 focus:border-white/40 transition-all font-mono"
-                                placeholder="••••••••"
-                            />
-                        )}
+                {formData.type === 'key' && (
+                    <>
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-[13px] font-medium text-fg/85">Private key</span>
+                                <div role="radiogroup" aria-label="Key source" className="flex gap-0.5 p-0.5 rounded-md bg-field border border-line">
+                                    {(['paste', 'file'] as const).map((src) => (
+                                        <button
+                                            key={src}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={keySource === src}
+                                            onClick={() => {
+                                                setKeySource(src);
+                                                setSecret('');
+                                            }}
+                                            className={cn(
+                                                'h-6 px-2.5 rounded text-xs transition-colors',
+                                                keySource === src ? 'bg-raised text-fg font-medium' : 'text-muted hover:text-fg'
+                                            )}
+                                        >
+                                            {src === 'paste' ? 'Paste key' : 'Key file'}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            {keySource === 'paste' ? (
+                                <textarea
+                                    value={secret}
+                                    onChange={(e) => setSecret(e.target.value)}
+                                    className={cn(inputClass, 'h-40 py-2.5 font-mono text-xs leading-relaxed resize-none')}
+                                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                                    spellCheck={false}
+                                    aria-label="Private key"
+                                />
+                            ) : (
+                                <div className="flex gap-2">
+                                    <Input
+                                        value={secret}
+                                        onChange={(e) => setSecret(e.target.value)}
+                                        className="font-mono text-[13px]"
+                                        placeholder="~/.ssh/id_ed25519"
+                                        spellCheck={false}
+                                        aria-label="Key file path"
+                                    />
+                                    <Button onClick={pickKeyFile}>
+                                        <FolderOpen size={14} /> Browse
+                                    </Button>
+                                </div>
+                            )}
+                            <span className="block text-xs text-subtle mt-1.5">
+                                {keySource === 'file'
+                                    ? 'The file is read each time you connect, so it stays on disk and out of the app.'
+                                    : 'OpenSSH, PEM and PuTTY (.ppk) keys are supported.'}
+                            </span>
+                        </div>
+                        <Field label="Passphrase" hint="Only if the key is encrypted.">
+                            <Input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Optional" />
+                        </Field>
+                    </>
+                )}
+
+                {formData.type === 'agent' && (
+                    <div className="rounded-lg border border-line bg-field px-4 py-3 text-[13px] text-muted leading-relaxed">
+                        Logs in with keys held by your running SSH agent (<span className="font-mono">ssh-agent</span>, the Windows OpenSSH
+                        agent, or a hardware key). Nothing secret is stored in ShellLeap. Add keys with{' '}
+                        <span className="font-mono text-fg">ssh-add</span>.
                     </div>
-                </div>
+                )}
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-[#2C2C2E]">
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="mr-3 px-5 py-2.5 text-sm text-[#8E8E93] hover:text-white transition-colors font-medium"
-                >
+            <div className="sticky -bottom-6 z-10 flex justify-end gap-2 -mx-6 -mb-6 mt-6 px-6 py-4 border-t border-line bg-[color-mix(in_srgb,var(--surface)_50%,var(--overlay))] rounded-b-2xl">
+                <Button variant="ghost" onClick={onClose}>
                     Cancel
-                </button>
-                <button
-                    type="submit"
-                    className="px-6 py-2.5 bg-white text-black hover:bg-gray-200 rounded-lg transition-all font-bold text-sm shadow-lg shadow-white/5 uppercase tracking-wide"
-                >
-                    Save Identity
-                </button>
+                </Button>
+                <Button variant="primary" type="submit">
+                    {initialData ? 'Save identity' : 'Add identity'}
+                </Button>
             </div>
         </form>
     );

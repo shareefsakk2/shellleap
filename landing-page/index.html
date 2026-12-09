@@ -3,221 +3,317 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-  <!-- Primary Meta Tags -->
-  <title>ShellLeap - The Modern SSH & SFTP Client for Windows, macOS, and Linux</title>
-  <meta name="title" content="ShellLeap - The Modern SSH & SFTP Client for Windows, macOS, and Linux">
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Free SSH &amp; SFTP Client for Linux, Windows and Mac | ShellLeap</title>
   <meta name="description"
-    content="A premium, blazing fast SSH and SFTP client for Windows, macOS, and Linux. Featuring military-grade encryption, seamless vault setup, and a high-fidelity terminal experience.">
+    content="ShellLeap is a free SSH client and SFTP client for Linux, Windows and macOS. Tabs, split panes, jump hosts, SSH tunnels and port forwarding, with keys encrypted on your computer. No account.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://shellleap.com/" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/logo.png" />
 
-  <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://shareefsakk2.github.io/shellleap/">
-  <meta property="og:title" content="ShellLeap - The Modern SSH & SFTP Client">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="ShellLeap">
+  <meta property="og:url" content="https://shellleap.com/">
+  <meta property="og:title" content="ShellLeap: the SSH and SFTP client that doesn't ask you to sign in">
   <meta property="og:description"
-    content="A premium, blazing fast SSH and SFTP client for Windows, macOS, and Linux. Secure your data with our AES-256-GCM vault.">
-  <meta property="og:image" content="https://shareefsakk2.github.io/shellleap/og-image.png">
+    content="Free, source-available SSH and SFTP for Linux, Windows and macOS. Hosts and keys stay encrypted on your own computer.">
+  <meta property="og:image" content="https://shellleap.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShellLeap logo and window, with the line: an SSH client that doesn't ask you to sign in.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ShellLeap: the SSH and SFTP client that doesn't ask you to sign in">
+  <meta name="twitter:description"
+    content="Free, source-available SSH and SFTP for Linux, Windows and macOS. Hosts and keys stay encrypted on your own computer.">
+  <meta name="twitter:image" content="https://shellleap.com/og-image.png">
+  <meta name="twitter:image:alt" content="The ShellLeap logo and window, with the line: an SSH client that doesn't ask you to sign in.">
+  <link rel="apple-touch-icon" href="/logo.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "ShellLeap",
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "SSH client",
+  "operatingSystem": "Linux, Windows, macOS",
+  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, jump hosts, port forwarding and two-pane file transfers. Hosts and keys are encrypted on your own computer; no account needed.",
+  "url": "https://shellleap.com/",
+  "downloadUrl": "https://github.com/shareefsakk2/shellleap/releases/latest",
+  "screenshot": "https://shellleap.com/shots/shellleap-ssh-client-tabs-light.webp",
+  "image": "https://shellleap.com/og-image.png",
+  "license": "https://polyformproject.org/licenses/shield/1.0.0",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Mohd Shareef",
+    "url": "https://github.com/shareefsakk2"
+  },
+  "codeRepository": "https://github.com/shareefsakk2/shellleap"
+}
+  </script>
 
-  <!-- Twitter -->
-  <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:url" content="https://shareefsakk2.github.io/shellleap/">
-  <meta property="twitter:title" content="ShellLeap - The Modern SSH & SFTP Client">
-  <meta property="twitter:description"
-    content="A premium, blazing fast SSH and SFTP client for Windows, macOS, and Linux. Secure your data with our AES-256-GCM vault.">
-  <meta property="twitter:image" content="https://shareefsakk2.github.io/shellleap/og-image.png">
-
-  <link rel="canonical" href="https://shareefsakk2.github.io/shellleap/" />
-
-  <!-- Pre-load Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-    rel="stylesheet">
-  <script src="https://unpkg.com/feather-icons"></script>
-  <title>ShellLeap - The Modern SSH Client</title>
+  <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 
 <body>
-  <!-- Premium Background -->
-  <div class="background-wrapper">
-    <div class="grid-overlay"></div>
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-  </div>
+  <a class="skip" href="#main">Skip to content</a>
 
-  <!-- Main Container used for Top Sections -->
-  <div class="container">
-    <nav>
-      <a href="#" class="logo">
-        <img src="/logo.png" alt="ShellLeap" style="width: 32px; height: 32px; object-fit: contain;">
-        <div class="logo-container">
-          <span class="logo-text">Shell<span class="accent">Leap</span></span>
-          <div class="logo-underline"></div>
-        </div>
-      </a>
-      <button class="mobile-toggle" id="mobile-toggle">
-        <i data-feather="menu"></i>
-      </button>
-      <div class="nav-links" id="nav-menu">
-        <a href="#features">Features</a>
-        <a href="#how-it-works">How it Works</a>
-        <a href="#support">Support</a>
-        <a href="https://github.com/shareefsakk2/shellleap" target="_blank">GitHub</a>
-      </div>
+  <header class="top wrap">
+    <a class="brand" href="./" aria-label="ShellLeap home">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span>ShellLeap</span>
+    </a>
+    <nav aria-label="Site">
+      <a href="https://github.com/shareefsakk2/shellleap">Source</a>
+      <a href="#download" class="nav-download">Download</a>
     </nav>
+  </header>
 
-    <section class="hero">
-      <h1>
-        The terminal interface<br>
-        you've always wanted.
-      </h1>
-      <p>
-        Managing servers shouldn't feel like archaeology.
-        Experience a beautiful, blazing fast SSH client designed for the modern era.
-      </p>
-
-      <div class="hero-buttons">
-        <a href="https://github.com/shareefsakk2/shellleap/releases/download/v0.1.0/shell-leap_0.1.0_amd64.deb"
-          class="btn btn-primary" id="download-btn-hero">
-          <i data-feather="download"></i> <span class="btn-text">Download</span>
-        </a>
-        <a href="https://github.com/shareefsakk2/shellleap" target="_blank" class="btn btn-secondary">
-          <i data-feather="star"></i> Star on GitHub
-        </a>
-      </div>
-    </section>
-
-    <section id="features" class="features-section">
-      <div class="features-header">
-        <h2>Crafted for Performance</h2>
-        <p>Every pixel and packet optimized for your workflow.</p>
-      </div>
-
-      <div class="grid" id="card-grid">
-        <!-- Card 1 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="layers"></i>
-          </div>
-          <h3>Persistent Sessions</h3>
-          <p>Your workspace is sacred. ShellLeap keeps your sessions alive across network drops and app restarts. Never
-            lose your context again.</p>
-        </div>
-
-        <!-- Card 2 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="folder"></i>
-          </div>
-          <h3>Visual SFTP</h3>
-          <p>Drag, drop, done. A full fidelity file manager lives right next to your terminal. Uploading assets is now
-            as easy as moving files locally.</p>
-        </div>
-
-        <!-- Card 3 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="shield"></i>
-          </div>
-          <h3>Tunneling Made Easy</h3>
-          <p>Complex port forwarding and jump hosts configured in seconds. Securely access private databases without the
-            CLI headache.</p>
-        </div>
-
-        <!-- Card 4 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="key"></i>
-          </div>
-          <h3>Smart Keychain</h3>
-          <p>One identity, everywhere. Manage your SSH keys securely and map them to multiple hosts effortlessly.</p>
-        </div>
-
-        <!-- Card 5 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="zap"></i>
-          </div>
-          <h3>Rust Powered</h3>
-          <p>Under the hood lies a high-performance Rust core, ensuring your terminal renders at 60fps and connects in
-            milliseconds.</p>
-        </div>
-
-        <!-- Card 6 -->
-        <div class="card">
-          <div class="icon">
-            <i data-feather="moon"></i>
-          </div>
-          <h3>Dark Mode Native</h3>
-          <p>Designed for the night owls. A carefully calibrated dark theme that is easy on the eyes during those
-            late-night debugging sessions.</p>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <h1 id="hero-title">The SSH and SFTP client that doesn’t ask you to sign in.</h1>
+      <div class="hero-copy">
+        <p class="lede">
+          ShellLeap keeps your hosts and keys in an encrypted file on your own computer. There’s no account, no sync
+          service and no subscription. It’s a desktop app for Linux, Windows and macOS, and the source is on GitHub.
+        </p>
+        <div class="actions">
+          <a class="button" id="primary-download" href="https://github.com/shareefsakk2/shellleap/releases/latest">Download
+            the latest release</a>
+          <a class="quiet" href="#download">Other platforms</a>
         </div>
       </div>
     </section>
 
-    <section id="how-it-works" class="workflow-section">
-      <div class="features-header">
-        <h2>Effortless Workflow</h2>
-        <p>From zero to connected in seconds.</p>
-      </div>
-      <div class="step-grid">
-        <div class="step">
-          <div class="step-number">01</div>
-          <h3>Import Keys</h3>
-          <p style="color:var(--text-muted)">Import your existing SSH keys or generate new ones securely within the
-            Keychain.</p>
-        </div>
-        <div class="step">
-          <div class="step-number">02</div>
-          <h3>Add Host</h3>
-          <p style="color:var(--text-muted)">Define your host, link your identity, and optionally configure a jump host.
-          </p>
-        </div>
-        <div class="step">
-          <div class="step-number">03</div>
-          <h3>Connect</h3>
-          <p style="color:var(--text-muted)">One click to launch a persistent terminal session with implicit SFTP.</p>
-        </div>
+    <figure class="window hero-shot">
+      <picture>
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/shots/shellleap-ssh-client-tabs-dark-crop.webp"
+          width="760" height="560">
+        <source media="(max-width: 640px)" srcset="/shots/shellleap-ssh-client-tabs-light-crop.webp" width="760" height="560">
+        <source media="(prefers-color-scheme: dark)" type="image/webp"
+          srcset="/shots/shellleap-ssh-client-tabs-dark-880.webp 880w, /shots/shellleap-ssh-client-tabs-dark.webp 1360w" sizes="(min-width: 1440px) 1360px, 94vw">
+        <img fetchpriority="high" decoding="async" src="/shots/shellleap-ssh-client-tabs-light.webp" srcset="/shots/shellleap-ssh-client-tabs-light-880.webp 880w, /shots/shellleap-ssh-client-tabs-light.webp 1360w"
+          sizes="(min-width: 1440px) 1360px, 94vw" width="1360" height="820"
+          alt="ShellLeap with five tabs open. The active SSH tab shows a shell on web-prod-01 running systemctl status nginx; the sidebar lists open sessions and the status bar shows the connection, load and memory.">
+      </picture>
+    </figure>
+
+    <section class="topic wrap" id="vault" aria-labelledby="vault-title">
+      <h2 id="vault-title">Your SSH keys stay on this computer</h2>
+      <div class="body">
+        <p>
+          The first time you open ShellLeap you set a master password. Hosts, passwords and private keys are encrypted
+          with AES-256-GCM before they’re written to disk. The password is remembered in your system keychain, so you
+          aren’t asked for it again on that computer.
+        </p>
+        <p>
+          Moving to another machine? Export an encrypted backup and import it on the other side. Nothing passes through
+          a ShellLeap server, because there isn’t one. That also means there’s no recovery: forget the master password
+          and the vault stays locked.
+        </p>
+        <figure class="window small">
+          <img src="/shots/shellleap-encrypted-vault-setup-dark.webp" width="420" height="440" loading="lazy"
+            alt="The first-run screen, Create a master password, explaining that hosts, passwords and keys are encrypted on this computer with AES-256-GCM, with fields for the password and a Create vault button.">
+        </figure>
       </div>
     </section>
 
-    <section id="support" class="support-section">
-      <div class="features-header">
-        <h2>Support ShellLeap</h2>
-        <p>ShellLeap is open source and built with passion. Your support helps us keep the project independent and
-          thriving.</p>
+    <section class="topic wrap" id="hosts" aria-labelledby="hosts-title">
+      <h2 id="hosts-title">An SSH connection manager you can find things in</h2>
+      <div class="body">
+        <p>
+          Save a host once: address, user, key, and the folder SFTP should open in. Sort hosts into groups, tag them with
+          a colour so production never looks like staging, and search by name or address.
+        </p>
+        <p>If your servers already live in <code>~/.ssh/config</code>, import them. A block like this</p>
+        <pre class="config" aria-label="Example ~/.ssh/config entry"><code>Host db-primary
+    HostName db1.internal
+    User postgres
+    Port 2222
+    IdentityFile ~/.ssh/deploy_ed25519
+    ProxyJump web-prod-01
+    LocalForward 5433 localhost:5432</code></pre>
+        <p>becomes a saved host, with its key, its jump host and its port forward.</p>
+        <figure class="window crop">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-ssh-connection-manager-hosts-dark.webp">
+            <img src="/shots/shellleap-ssh-connection-manager-hosts-light.webp" width="1117" height="290" loading="lazy"
+              alt="The Hosts page, showing recently opened hosts web-prod-01, db-primary and staging, each with SSH and SFTP buttons.">
+          </picture>
+        </figure>
       </div>
-
-      <div class="hero-buttons">
-        <a href="https://buymeacoffee.com/shareefsakk" target="_blank" class="btn btn-primary"
-          style="background: linear-gradient(135deg, #FFDD00, #F7931E); color: #000000;">
-          <i data-feather="coffee"></i> Buy me a Coffee
-        </a>
-      </div>
-
     </section>
 
-  </div> <!-- End Main Container -->
-
-  <!-- Footer Outside Container for Full Width -->
-  <footer>
-    <div class="container footer-content">
-      <div class="footer-socials">
-        <a href="https://github.com/shareefsakk2/shellleap" target="_blank" title="GitHub"><i
-            data-feather="github"></i></a>
-        <a href="mailto:shareefsakk@gmail.com" title="Email"><i data-feather="mail"></i></a>
+    <section class="topic wrap" id="login" aria-labelledby="login-title">
+      <h2 id="login-title">Key files, SSH agent, jump hosts and two-factor logins</h2>
+      <div class="body split">
+        <ul class="facts">
+          <li>Passwords, key files, and keys protected by a passphrase.</li>
+          <li>Your running SSH agent, with agent forwarding when you turn it on.</li>
+          <li>Keyboard-interactive logins, including one-time codes.</li>
+          <li>Jump hosts, chained through as many hops as it takes.</li>
+          <li>
+            Server key checks. The first key a server presents is remembered; if it changes later, the connection is
+            blocked until you decide what to do.
+          </li>
+        </ul>
+        <figure class="window form-shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-port-forwarding-jump-host-settings-dark.webp">
+            <img src="/shots/shellleap-port-forwarding-jump-host-settings-light.webp" width="520" height="697" loading="lazy"
+              alt="The New host form with fields for name, address, port, username, identity, group and default path, and a section for jump host and port forwards.">
+          </picture>
+        </figure>
       </div>
-      <p>&copy; 2026 ShellLeap. Open Source under MIT License.</p>
+    </section>
+
+    <section class="topic wrap" id="sessions" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">Tabs, SSH tunnels and port forwarding</h2>
+      <div class="body">
+        <p>
+          SSH terminals and SFTP browsers open as tabs, side by side. Pin the ones you always keep open. Closed one by
+          mistake? Reopen it.
+        </p>
+        <p>
+          When a connection drops, ShellLeap reconnects by itself and tells you what it’s doing. Each host can run a
+          startup command, set environment variables, and write the session to a log file.
+        </p>
+        <p>
+          Port forwarding is set per host: local, remote, or a SOCKS proxy for dynamic forwarding. ShellLeap works as
+          a small SSH tunnel manager: each forward shows whether it’s listening, so you know the database tunnel is up
+          before you point a client at it.
+        </p>
+      </div>
+    </section>
+
+    <section class="topic wrap" id="files" aria-labelledby="files-title">
+      <h2 id="files-title">A two-pane SFTP client</h2>
+      <div class="body">
+        <p>
+          Your computer on the left, the server on the right. Drag files across in either direction and watch the
+          progress. Open a remote file in your own editor; when you save it, ShellLeap uploads the change. Permissions
+          are editable without reaching for <code>chmod</code>.
+        </p>
+        <p>
+          Create folders and files in either pane. When a copy would overwrite something, you choose to replace or
+          skip, once or for the whole batch. Any transfer can be cancelled, and the half-copied file is cleaned up.
+        </p>
+      </div>
+      <figure class="window wide">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/shots/shellleap-sftp-client-two-panes-dark-crop.webp"
+            width="657" height="420">
+          <source media="(max-width: 640px)" srcset="/shots/shellleap-sftp-client-two-panes-light-crop.webp" width="657" height="420">
+          <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-sftp-client-two-panes-dark.webp">
+          <img src="/shots/shellleap-sftp-client-two-panes-light.webp" width="1360" height="420" loading="lazy"
+            alt="A connected SFTP tab for db-primary, with the local home folder on the left and the remote /var/lib/postgresql folder on the right.">
+        </picture>
+        <figcaption>Your machine on the left, the server on the right.</figcaption>
+      </figure>
+    </section>
+
+    <section class="topic wrap" id="workflow" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">Split panes, snippets and a local terminal</h2>
+      <div class="body">
+        <p>
+          Split a tab to keep a server’s terminal next to its files, or two servers side by side. Turn on typing in
+          both panes to run the same command on each. Local terminal tabs sit next to your SSH ones, so you don’t
+          switch windows to run <code>git</code> on your own machine.
+        </p>
+        <p>
+          Save commands you type often as snippets, for every host or just one, and send them to one tab or several
+          at once. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> to jump to any host, tab or snippet, or type
+          <code>user@host:port</code> to connect without saving a host first.
+        </p>
+        <p>
+          Already have an <code>~/.ssh/config</code>? Import it: hosts, users, ports, key files, jump hosts and
+          forwards come across. Moving to a new computer, export everything to one file locked with a passphrase.
+        </p>
+      </div>
+    </section>
+    <section class="topic wrap" id="switching" aria-labelledby="switching-title">
+      <h2 id="switching-title">A PuTTY, Termius and MobaXterm alternative</h2>
+      <div class="body">
+        <p>
+          ShellLeap does the everyday jobs of those tools in one window: saved SSH sessions, an SFTP client next to
+          the terminal, jump hosts, and port forwarding including a SOCKS proxy. It runs the same on Linux, Windows
+          and macOS.
+        </p>
+        <p>
+          You don’t have to retype your servers. Point it at your <code>~/.ssh/config</code> and your hosts, key files
+          and jump hosts come across. It uses your running SSH agent if you have one, and it checks server keys the way
+          OpenSSH does.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <section class="download" id="download" aria-labelledby="download-title">
+    <div class="wrap download-inner">
+      <div>
+        <h2 id="download-title">Download the ShellLeap SSH client</h2>
+        <p class="release" id="release-line">Files come from the latest release on GitHub.</p>
+      </div>
+      <table class="files">
+        <caption class="sr-only">Download files by platform</caption>
+        <thead>
+          <tr>
+            <th scope="col">System</th>
+            <th scope="col">File</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row" rowspan="2">Linux</th>
+            <td><a data-asset="deb" href="https://github.com/shareefsakk2/shellleap/releases/latest">.deb package</a>
+              <span>Debian, Ubuntu and their relatives</span></td>
+          </tr>
+          <tr>
+            <td><a data-asset="appimage" href="https://github.com/shareefsakk2/shellleap/releases/latest">AppImage</a>
+              <span>Any other distribution</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Windows</th>
+            <td><a data-asset="exe" href="https://github.com/shareefsakk2/shellleap/releases/latest">Installer (.exe)</a>
+              <span>64-bit Windows</span></td>
+          </tr>
+          <tr>
+            <th scope="row">macOS</th>
+            <td><a data-asset="dmg" href="https://github.com/shareefsakk2/shellleap/releases/latest">Disk image (.dmg)</a>
+              <span>Apple silicon Macs</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="from-source">
+        <p>Or run it from source:</p>
+        <pre><code>git clone https://github.com/shareefsakk2/shellleap.git
+cd shellleap && npm install && npm run dev</code></pre>
+      </div>
     </div>
+  </section>
+
+  <footer class="wrap foot">
+    <p>ShellLeap is free to use, and its source is public under the <a href="https://github.com/shareefsakk2/shellleap/blob/master/LICENSE">PolyForm Shield licence</a>: use it anywhere, change it, share it, but don’t sell a competing product built from it.</p>
+    <ul>
+      <li><a href="https://github.com/shareefsakk2/shellleap">Source code</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/issues">Report a problem</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/releases">All releases</a></li>
+      <li><a href="https://buymeacoffee.com/shareefsakk">Buy the author a coffee</a></li>
+    </ul>
   </footer>
 
   <script type="module" src="/main.js"></script>
-  <script>
-    feather.replace();
-  </script>
+  <!-- Cloudflare Web Analytics: cookieless page-view counts -->
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "029eb5d0f78c45d09b483f2029e9169d"}'></script>
 </body>
 
 </html>

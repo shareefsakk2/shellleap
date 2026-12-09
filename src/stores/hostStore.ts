@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
+export interface Tunnel {
+    /** local: this machine → server side. remote: server port → this machine. dynamic: SOCKS proxy. */
+    type: 'local' | 'remote' | 'dynamic';
+    /** local/dynamic: port on this computer. remote: port opened on the server. */
+    srcPort: number;
+    dstHost?: string;
+    dstPort?: number;
+}
+
+/** Colour tags for telling environments apart at a glance. */
+export const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
+export type HostColor = (typeof HOST_COLORS)[number];
+
 export interface Host {
     id: string;
     label: string;
@@ -10,13 +23,15 @@ export interface Host {
     groupId?: string;
     port?: number;
     jumpHostId?: string; // ID of another Host to use as a jump server
-    tunnels?: {
-        type: 'local' | 'remote' | 'dynamic';
-        srcPort: number;
-        dstHost?: string; // Required for local/remote
-        dstPort?: number; // Required for local/remote
-    }[];
+    tunnels?: Tunnel[];
     defaultPath?: string;
+    /** Let the server use this computer's SSH agent (git, onward ssh). */
+    agentForward?: boolean;
+    /** Typed into the shell right after login. */
+    startupCommand?: string;
+    /** Environment variables sent with the shell (the server must allow them via AcceptEnv). */
+    env?: { key: string; value: string }[];
+    color?: HostColor;
 }
 
 export interface Group {

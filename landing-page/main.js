@@ -1,101 +1,70 @@
 import './style.css'
 
-// Card Spotlight Effect
-const grid = document.getElementById('card-grid');
+// Every download link already points at the latest release page, so the page works
+// without this script. When GitHub answers, swap in the direct file links.
 
-if (grid) {
-    grid.onmousemove = e => {
-        for (const card of document.getElementsByClassName("card")) {
-            const rect = card.getBoundingClientRect(),
-                x = e.clientX - rect.left,
-                y = e.clientY - rect.top;
+const API = 'https://api.github.com/repos/shareefsakk2/shellleap/releases/latest'
 
-            card.style.setProperty("--mouse-x", `${x}px`);
-            card.style.setProperty("--mouse-y", `${y}px`);
-        };
-    }
+const matchers = {
+  deb: (n) => n.endsWith('.deb'),
+  appimage: (n) => n.endsWith('.AppImage'),
+  exe: (n) => /^ShellLeap-Setup-.*\.exe$/.test(n),
+  dmg: (n) => n.endsWith('.dmg'),
 }
 
-// OS Detection & Dynamic Download
-const REPO_OWNER = 'shareefsakk2';
-const REPO_NAME = 'shellleap';
-const DEFAULT_VERSION = '0.1.0';
-
-function detectOS() {
-    const platform = window.navigator.platform.toLowerCase();
-    const userAgent = window.navigator.userAgent.toLowerCase();
-
-    if (platform.includes('win') || userAgent.includes('win')) return 'windows';
-    if (platform.includes('mac') || userAgent.includes('mac')) return 'macos';
-    if (platform.includes('linux') || userAgent.includes('linux')) return 'linux';
-    return 'unknown';
+const labels = {
+  deb: 'Download for Linux (.deb)',
+  exe: 'Download for Windows',
+  dmg: 'Download for macOS (Apple silicon)',
 }
 
-async function updateDownloadButtons() {
-    let version = DEFAULT_VERSION;
-
-    try {
-        // Fetch latest release from GitHub API
-        const response = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`);
-        if (response.ok) {
-            const data = await response.json();
-            version = data.tag_name.replace('v', '');
-            console.log(`Synced with latest release: v${version}`);
-        }
-    } catch (e) {
-        console.warn('Could not fetch latest release, falling back to default.', e);
-    }
-
-    const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${version}`;
-    const os = detectOS();
-    const heroBtn = document.getElementById('download-btn-hero');
-
-    const config = {
-        windows: {
-            text: 'Download for Windows',
-            file: `ShellLeap-Setup-${version}.exe`
-        },
-        macos: {
-            text: 'Download for macOS',
-            file: `ShellLeap-${version}.dmg`
-        },
-        linux: {
-            text: 'Download for Linux',
-            file: `shell-leap_${version}_amd64.deb`
-        },
-        unknown: {
-            text: 'Download ShellLeap',
-            file: `shell-leap_${version}_amd64.deb`
-        }
-    };
-
-    const settings = config[os] || config.unknown;
-
-    if (heroBtn) {
-        const textSpan = heroBtn.querySelector('.btn-text');
-        if (textSpan) textSpan.innerText = settings.text;
-        heroBtn.href = `${REPO_URL}/${settings.file}`;
-    }
+function detectPlatform() {
+  const ua = navigator.userAgent
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''
+  if (/android|iphone|ipad/i.test(ua)) return null
+  if (/win/i.test(platform) || /windows/i.test(ua)) return 'exe'
+  // iPadOS reports itself as a Mac; a touch screen gives it away
+  if (/mac/i.test(platform) || /mac os/i.test(ua)) return navigator.maxTouchPoints > 1 ? null : 'dmg'
+  if (/linux/i.test(platform) || /linux/i.test(ua)) return 'deb'
+  return null
 }
-document.addEventListener('DOMContentLoaded', () => {
-    updateDownloadButtons();
 
-    // Mobile Menu Toggle
-    const mobileToggle = document.getElementById('mobile-toggle');
-    const navMenu = document.getElementById('nav-menu');
+async function useLatestRelease() {
+  let release
+  try {
+    const res = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } })
+    if (!res.ok) return
+    release = await res.json()
+  } catch {
+    return
+  }
 
-    if (mobileToggle && navMenu) {
-        mobileToggle.addEventListener('click', () => {
-            navMenu.classList.toggle('active');
-        });
+  const assets = Array.isArray(release.assets) ? release.assets : []
+  const urls = {}
+  for (const [key, test] of Object.entries(matchers)) {
+    const asset = assets.find((a) => test(a.name))
+    if (asset) urls[key] = asset.browser_download_url
+  }
 
-        // Close menu when clicking a link
-        navMenu.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', () => {
-                navMenu.classList.remove('active');
-            });
-        });
-    }
-});
+  document.querySelectorAll('[data-asset]').forEach((link) => {
+    const url = urls[link.dataset.asset]
+    if (url) link.href = url
+  })
 
-console.log('ShellLeap Landing Page Initialized');
+  const line = document.getElementById('release-line')
+  if (line && release.tag_name) {
+    const date = release.published_at
+      ? new Date(release.published_at).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
+      : ''
+    line.textContent = `Version ${release.tag_name.replace(/^v/, '')}${date ? `, released ${date}` : ''}.`
+  }
+
+  const platform = detectPlatform()
+  const primary = document.getElementById('primary-download')
+  if (primary && platform && urls[platform]) {
+    primary.href = urls[platform]
+    primary.textContent = labels[platform]
+  }
+}
+
+useLatestRelease()

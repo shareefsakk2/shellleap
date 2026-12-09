@@ -1,32 +1,61 @@
 'use client';
 
-import { TitleBar } from "./TitleBar";
-import { Sidebar } from "./Sidebar";
-import { StatusBar } from "./StatusBar";
-import { SessionWorkspace } from "./SessionWorkspace";
+import { TitleBar } from './TitleBar';
+import { Sidebar } from './Sidebar';
+import { StatusBar } from './StatusBar';
+import { SessionWorkspace } from './SessionWorkspace';
+import { AuthPrompts } from './AuthPrompts';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect, Suspense } from 'react';
-import { Eye, EyeOff, Shield, Lock, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useConnectionStore, isLive } from '@/stores/connectionStore';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { STORAGE_FAILED_EVENT } from '@/utils/electronStorage';
+import { Button, ConfirmDialog, inputClass, cn } from './ui';
 import clsx from 'clsx';
 
 export function ShellLayout({ children }: { children: React.ReactNode }) {
+    useAppTheme();
     const pathname = usePathname();
     const isHome = !pathname || pathname === '/' || pathname === '/index.html';
     const sidebarPosition = useSettingsStore((state) => state.settings.appearance.sidebarPosition);
+    const closeConfirmation = useSettingsStore((state) => state.settings.behavior.closeConfirmation);
+    const liveCount = useConnectionStore((s) => Object.values(s.connections).filter(isLive).length);
 
-    const [securityStatus, setSecurityStatus] = useState<{ isEncrypted: boolean, isUnlocked: boolean } | null>(null);
+    const [securityStatus, setSecurityStatus] = useState<{ isEncrypted: boolean; isUnlocked: boolean; canRemember?: boolean } | null>(null);
     const [password, setPassword] = useState('');
+    const [confirm, setConfirm] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
+    const [confirmQuit, setConfirmQuit] = useState(false);
+    const [saveFailed, setSaveFailed] = useState(false);
+
+    useEffect(() => {
+        const onFailed = () => setSaveFailed(true);
+        window.addEventListener(STORAGE_FAILED_EVENT, onFailed);
+        return () => window.removeEventListener(STORAGE_FAILED_EVENT, onFailed);
+    }, []);
 
     useEffect(() => {
         if (typeof window !== 'undefined' && window.electron) {
             checkSecurity();
         } else {
             // Browser dev mode fallback
-            setSecurityStatus({ isEncrypted: false, isUnlocked: true });
+            setSecurityStatus({ isEncrypted: true, isUnlocked: true });
         }
+    }, []);
+
+    // Keep the main process told whether closing the window needs a warning.
+    useEffect(() => {
+        window.electron?.send('set-close-guard', closeConfirmation && liveCount > 0);
+    }, [closeConfirmation, liveCount]);
+
+    useEffect(() => {
+        if (!window.electron) return;
+        const onCloseRequested = () => setConfirmQuit(true);
+        const unsubscribe = window.electron.on('app-close-requested', onCloseRequested);
+        return () => unsubscribe?.();
     }, []);
 
     const checkSecurity = async () => {
@@ -40,160 +69,139 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
         const res = await window.electron.invoke('security-set-password', password);
         if (res.success) {
             setPassword('');
-            checkSecurity();
+            // Stores loaded while locked got nothing; reload so they read the unlocked data
+            window.location.reload();
         } else {
-            setError(res.error || 'Invalid password');
+            setError(res.error || 'That password is incorrect.');
         }
     };
 
     const handleSetup = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (password.length < 4) return setError('Password must be at least 4 characters');
+        if (password.length < 8) return setError('Use at least 8 characters.');
+        if (password !== confirm) return setError('The two passwords do not match.');
         const res = await window.electron.invoke('security-set-password', password);
         if (res.success) {
             setPassword('');
-            // We reload because we want all stores to re-fetch now that we have a master key
+            // Reload so every store re-reads now that the master key exists
             window.location.reload();
         } else {
-            setError(res.error || 'Setup failed');
+            setError(res.error || 'Could not create the vault.');
         }
     };
 
     if (!securityStatus) return null; // Loading
 
+    const locked = !securityStatus.isUnlocked || !securityStatus.isEncrypted;
+    const isSetup = !securityStatus.isEncrypted;
+
     return (
-        <div className="flex flex-col h-screen bg-black text-[#EDEDED] overflow-hidden">
-            <TitleBar />
+        <div className="flex flex-col h-screen bg-surface text-fg overflow-hidden">
+            <TitleBar locked={locked} />
 
-            {!securityStatus.isUnlocked || !securityStatus.isEncrypted ? (
-                <div className="flex-1 relative overflow-hidden bg-black">
-                    <div className="absolute inset-0 bg-white/5 pointer-events-none"></div>
+            {locked ? (
+                <div className="flex-1 flex items-center justify-center p-6 bg-canvas">
+                    <form onSubmit={isSetup ? handleSetup : handleUnlock} className="w-full max-w-[340px]">
+                        <img src="/logo.svg" alt="" width={40} height={40} className="w-10 h-10 mb-5" draggable={false} />
+                        <h1 className="text-[18px] font-semibold text-fg">
+                            {isSetup ? 'Create a master password' : 'Unlock ShellLeap'}
+                        </h1>
+                        <p className="text-[14px] text-muted mt-1.5 leading-relaxed">
+                            {isSetup
+                                ? `Hosts, passwords and keys are encrypted on this computer with AES-256-GCM. ${
+                                      securityStatus.canRemember === false
+                                          ? 'No system keychain was found, so ShellLeap will ask for this password each time it starts.'
+                                          : 'The password is remembered in your system keychain, so you won’t be asked again on this computer.'
+                                  }`
+                                : 'Enter your master password to decrypt your hosts and keys.'}
+                        </p>
 
-                    {/* Setup Screen */}
-                    {!securityStatus.isEncrypted ? (
-                        <div className="flex flex-col items-center justify-center h-full p-6 animate-in fade-in zoom-in duration-300">
-                            <div className="w-full max-w-2xl space-y-8 text-center relative z-10">
-                                <div className="flex flex-col items-center">
-                                    <div className="w-20 h-20 bg-white/5 rounded-3xl flex items-center justify-center mb-6 text-[#E5E5EA]">
-                                        <Shield size={40} />
-                                    </div>
-                                    <h1 className="text-4xl font-bold tracking-tight text-white mb-2">Secure Your Vault</h1>
-                                    <p className="text-[#8E8E93] leading-relaxed max-w-md mx-auto">
-                                        ShellLeap uses <span className="text-[#E5E5EA] font-semibold text-lg">AES-256-GCM</span> to protect your server credentials and private keys on your disk.
-                                    </p>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
-                                    <div className="bg-[#1C1C1E] p-5 rounded-2xl border border-[#2C2C2E]">
-                                        <div className="flex items-center gap-3 mb-2">
-                                            <Lock size={18} className="text-[#E5E5EA]" />
-                                            <h3 className="font-semibold text-white">Private & Local</h3>
-                                        </div>
-                                        <p className="text-sm text-[#8E8E93]">Your data never leaves this computer. It's only unlocked when you login to your OS.</p>
-                                    </div>
-                                    <div className="bg-[#1C1C1E] p-5 rounded-2xl border border-[#2C2C2E]">
-                                        <div className="flex items-center gap-3 mb-2">
-                                            <Shield size={18} className="text-green-400" />
-                                            <h3 className="font-semibold text-white">Set Once</h3>
-                                        </div>
-                                        <p className="text-sm text-[#8E8E93]">We store your key securely in your system keychain. You won't be asked for this password again.</p>
-                                    </div>
-                                </div>
-
-                                <form onSubmit={handleSetup} className="mt-8 space-y-4 max-w-sm mx-auto">
-                                    <div className="relative group">
-                                        <input
-                                            autoFocus
-                                            type={showPassword ? "text" : "password"}
-                                            value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
-                                            placeholder="Create Master Password"
-                                            className="w-full bg-[#1C1C1E] border border-[#2C2C2E] rounded-xl px-4 py-4 pr-12 text-white placeholder-[#8E8E93] focus:outline-none focus:ring-1 focus:ring-white/20 transition-all text-center font-mono text-lg"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-[#8E8E93] hover:text-white transition-colors"
-                                        >
-                                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                                        </button>
-                                    </div>
-                                    {error && <p className="text-red-400 text-sm animate-pulse">{error}</p>}
-                                    <button
-                                        type="submit"
-                                        className="w-full group flex items-center justify-center gap-2 bg-[#D4D4D4] hover:bg-[#E5E5E5] text-black rounded-xl py-4 font-bold transition-all active:scale-[0.98]"
-                                    >
-                                        Enable Encrypted Vault
-                                        <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
-                                    </button>
-                                </form>
-                                <p className="text-xs text-[#505055]">Warning: If you lose this password, you lose access to all your stored server data.</p>
-                            </div>
+                        <div className="relative mt-5">
+                            <input
+                                autoFocus
+                                type={showPassword ? 'text' : 'password'}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Master password"
+                                aria-label="Master password"
+                                className={cn(inputClass, 'h-9 pr-9')}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-fg"
+                            >
+                                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                            </button>
                         </div>
-                    ) : (
-                        /* Unlock Screen */
-                        <div className="flex flex-col items-center justify-center h-full p-6 animate-in fade-in duration-300">
-                            <div className="w-full max-w-sm space-y-8 text-center relative z-10">
-                                <div className="flex flex-col items-center">
-                                    <img src="/logo.png" alt="ShellLeap" className="w-16 h-16 object-contain mb-4 animate-pulse grayscale" />
-                                    <h2 className="text-3xl font-mono font-bold tracking-tight text-[#E5E5EA]">
-                                        ShellLeap
-                                    </h2>
-                                    <p className="mt-2 text-sm text-[#8E8E93]">Enter your Master Password to unlock your vault.</p>
-                                </div>
+                        {isSetup && (
+                            <input
+                                type={showPassword ? 'text' : 'password'}
+                                value={confirm}
+                                onChange={(e) => setConfirm(e.target.value)}
+                                placeholder="Repeat password"
+                                aria-label="Repeat master password"
+                                className={cn(inputClass, 'h-9 mt-2')}
+                            />
+                        )}
+                        {isSetup && !error && <p className="text-xs text-subtle mt-2">At least 8 characters.</p>}
+                        {error && <p className="text-xs text-danger mt-2">{error}</p>}
 
-                                <form onSubmit={handleUnlock} className="mt-8 space-y-4">
-                                    <div className="relative group">
-                                        <input
-                                            autoFocus
-                                            type={showPassword ? "text" : "password"}
-                                            value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
-                                            placeholder="Master Password"
-                                            className="w-full bg-[#1C1C1E] border border-[#2C2C2E] rounded-xl px-4 py-3 pr-12 text-white placeholder-[#8E8E93] focus:outline-none focus:ring-1 focus:ring-white/20 transition-all text-center font-mono"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-[#8E8E93] hover:text-white transition-colors"
-                                        >
-                                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                                        </button>
-                                    </div>
-                                    {error && <p className="text-red-400 text-sm">{error}</p>}
-                                    <button
-                                        type="submit"
-                                        className="w-full bg-[#D4D4D4] hover:bg-[#E5E5E5] text-black rounded-xl py-3 font-semibold transition-all active:scale-[0.98]"
-                                    >
-                                        Unlock Vault
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    )}
+                        <Button type="submit" variant="primary" className="w-full h-9 mt-4">
+                            {isSetup ? 'Create vault' : 'Unlock'}
+                        </Button>
+
+                        {isSetup && (
+                            <p className="text-xs text-subtle mt-4 leading-relaxed">
+                                There is no recovery. If you forget this password, saved hosts and keys cannot be decrypted.
+                            </p>
+                        )}
+                    </form>
                 </div>
             ) : (
-                <div className={clsx("flex-1 flex overflow-hidden relative", sidebarPosition === 'right' && "flex-row-reverse")}>
+                <div className={clsx('flex-1 flex overflow-hidden relative', sidebarPosition === 'right' && 'flex-row-reverse')}>
                     <Sidebar />
-                    <main className="flex-1 flex flex-col overflow-hidden relative bg-black">
-                        {/* The Persistent Session Layer */}
-                        <div className={clsx("absolute inset-0 z-0 flex flex-col", isHome ? "visible" : "invisible pointer-events-none")}>
-                            <SessionWorkspace />
+                    <main className={clsx('flex-1 min-w-0 flex flex-col overflow-hidden relative bg-canvas rounded-xl border border-line', sidebarPosition === 'right' ? 'ml-2' : 'mr-2')}>
+                        {/* Persistent session layer: never unmounted, so connections survive navigation */}
+                        <div className={clsx('absolute inset-0 z-0 flex flex-col', isHome ? 'visible' : 'invisible pointer-events-none')}>
+                            <SessionWorkspace visible={isHome} />
                         </div>
 
-                        {/* The Page Content Layer (Hosts, Settings, etc) */}
-                        <div className={clsx("absolute inset-0 z-10 flex flex-col bg-black transition-all duration-300", isHome ? "pointer-events-none bg-transparent" : "z-20")}>
-                            <Suspense fallback={null}>
-                                {children}
-                            </Suspense>
+                        {/* Page layer (Hosts, Keychain, Settings) */}
+                        <div className={clsx('absolute inset-0 flex flex-col', isHome ? 'z-10 pointer-events-none' : 'z-20 bg-canvas')}>
+                            <Suspense fallback={null}>{children}</Suspense>
                         </div>
                     </main>
                 </div>
             )}
 
-            {/* Global Footer Status Bar */}
-            {securityStatus?.isUnlocked && <StatusBar />}
+            {!locked && saveFailed && (
+                <div role="alert" className="flex items-center gap-3 mx-2 mb-1 px-3 py-2 rounded-lg border border-danger/40 bg-danger-soft text-[13px] text-fg">
+                    <span>
+                        A change could not be saved to disk, so it will be lost when ShellLeap closes. Check that the ShellLeap
+                        settings folder is writable, then make the change again.
+                    </span>
+                    <button className="ml-auto shrink-0 text-muted hover:text-fg" onClick={() => setSaveFailed(false)}>
+                        Dismiss
+                    </button>
+                </div>
+            )}
+            {!locked && <StatusBar />}
+            {!locked && <AuthPrompts />}
+
+            <ConfirmDialog
+                open={confirmQuit}
+                title="Quit ShellLeap?"
+                message={`${liveCount} ${liveCount === 1 ? 'session is' : 'sessions are'} still connected. Quitting ends ${liveCount === 1 ? 'it' : 'them'}.`}
+                confirmLabel="Quit"
+                danger
+                onCancel={() => setConfirmQuit(false)}
+                onConfirm={() => {
+                    setConfirmQuit(false);
+                    window.electron.invoke('window-force-close');
+                }}
+            />
         </div>
     );
 }
-

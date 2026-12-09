@@ -1,21 +1,105 @@
 @import "tailwindcss";
 
-:root {
-  --background: #000000;
-  --foreground: #ededed;
+/*
+ * Design tokens. Every colour in the UI comes from here, so the light and
+ * dark themes are a swap of these variables. Components use the Tailwind
+ * names declared in @theme below (bg-canvas, text-muted, border-line, ...).
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #121214;        /* content panel, terminal background */
+  --surface: #0a0a0b;       /* window frame: title bar, sidebar, status bar */
+  --raised: #1a1a1d;        /* inputs, active tab, cards */
+  --overlay: #1c1c20;       /* menus, dialogs */
+  --hover: #232327;
+  --field: #141416;         /* text fields, selects */
+  --line: #232327;          /* hairlines */
+  --line-strong: #303036;   /* input borders, dividers that matter */
+  --fg: #ededef;
+  --muted: #a1a1aa;
+  --subtle: #6b6b74;
+  --accent: #ededef;
+  --accent-fg: #0a0a0b;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --success: #3ecf8e;
+  --warning: #f0b14a;
+  --danger: #f2555a;
+  --danger-soft: rgba(242, 85, 90, 0.12);
+  --warning-soft: rgba(240, 177, 74, 0.12);
+  --ssh: #3ecf8e;
+  --sftp: #5fb2ff;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --surface: #f1f1f3;
+  --raised: #f8f8f9;
+  --overlay: #ffffff;
+  --hover: #ebebee;
+  --field: #ffffff;
+  --line: #e5e5e9;
+  --line-strong: #d2d2d8;
+  --fg: #18181b;
+  --muted: #5f5f69;
+  --subtle: #8e8e98;
+  --accent: #18181b;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(24, 24, 27, 0.06);
+  --success: #17955e;
+  --warning: #b7791f;
+  --danger: #d23c43;
+  --danger-soft: rgba(210, 60, 67, 0.08);
+  --warning-soft: rgba(183, 121, 31, 0.1);
+  --ssh: #17955e;
+  --sftp: #1f74c9;
+  --scrim: rgba(22, 26, 34, 0.35);
+  --shadow: 0 8px 24px rgba(22, 26, 34, 0.12), 0 0 0 1px rgba(22, 26, 34, 0.04);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
+  --color-hover: var(--hover);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-ssh: var(--ssh);
+  --color-sftp: var(--sftp);
+  --color-scrim: var(--scrim);
+  --shadow-pop: var(--shadow);
+  --font-sans: var(--font-ui), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-code), ui-monospace, Menlo, Consolas, monospace;
+  --text-xs: 13px;
+  --text-xs--line-height: 1.4;
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--fg);
 }
 
 body {
-  background-color: #000000;
-  color: #ededed;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -27,12 +111,48 @@ textarea {
   user-select: text;
 }
 
-*:focus {
-  outline: none;
+/* Mouse clicks get no ring; keyboard focus always does. In the base layer so
+   utilities such as focus:outline-none on text fields still win. */
+@layer base {
+  *:focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Native selects: drop the OS arrow, draw a quiet chevron that suits both themes */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238e8e98' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 32px !important;
+  }
+
+  select option {
+    background-color: var(--overlay);
+    color: var(--fg);
+  }
+
+  /* xterm's hidden input textarea must never draw a ring over the terminal. */
+  .xterm-helper-textarea:focus-visible {
+    outline: none;
+  }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
-/* Electron Window Controls */
+/* Electron window controls */
 .drag-region {
   -webkit-app-region: drag;
 }
@@ -41,10 +161,10 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
-/* Custom Sleek Scrollbar */
+/* Scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -52,30 +172,52 @@ textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
+  background: var(--line-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--subtle);
+  background-clip: padding-box;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-/* XTerm Terminal Styling */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Small entrance used by menus and dialogs only */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-pop {
+  animation: pop-in 90ms ease-out;
+}
+
+/* xterm: the padding area must match the terminal background in both themes */
 .xterm {
-  padding: 8px;
+  padding: 12px 16px;
+  background-color: var(--canvas);
 }
 
-.xterm-viewport {
-  /* Add extra space at bottom to prevent cursor clipping on last row */
+.xterm .xterm-viewport {
+  background-color: var(--canvas) !important;
   padding-bottom: 8px !important;
 }
 
 .xterm-screen {
-  /* Slightly reduce height to account for padding */
   margin-bottom: 4px;
 }

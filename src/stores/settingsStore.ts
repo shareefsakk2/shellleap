@@ -8,6 +8,8 @@ export interface AppSettings {
         fontFamily: string;
         cursorStyle: 'block' | 'underline' | 'bar';
         cursorBlink: boolean;
+        /** Colour words like error/warning and IP addresses in output that has no colour of its own. */
+        highlightKeywords: boolean;
     };
 
     // SFTP Settings
@@ -22,12 +24,18 @@ export interface AppSettings {
         timeout: number;
         keepAliveInterval: number;
         autoReconnect: boolean;
+        /** Save each terminal session's output to a text file. */
+        sessionLogging: boolean;
+        /** Folder for session logs; empty = Documents/ShellLeap logs. */
+        sessionLogDir: string;
     };
 
     // Appearance Settings
     appearance: {
-        theme: 'dark' | 'system';
+        theme: 'dark' | 'light' | 'system';
         sidebarPosition: 'left' | 'right';
+        sidebarWidth: number;
+        sidebarCollapsed: boolean;
     };
 
     // Behavior Settings
@@ -47,12 +55,20 @@ interface SettingsStore {
     resetToDefaults: () => void;
 }
 
+/** Mac, Windows and common Linux monospace fonts, in that order: whichever is installed first wins. */
+export const DEFAULT_TERMINAL_FONT = 'Menlo, Consolas, "DejaVu Sans Mono", "Ubuntu Mono", "Liberation Mono", monospace';
+
+export const SIDEBAR_MIN = 180;
+export const SIDEBAR_MAX = 400;
+export const SIDEBAR_RAIL = 52;
+
 const defaultSettings: AppSettings = {
     terminal: {
         fontSize: 14,
-        fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+        fontFamily: DEFAULT_TERMINAL_FONT,
         cursorStyle: 'block',
         cursorBlink: true,
+        highlightKeywords: true,
     },
     sftp: {
         showHiddenFiles: false,
@@ -63,10 +79,14 @@ const defaultSettings: AppSettings = {
         timeout: 30,
         keepAliveInterval: 60,
         autoReconnect: false,
+        sessionLogging: false,
+        sessionLogDir: '',
     },
     appearance: {
         theme: 'dark',
         sidebarPosition: 'left',
+        sidebarWidth: 220,
+        sidebarCollapsed: false,
     },
     behavior: {
         defaultConnectionType: 'ssh',
@@ -123,6 +143,16 @@ export const useSettingsStore = create<SettingsStore>()(
         }),
         {
             name: 'shellleap-settings',
+            // Saved settings predate newer keys; merge per section so new defaults survive.
+            merge: (persisted, current) => {
+                const saved = (persisted as Partial<SettingsStore> | undefined)?.settings;
+                if (!saved) return current;
+                const merged = { ...defaultSettings } as AppSettings;
+                (Object.keys(defaultSettings) as (keyof AppSettings)[]).forEach((section) => {
+                    (merged as any)[section] = { ...defaultSettings[section], ...(saved as any)[section] };
+                });
+                return { ...current, settings: merged };
+            },
         }
     )
 );

@@ -1,92 +1,151 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Activity, Terminal, Clock, Wifi, WifiOff, Folder } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { Terminal, Folder, Activity, MemoryStick, ArrowLeftRight, SquareTerminal } from 'lucide-react';
 import { useSessionStore } from '@/stores/sessionStore';
+import { useHostStore } from '@/stores/hostStore';
+import { useConnectionStore, stateLabel } from '@/stores/connectionStore';
+import { StatusDot } from './StatusDot';
 
+interface Stats {
+    cpuLoad?: number;
+    ramUsed?: number;
+    ramTotal?: number;
+}
+
+const formatDuration = (ms: number) => {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+
+/** Facts about the active tab on the left; totals and version on the right. */
 export function StatusBar() {
-    const sessions = useSessionStore((state) => state.sessions);
-    const [currentTime, setCurrentTime] = useState(new Date());
-    const [uptime, setUptime] = useState(0);
-    const [appVersion, setAppVersion] = useState('...');
+    const pathname = usePathname() || '/';
+    const sessions = useSessionStore((s) => s.sessions);
+    const activeId = useSessionStore((s) => s.activeSessionId);
+    const hosts = useHostStore((s) => s.hosts);
+    const connections = useConnectionStore((s) => s.connections);
+    const allTunnels = useConnectionStore((s) => s.tunnels);
+    const [now, setNow] = useState(Date.now());
+    const [stats, setStats] = useState<Stats | null>(null);
+    const [appVersion, setAppVersion] = useState('');
 
-    // Count session types
-    const sshCount = sessions.filter(s => s.type === 'ssh').length;
-    const sftpCount = sessions.filter(s => s.type === 'sftp').length;
+    const onSessions = pathname === '/' || pathname === '/index.html';
+    const active = onSessions ? sessions.find((s) => s.id === activeId) : undefined;
+    const conn = active ? connections[active.id] : undefined;
+    const host = active ? hosts.find((h) => h.id === active.hostId) : undefined;
+    const connected = conn?.state === 'connected';
+    const tunnels = active && connected ? allTunnels[active.id] || [] : [];
+    const tunnelErrors = tunnels.filter((t) => t.state === 'error').length;
+    const describe = (t: (typeof tunnels)[number]) =>
+        (t.type === 'dynamic'
+            ? `SOCKS proxy on localhost:${t.srcPort}`
+            : t.type === 'local'
+              ? `localhost:${t.srcPort} → ${t.dstHost}:${t.dstPort}`
+              : `server port ${t.srcPort} → ${t.dstHost}:${t.dstPort} here`) +
+        ` (${t.state === 'error' ? t.message || 'failed' : t.state === 'active' ? 'on' : 'starting'})`;
+
+    const sshCount = sessions.filter((s) => s.type === 'ssh').length;
+    const sftpCount = sessions.filter((s) => s.type === 'sftp').length;
+    const localCount = sessions.filter((s) => s.type === 'local').length;
+    const liveCount = sessions.filter((s) => connections[s.id]?.state === 'connected').length;
 
     useEffect(() => {
-        const timer = setInterval(() => {
-            setCurrentTime(new Date());
-            setUptime(prev => prev + 1);
-        }, 1000);
-        return () => clearInterval(timer);
+        window.electron?.invoke('get-app-version').then((v: string) => setAppVersion(v)).catch(() => {});
     }, []);
 
+    // Tick the connection timer only while something is connected
     useEffect(() => {
-        window.electron.invoke('get-app-version').then((v: string) => setAppVersion(v)).catch(() => { });
-    }, []);
+        if (!connected) return;
+        const t = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(t);
+    }, [connected]);
 
-    const formatUptime = (seconds: number) => {
-        const hrs = Math.floor(seconds / 3600);
-        const mins = Math.floor((seconds % 3600) / 60);
-        const secs = seconds % 60;
-        if (hrs > 0) return `${hrs}h ${mins}m`;
-        if (mins > 0) return `${mins}m ${secs}s`;
-        return `${secs}s`;
-    };
-
-    const formatTime = (date: Date) => {
-        return date.toLocaleTimeString('en-US', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true
-        });
-    };
+    // Remote load and memory for the active SSH tab, only while connected
+    useEffect(() => {
+        setStats(null);
+        if (!active || active.type !== 'ssh' || !connected) return;
+        let alive = true;
+        const poll = async () => {
+            try {
+                const res = await window.electron.invoke('ssh-get-stats', { id: active.id });
+                if (alive && res?.success) setStats(res.stats);
+            } catch {
+                /* stats are optional */
+            }
+        };
+        poll();
+        const t = setInterval(poll, 5000);
+        return () => {
+            alive = false;
+            clearInterval(t);
+        };
+    }, [active?.id, active?.type, connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
-        <div className="h-7 bg-black border-t border-[#1C1C1E] flex items-center justify-between px-4 text-[10px] font-medium text-[#8E8E93] uppercase tracking-wider select-none shrink-0 z-50">
-            <div className="flex items-center gap-5">
-                {/* Status indicator */}
-                <div className="flex items-center gap-1.5 text-green-500">
-                    <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
-                    <span>Ready</span>
-                </div>
-
-                {/* Version */}
-                <span className="text-[#505055]">v{appVersion}</span>
-
-                {/* Session counts */}
-                {(sshCount > 0 || sftpCount > 0) && (
-                    <div className="flex items-center gap-3">
-                        {sshCount > 0 && (
-                            <div className="flex items-center gap-1.5">
-                                <Terminal size={10} className="text-green-500" />
-                                <span>{sshCount} SSH</span>
-                            </div>
+        <footer className="h-7 shrink-0 flex items-center justify-between gap-4 px-4 bg-surface text-[12px] text-muted select-none tabular-nums">
+            <div className="flex items-center gap-4 min-w-0">
+                {active ? (
+                    <>
+                        <span className="flex items-center gap-1.5">
+                            <StatusDot state={conn?.state ?? 'idle'} />
+                            <span className={conn?.state === 'error' ? 'text-danger' : 'text-fg'}>{stateLabel[conn?.state ?? 'idle']}</span>
+                        </span>
+                        {host && (
+                            <span className="font-mono shrink-0">
+                                {host.username}@{host.address}
+                                {host.port && host.port !== 22 ? `:${host.port}` : ''}
+                            </span>
                         )}
-                        {sftpCount > 0 && (
-                            <div className="flex items-center gap-1.5">
-                                <Folder size={10} className="text-blue-500" />
-                                <span>{sftpCount} SFTP</span>
-                            </div>
+                        {connected && conn?.connectedAt && <span title="Connected for">{formatDuration(now - conn.connectedAt)}</span>}
+                        {!connected && conn?.message && <span className="truncate">{conn.message}</span>}
+                        {tunnels.length > 0 && (
+                            <span
+                                className={tunnelErrors ? 'flex items-center gap-1 text-danger' : 'flex items-center gap-1'}
+                                title={tunnels.map(describe).join('\n')}
+                            >
+                                <ArrowLeftRight size={11} />
+                                {tunnelErrors ? `${tunnelErrors} of ${tunnels.length} forwards failed` : `${tunnels.length} ${tunnels.length === 1 ? 'forward' : 'forwards'}`}
+                            </span>
                         )}
-                    </div>
+                        {stats && (
+                            <>
+                                <span className="flex items-center gap-1" title="Load average (1 min)">
+                                    <Activity size={11} /> {stats.cpuLoad?.toFixed(2) ?? '–'}
+                                </span>
+                                <span className="flex items-center gap-1" title="Memory used / total">
+                                    <MemoryStick size={11} /> {stats.ramUsed ?? '–'} / {stats.ramTotal ?? '–'} MB
+                                </span>
+                            </>
+                        )}
+                    </>
+                ) : (
+                    <span>{sessions.length === 0 ? 'No open sessions' : `${liveCount} of ${sessions.length} connected`}</span>
                 )}
             </div>
 
-            <div className="flex items-center gap-5">
-                {/* Uptime */}
-                <div className="flex items-center gap-1.5">
-                    <Activity size={10} />
-                    <span>Uptime {formatUptime(uptime)}</span>
-                </div>
-
-                {/* Current time */}
-                <div className="flex items-center gap-1.5">
-                    <Clock size={10} />
-                    <span>{formatTime(currentTime)}</span>
-                </div>
+            <div className="flex items-center gap-4 shrink-0">
+                {sshCount > 0 && (
+                    <span className="flex items-center gap-1" title="SSH tabs">
+                        <Terminal size={11} className="text-ssh" /> {sshCount}
+                    </span>
+                )}
+                {sftpCount > 0 && (
+                    <span className="flex items-center gap-1" title="SFTP tabs">
+                        <Folder size={11} className="text-sftp" /> {sftpCount}
+                    </span>
+                )}
+                {localCount > 0 && (
+                    <span className="flex items-center gap-1" title="Local terminal tabs">
+                        <SquareTerminal size={11} className="text-muted" /> {localCount}
+                    </span>
+                )}
+                {appVersion && <span className="text-subtle">v{appVersion}</span>}
             </div>
-        </div>
+        </footer>
     );
 }

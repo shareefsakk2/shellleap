@@ -7,7 +7,10 @@ export interface Identity {
     id: string;
     label: string;
     type: IdentityType;
-    secret?: string; // Password or Private Key. Stored in-store for MVP (Insecure for prod, but sufficient for local dev tool prototype)
+    /** Password, private key text, or a path to a key file (agent: unused). */
+    secret?: string;
+    /** Passphrase for an encrypted private key. */
+    passphrase?: string;
 }
 
 interface IdentityState {

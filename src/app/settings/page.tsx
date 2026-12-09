@@ -1,335 +1,314 @@
 'use client';
 
-import { useSettingsStore } from '@/stores/settingsStore';
-import { Settings, Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw } from 'lucide-react';
+import { useSettingsStore, DEFAULT_TERMINAL_FONT } from '@/stores/settingsStore';
+import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive } from 'lucide-react';
+import { ExportBackupDialog, ImportBackupDialog } from '@/components/BackupDialogs';
 import { useState } from 'react';
+import clsx from 'clsx';
+import { Button, ConfirmDialog, PageHeader, inputClass, cn, Select, Toggle } from '@/components/ui';
 
-type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior';
+type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'backup';
 
 const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'terminal', label: 'Terminal', icon: <Terminal size={16} /> },
-    { id: 'sftp', label: 'SFTP', icon: <FolderOpen size={16} /> },
-    { id: 'connection', label: 'Connection', icon: <Wifi size={16} /> },
-    { id: 'appearance', label: 'Appearance', icon: <Palette size={16} /> },
-    { id: 'behavior', label: 'Behavior', icon: <MousePointer size={16} /> },
+    { id: 'terminal', label: 'Terminal', icon: <Terminal size={15} /> },
+    { id: 'sftp', label: 'SFTP', icon: <FolderOpen size={15} /> },
+    { id: 'connection', label: 'Connection', icon: <Wifi size={15} /> },
+    { id: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
+    { id: 'behavior', label: 'Behavior', icon: <MousePointer size={15} /> },
+    { id: 'backup', label: 'Backup', icon: <Archive size={15} /> },
 ];
 
 export default function SettingsPage() {
     const { settings, updateTerminalSettings, updateSftpSettings, updateConnectionSettings, updateAppearanceSettings, updateBehaviorSettings, resetToDefaults } = useSettingsStore();
+    const [backup, setBackup] = useState<'export' | 'import' | null>(null);
     const [activeTab, setActiveTab] = useState<SettingsTab>('terminal');
+    const [confirmReset, setConfirmReset] = useState(false);
 
     return (
-        <div className="flex-1 overflow-y-auto bg-black custom-scrollbar">
-            <div className="px-8 py-8 flex justify-between items-end mb-4 border-b border-[#1C1C1E]">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-[#1C1C1E] rounded-xl">
-                        <Settings size={24} className="text-[#8E8E93]" />
-                    </div>
-                    <h1 className="text-4xl font-bold text-white tracking-tight">Settings</h1>
-                </div>
-                <button
-                    onClick={resetToDefaults}
-                    className="flex items-center gap-2 px-4 py-2 border border-[#3A3A3C] hover:border-red-500/50 text-[#8E8E93] hover:text-red-400 rounded-lg transition-all"
-                >
-                    <RotateCcw size={14} />
-                    <span className="text-sm font-medium">Reset to Defaults</span>
-                </button>
-            </div>
+        <div className="flex flex-col h-full bg-canvas">
+            <PageHeader title="Settings">
+                <Button variant="ghost" onClick={() => setConfirmReset(true)}>
+                    <RotateCcw size={13} /> Reset to defaults
+                </Button>
+            </PageHeader>
 
-            <div className="px-8 pb-8">
-                {/* Tabs */}
-                <div className="flex gap-2 mb-8 pb-4 border-b border-[#1C1C1E]">
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <div className="w-full max-w-[1080px] mx-auto flex gap-10 px-8 py-8">
+                <nav className="w-52 shrink-0 sticky top-0 self-start flex flex-col gap-1" aria-label="Settings sections">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === tab.id
-                                    ? 'bg-[#1C1C1E] text-[#E5E5EA]'
-                                    : 'text-[#8E8E93] hover:bg-[#1C1C1E]/50'
-                                }`}
+                            className={clsx(
+                                'flex items-center gap-3 h-10 px-3 rounded-lg text-[15px] text-left transition-colors [&>svg]:-translate-y-px',
+                                activeTab === tab.id ? 'bg-raised text-fg font-medium shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg hover:bg-raised/60'
+                            )}
                         >
                             {tab.icon}
                             {tab.label}
                         </button>
                     ))}
+                </nav>
+
+                <div className="flex-1 min-w-0">
+                    <div className="w-full">
+                        {activeTab === 'terminal' && (
+                            <Section title="Terminal" description="Changes apply to open terminals immediately.">
+                                <SettingRow label="Font size" description="12 to 20 px">
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="range"
+                                            min={12}
+                                            max={20}
+                                            value={settings.terminal.fontSize}
+                                            onChange={(e) => updateTerminalSettings({ fontSize: Number(e.target.value) })}
+                                            className="w-32 accent-[var(--accent)]"
+                                            aria-label="Font size"
+                                        />
+                                        <span className="text-[14px] text-fg tabular-nums w-10 text-right">{settings.terminal.fontSize}px</span>
+                                    </div>
+                                </SettingRow>
+                                <SettingRow label="Font family" description="Must be installed on this computer">
+                                    <Select
+                                        aria-label="Font family"
+                                        className="w-52"
+                                        value={settings.terminal.fontFamily}
+                                        onChange={(v) => updateTerminalSettings({ fontFamily: v })}
+                                        options={[
+                                            [DEFAULT_TERMINAL_FONT, 'System monospace'],
+                                            ['Menlo, Monaco, "Courier New", monospace', 'Menlo'],
+                                            ['"JetBrains Mono", monospace', 'JetBrains Mono'],
+                                            ['"Fira Code", monospace', 'Fira Code'],
+                                            ['"Source Code Pro", monospace', 'Source Code Pro'],
+                                            ['"IBM Plex Mono", monospace', 'IBM Plex Mono'],
+                                            ['Consolas, monospace', 'Consolas'],
+                                        ]
+                                            .concat(
+                                                [
+                                                    DEFAULT_TERMINAL_FONT, 'Menlo, Monaco, "Courier New", monospace', '"JetBrains Mono", monospace', '"Fira Code", monospace',
+                                                    '"Source Code Pro", monospace', '"IBM Plex Mono", monospace', 'Consolas, monospace',
+                                                ].includes(settings.terminal.fontFamily)
+                                                    ? []
+                                                    : [[settings.terminal.fontFamily, settings.terminal.fontFamily]]
+                                            )
+                                            .map(([value, label]) => ({ value, label, style: { fontFamily: value } }))}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Cursor style">
+                                    <Segmented
+                                        value={settings.terminal.cursorStyle}
+                                        options={[['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']]}
+                                        onChange={(v) => updateTerminalSettings({ cursorStyle: v })}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Blinking cursor">
+                                    <Toggle label="Blinking cursor" checked={settings.terminal.cursorBlink} onChange={(c) => updateTerminalSettings({ cursorBlink: c })} />
+                                </SettingRow>
+                                <SettingRow
+                                    label="Highlight keywords"
+                                    description="Colour errors, warnings and IP addresses in output that has no colour of its own. Full-screen programs like vim are never changed."
+                                >
+                                    <Toggle
+                                        label="Highlight keywords"
+                                        checked={settings.terminal.highlightKeywords}
+                                        onChange={(c) => updateTerminalSettings({ highlightKeywords: c })}
+                                    />
+                                </SettingRow>
+                            </Section>
+                        )}
+
+                        {activeTab === 'sftp' && (
+                            <Section title="SFTP">
+                                <SettingRow label="Show hidden files" description="Files whose names start with a dot">
+                                    <Toggle label="Show hidden files" checked={settings.sftp.showHiddenFiles} onChange={(c) => updateSftpSettings({ showHiddenFiles: c })} />
+                                </SettingRow>
+                                <SettingRow label="Local start folder" description="Where the local pane opens">
+                                    <input
+                                        type="text"
+                                        value={settings.sftp.defaultLocalPath}
+                                        onChange={(e) => updateSftpSettings({ defaultLocalPath: e.target.value })}
+                                        placeholder="Home folder"
+                                        aria-label="Local start folder"
+                                        className={cn(inputClass, 'w-64 font-mono')}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Confirm before deleting">
+                                    <Toggle label="Confirm before deleting" checked={settings.sftp.confirmBeforeDelete} onChange={(c) => updateSftpSettings({ confirmBeforeDelete: c })} />
+                                </SettingRow>
+                            </Section>
+                        )}
+
+                        {activeTab === 'connection' && (
+                            <Section title="Connection">
+                                <SettingRow label="Connection timeout" description="How long to wait for a server to answer">
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="range"
+                                            min={10}
+                                            max={60}
+                                            step={5}
+                                            value={settings.connection.timeout}
+                                            onChange={(e) => updateConnectionSettings({ timeout: Number(e.target.value) })}
+                                            className="w-32 accent-[var(--accent)]"
+                                            aria-label="Connection timeout"
+                                        />
+                                        <span className="text-[14px] text-fg tabular-nums w-10 text-right">{settings.connection.timeout}s</span>
+                                    </div>
+                                </SettingRow>
+                                <SettingRow label="Keep-alive interval" description="0 turns keep-alive off">
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="range"
+                                            min={0}
+                                            max={120}
+                                            step={10}
+                                            value={settings.connection.keepAliveInterval}
+                                            onChange={(e) => updateConnectionSettings({ keepAliveInterval: Number(e.target.value) })}
+                                            className="w-32 accent-[var(--accent)]"
+                                            aria-label="Keep-alive interval"
+                                        />
+                                        <span className="text-[14px] text-fg tabular-nums w-10 text-right">{settings.connection.keepAliveInterval}s</span>
+                                    </div>
+                                </SettingRow>
+                                <SettingRow label="Reconnect automatically" description="After an unexpected drop, retry up to 5 times. A normal logout is not retried.">
+                                    <Toggle label="Reconnect automatically" checked={settings.connection.autoReconnect} onChange={(c) => updateConnectionSettings({ autoReconnect: c })} />
+                                </SettingRow>
+                                <SettingRow label="Save session logs" description="Write each terminal session's output to a text file (colours stripped). Logs can contain secrets you type or print.">
+                                    <Toggle label="Save session logs" checked={settings.connection.sessionLogging} onChange={(c) => updateConnectionSettings({ sessionLogging: c })} />
+                                </SettingRow>
+                                {settings.connection.sessionLogging && (
+                                    <SettingRow label="Log folder" description={settings.connection.sessionLogDir || 'Documents/ShellLeap logs'}>
+                                        <div className="flex gap-2">
+                                            {settings.connection.sessionLogDir && (
+                                                <Button size="sm" variant="ghost" onClick={() => updateConnectionSettings({ sessionLogDir: '' })}>
+                                                    Use default
+                                                </Button>
+                                            )}
+                                            <Button
+                                                size="sm"
+                                                onClick={async () => {
+                                                    const dir = await window.electron.invoke('pick-path', { kind: 'folder', title: 'Folder for session logs' });
+                                                    if (dir) updateConnectionSettings({ sessionLogDir: dir });
+                                                }}
+                                            >
+                                                Choose…
+                                            </Button>
+                                        </div>
+                                    </SettingRow>
+                                )}
+                            </Section>
+                        )}
+
+                        {activeTab === 'appearance' && (
+                            <Section title="Appearance">
+                                <SettingRow label="Theme" description="System follows your OS setting">
+                                    <Segmented
+                                        value={settings.appearance.theme}
+                                        options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]}
+                                        onChange={(v) => updateAppearanceSettings({ theme: v })}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Sidebar position">
+                                    <Segmented
+                                        value={settings.appearance.sidebarPosition}
+                                        options={[['left', 'Left'], ['right', 'Right']]}
+                                        onChange={(v) => updateAppearanceSettings({ sidebarPosition: v })}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Collapsed sidebar" description="Icons only. Toggle with Ctrl+Shift+B, or drag the sidebar edge.">
+                                    <Toggle label="Collapsed sidebar" checked={settings.appearance.sidebarCollapsed} onChange={(c) => updateAppearanceSettings({ sidebarCollapsed: c })} />
+                                </SettingRow>
+                            </Section>
+                        )}
+
+                        {activeTab === 'behavior' && (
+                            <Section title="Behavior">
+                                <SettingRow label="Default connection" description="What Enter and double-click open for a host">
+                                    <Segmented
+                                        value={settings.behavior.defaultConnectionType}
+                                        options={[['ssh', 'SSH'], ['sftp', 'SFTP']]}
+                                        onChange={(v) => updateBehaviorSettings({ defaultConnectionType: v })}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected">
+                                    <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
+                                </SettingRow>
+                            </Section>
+                        )}
+
+                        {activeTab === 'backup' && (
+                            <Section title="Backup" description="Move your hosts and keychain to another computer, or keep a copy. The file is encrypted with a passphrase you choose.">
+                                <SettingRow label="Export" description="Save hosts, groups and keychain items to an encrypted .slbackup file.">
+                                    <Button size="sm" onClick={() => setBackup('export')}>Export…</Button>
+                                </SettingRow>
+                                <SettingRow label="Import" description="Add hosts and keychain items from a backup. Nothing you already have is replaced.">
+                                    <Button size="sm" onClick={() => setBackup('import')}>Import…</Button>
+                                </SettingRow>
+                            </Section>
+                        )}
+                        <ExportBackupDialog open={backup === 'export'} onClose={() => setBackup(null)} />
+                        <ImportBackupDialog open={backup === 'import'} onClose={() => setBackup(null)} />
+                    </div>
                 </div>
-
-                {/* Terminal Settings */}
-                {activeTab === 'terminal' && (
-                    <div className="space-y-6">
-                        <h2 className="text-lg font-semibold text-[#E5E5EA] mb-4">Terminal Settings</h2>
-
-                        <SettingRow
-                            label="Font Size"
-                            description="Adjust terminal text size (12-20px)"
-                        >
-                            <div className="flex items-center gap-3">
-                                <input
-                                    type="range"
-                                    min={12}
-                                    max={20}
-                                    value={settings.terminal.fontSize}
-                                    onChange={(e) => updateTerminalSettings({ fontSize: Number(e.target.value) })}
-                                    className="w-32 accent-white"
-                                />
-                                <span className="text-sm text-[#E5E5EA] font-mono w-8">{settings.terminal.fontSize}px</span>
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Font Family"
-                            description="Choose terminal font"
-                        >
-                            <select
-                                value={settings.terminal.fontFamily}
-                                onChange={(e) => updateTerminalSettings({ fontFamily: e.target.value })}
-                                className="bg-[#1C1C1E] border border-[#2C2C2E] text-[#E5E5EA] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-white/20"
-                            >
-                                <option value='Menlo, Monaco, "Courier New", monospace'>Menlo</option>
-                                <option value='"JetBrains Mono", monospace'>JetBrains Mono</option>
-                                <option value='"Fira Code", monospace'>Fira Code</option>
-                                <option value='"Source Code Pro", monospace'>Source Code Pro</option>
-                                <option value='Consolas, monospace'>Consolas</option>
-                            </select>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Cursor Style"
-                            description="Terminal cursor appearance"
-                        >
-                            <div className="flex gap-2">
-                                {(['block', 'underline', 'bar'] as const).map((style) => (
-                                    <button
-                                        key={style}
-                                        onClick={() => updateTerminalSettings({ cursorStyle: style })}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all ${settings.terminal.cursorStyle === style
-                                                ? 'bg-white text-black'
-                                                : 'bg-[#1C1C1E] text-[#8E8E93] hover:bg-[#2C2C2E]'
-                                            }`}
-                                    >
-                                        {style}
-                                    </button>
-                                ))}
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Cursor Blink"
-                            description="Enable cursor blinking animation"
-                        >
-                            <Toggle
-                                checked={settings.terminal.cursorBlink}
-                                onChange={(checked) => updateTerminalSettings({ cursorBlink: checked })}
-                            />
-                        </SettingRow>
-                    </div>
-                )}
-
-                {/* SFTP Settings */}
-                {activeTab === 'sftp' && (
-                    <div className="space-y-6">
-                        <h2 className="text-lg font-semibold text-[#E5E5EA] mb-4">SFTP Settings</h2>
-
-                        <SettingRow
-                            label="Show Hidden Files"
-                            description="Show files starting with a dot by default"
-                        >
-                            <Toggle
-                                checked={settings.sftp.showHiddenFiles}
-                                onChange={(checked) => updateSftpSettings({ showHiddenFiles: checked })}
-                            />
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Default Local Path"
-                            description="Starting directory for local file browser"
-                        >
-                            <input
-                                type="text"
-                                value={settings.sftp.defaultLocalPath}
-                                onChange={(e) => updateSftpSettings({ defaultLocalPath: e.target.value })}
-                                placeholder="e.g. /home/user/projects"
-                                className="bg-[#1C1C1E] border border-[#2C2C2E] text-[#E5E5EA] rounded-lg px-3 py-2 text-sm w-64 focus:outline-none focus:ring-1 focus:ring-white/20"
-                            />
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Confirm Before Delete"
-                            description="Show confirmation dialog before deleting files"
-                        >
-                            <Toggle
-                                checked={settings.sftp.confirmBeforeDelete}
-                                onChange={(checked) => updateSftpSettings({ confirmBeforeDelete: checked })}
-                            />
-                        </SettingRow>
-                    </div>
-                )}
-
-                {/* Connection Settings */}
-                {activeTab === 'connection' && (
-                    <div className="space-y-6">
-                        <h2 className="text-lg font-semibold text-[#E5E5EA] mb-4">Connection Settings</h2>
-
-                        <SettingRow
-                            label="Connection Timeout"
-                            description="Seconds before connection attempt times out"
-                        >
-                            <div className="flex items-center gap-3">
-                                <input
-                                    type="range"
-                                    min={10}
-                                    max={60}
-                                    step={5}
-                                    value={settings.connection.timeout}
-                                    onChange={(e) => updateConnectionSettings({ timeout: Number(e.target.value) })}
-                                    className="w-32 accent-white"
-                                />
-                                <span className="text-sm text-[#E5E5EA] font-mono w-12">{settings.connection.timeout}s</span>
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Keep Alive Interval"
-                            description="Send keep-alive packets to prevent disconnection (0 = disabled)"
-                        >
-                            <div className="flex items-center gap-3">
-                                <input
-                                    type="range"
-                                    min={0}
-                                    max={120}
-                                    step={10}
-                                    value={settings.connection.keepAliveInterval}
-                                    onChange={(e) => updateConnectionSettings({ keepAliveInterval: Number(e.target.value) })}
-                                    className="w-32 accent-white"
-                                />
-                                <span className="text-sm text-[#E5E5EA] font-mono w-12">{settings.connection.keepAliveInterval}s</span>
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Auto Reconnect"
-                            description="Automatically reconnect when connection is lost"
-                        >
-                            <Toggle
-                                checked={settings.connection.autoReconnect}
-                                onChange={(checked) => updateConnectionSettings({ autoReconnect: checked })}
-                            />
-                        </SettingRow>
-                    </div>
-                )}
-
-                {/* Appearance Settings */}
-                {activeTab === 'appearance' && (
-                    <div className="space-y-6">
-                        <h2 className="text-lg font-semibold text-[#E5E5EA] mb-4">Appearance Settings</h2>
-
-                        <SettingRow
-                            label="Theme"
-                            description="Application color scheme"
-                        >
-                            <div className="flex gap-2">
-                                {(['dark', 'system'] as const).map((theme) => (
-                                    <button
-                                        key={theme}
-                                        onClick={() => updateAppearanceSettings({ theme })}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all ${settings.appearance.theme === theme
-                                                ? 'bg-white text-black'
-                                                : 'bg-[#1C1C1E] text-[#8E8E93] hover:bg-[#2C2C2E]'
-                                            }`}
-                                    >
-                                        {theme}
-                                    </button>
-                                ))}
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Sidebar Position"
-                            description="Position of the navigation sidebar"
-                        >
-                            <div className="flex gap-2">
-                                {(['left', 'right'] as const).map((pos) => (
-                                    <button
-                                        key={pos}
-                                        onClick={() => updateAppearanceSettings({ sidebarPosition: pos })}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all ${settings.appearance.sidebarPosition === pos
-                                                ? 'bg-white text-black'
-                                                : 'bg-[#1C1C1E] text-[#8E8E93] hover:bg-[#2C2C2E]'
-                                            }`}
-                                    >
-                                        {pos}
-                                    </button>
-                                ))}
-                            </div>
-                        </SettingRow>
-                    </div>
-                )}
-
-                {/* Behavior Settings */}
-                {activeTab === 'behavior' && (
-                    <div className="space-y-6">
-                        <h2 className="text-lg font-semibold text-[#E5E5EA] mb-4">Behavior Settings</h2>
-
-                        <SettingRow
-                            label="Default Connection Type"
-                            description="Connection type when clicking a host"
-                        >
-                            <div className="flex gap-2">
-                                {(['ssh', 'sftp'] as const).map((type) => (
-                                    <button
-                                        key={type}
-                                        onClick={() => updateBehaviorSettings({ defaultConnectionType: type })}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium uppercase transition-all ${settings.behavior.defaultConnectionType === type
-                                                ? 'bg-white text-black'
-                                                : 'bg-[#1C1C1E] text-[#8E8E93] hover:bg-[#2C2C2E]'
-                                            }`}
-                                    >
-                                        {type}
-                                    </button>
-                                ))}
-                            </div>
-                        </SettingRow>
-
-                        <SettingRow
-                            label="Close Confirmation"
-                            description="Warn before closing active sessions"
-                        >
-                            <Toggle
-                                checked={settings.behavior.closeConfirmation}
-                                onChange={(checked) => updateBehaviorSettings({ closeConfirmation: checked })}
-                            />
-                        </SettingRow>
-                    </div>
-                )}
+              </div>
             </div>
-        </div>
-    );
-}
 
-// Setting Row Component
-function SettingRow({ label, description, children }: { label: string; description: string; children: React.ReactNode }) {
-    return (
-        <div className="flex items-center justify-between py-4 border-b border-[#1C1C1E]">
-            <div>
-                <h3 className="text-sm font-medium text-[#E5E5EA]">{label}</h3>
-                <p className="text-xs text-[#8E8E93] mt-0.5">{description}</p>
-            </div>
-            <div>{children}</div>
-        </div>
-    );
-}
-
-// Toggle Component
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-    return (
-        <button
-            onClick={() => onChange(!checked)}
-            className={`relative w-11 h-6 rounded-full transition-colors ${checked ? 'bg-white' : 'bg-[#2C2C2E]'}`}
-        >
-            <div
-                className={`absolute top-1 w-4 h-4 rounded-full transition-all ${checked ? 'left-6 bg-black' : 'left-1 bg-[#8E8E93]'
-                    }`}
+            <ConfirmDialog
+                open={confirmReset}
+                title="Reset all settings?"
+                message="Every setting on this page returns to its default. Hosts and keys are not affected."
+                confirmLabel="Reset"
+                danger
+                onCancel={() => setConfirmReset(false)}
+                onConfirm={() => {
+                    resetToDefaults();
+                    setConfirmReset(false);
+                }}
             />
-        </button>
+        </div>
     );
 }
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+    return (
+        <section>
+            <h2 className="text-[20px] font-semibold tracking-tight text-fg">{title}</h2>
+            {description && <p className="text-[14px] text-muted mt-1">{description}</p>}
+            <div className="mt-6 rounded-xl border border-line bg-raised/50 divide-y divide-line">{children}</div>
+        </section>
+    );
+}
+
+function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-8 px-5 py-4 min-h-[68px]">
+            <div className="min-w-0">
+                <h3 className="text-[14px] font-medium text-fg">{label}</h3>
+                {description && <p className="text-[13px] text-subtle mt-0.5">{description}</p>}
+            </div>
+            <div className="shrink-0">{children}</div>
+        </div>
+    );
+}
+
+function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+    return (
+        <div className="inline-flex p-1 gap-0.5 rounded-lg bg-field border border-line-strong" role="radiogroup">
+            {options.map(([v, label]) => (
+                <button
+                    key={v}
+                    role="radio"
+                    aria-checked={value === v}
+                    onClick={() => onChange(v)}
+                    className={clsx(
+                        'h-7 px-3.5 rounded-md text-[13px] transition-colors',
+                        value === v ? 'bg-raised text-fg font-medium shadow-[inset_0_0_0_1px_var(--line-strong)]' : 'text-muted hover:text-fg'
+                    )}
+                >
+                    {label}
+                </button>
+            ))}
+        </div>
+    );
+}
+

@@ -1,73 +1,40 @@
-# 🚀 ShellLeap v0.1.3 - Power User Features & Refinements
+# ShellLeap 1.0.0
 
-Welcome to **ShellLeap v0.1.3**! This release brings a suite of powerful tab management features, terminal enhancements, and critical UX fixes to streamline your workflow.
+ShellLeap 1.0 is a big step up from 0.1.3. The app has a new look, it is faster to get around with the keyboard, and long sessions no longer slow it down.
 
-### ✨ What's New
-*   **📂 Advanced Tab Management**:
-    *   **Context Menu**: Right-click tabs to Duplicate or quickly switch between SSH/SFTP.
-    *   **Drag & Drop**: Reorder your session tabs with a smooth, intuitive interface.
-    *   **Wheel Scrolling**: Experience effortless navigation with horizontal mouse wheel support for the tab bar.
-*   **💻 Terminal Power-Ups**:
-    *   **Bottom-Up Search**: Terminal search now starts from your current position (bottom) for instant context.
-    *   **Match Count**: Know exactly where you are with "X of Y" match indicators.
-    *   **Massive Buffers**: Increased re-attachment buffer to 5MB and scrollback to 10,000 lines for heavy-duty sessions.
-*   **🛠️ SFTP Path Validation**: Added smart path handling that reverts to the last known valid directory on input errors, preventing navigation loss.
-*   **📍 View Persistence**: Host page scroll position is now remembered, so you don't lose your place when switching views.
+## New
 
-### 🛠️ Fixes & Improvements
-*   **Dynamic Versioning**: The app version is now fetched dynamically, ensuring accuracy in the status bar.
-*   **Keychain Cleanup**: Removed redundant username fields from the Identity model to simplify credential management.
-*   **Host Creation Fix**: Resolved an issue where "Add Host to Group" incorrectly entered edit mode.
+- **Command palette.** Press Ctrl+Shift+P (or Ctrl+K outside a terminal) to open a host, switch tabs, run a snippet, split the screen or go to any page by typing a few letters.
+- **Quick connect.** Type `user@server` or `user@server:2222` in the palette and press Enter. The host is saved so you can open it again later.
+- **Split panes.** Put two terminals side by side or one above the other, in the same tab. Turn on "Type in both panes" to send the same keys to both servers at once.
+- **Snippets.** Save the commands you run often and run them in the current terminal from the Snippets page or the palette.
+- **Local terminal.** Open a shell on your own computer in a tab, next to your servers.
+- **Keyword highlighting.** Words like error, failed, warning and ok, and IP addresses, are coloured in output that has no colour of its own. Full-screen programs like vim are left alone. You can turn it off in Settings.
+- **Host key check.** The first time you connect to a server, ShellLeap shows its fingerprint and asks you to trust it. If the key changes later, you are warned before anything is sent. Trusted keys are listed on the Keychain page.
+- **Two-step logins.** Servers that ask for a one-time code or extra questions now work. The question is shown in the app and you answer it there.
+- **Fewer password prompts.** If a host has no saved password, ShellLeap remembers the one you type until you close the app, so splitting or reopening a tab doesn't ask again. It is never written to disk.
+- **Import from ~/.ssh/config.** Add the hosts you already have in your SSH config in one go.
+- **Backup.** Export your hosts, groups and keychain to one encrypted file, and import it on another computer. Importing only adds; it never changes or removes what you have.
 
-### 📦 Installation
-- **Windows**: Download and run the `.exe` installer.
-- **macOS**: Download the `.dmg`, open it, and drag ShellLeap to your Applications folder.
-- **Linux**: Download the `.deb` and install via `sudo apt install ./shell-leap_0.1.3_amd64.deb`.
+## Improved
 
----
+- A new, calmer design across every page, with clearer forms and dialogs.
+- Long-running sessions with a lot of output no longer make the app hang.
+- Session logs are named with the local date and time.
+- If ShellLeap cannot save a change to disk, it now tells you instead of losing it quietly.
+- The default terminal font now works on Linux as well as Windows and macOS.
+- The installers are much smaller: the Linux AppImage went from 337 MB to 119 MB.
+- The Windows release has one installer, `ShellLeap-Setup-1.0.0.exe`, instead of two.
 
-# 🚀 ShellLeap v0.1.2 - UI Polish & Quality of Life
+## Fixed
 
-We're thrilled to release **ShellLeap v0.1.2**, focused on visual refinements and usability improvements across the application.
+- Saving a snippet sometimes did nothing.
+- Moving between pages in the installed app reloaded the whole window.
+- Local terminal tabs were labelled as SFTP in the sidebar.
 
-### ✨ What's New
-*   **🔍 Search in Hosts & Keychain**: Added search inputs to quickly filter hosts by label/address and identities by label/username.
-*   **📊 Host Connection Status**: Host cards now display a dynamic "Connected" or "Idle" badge based on active sessions.
-*   **🎨 Grayscale App Icons**: Unified visual style with grayscale logo in sidebar, unlock screen, and system tray.
-*   **📐 Tray Icon Padding**: Reduced tray icon size with transparent padding for a cleaner system tray appearance.
+## Install
 
-### 🛠️ Fixes & Improvements
-*   **➕ Plus Button Menu**: Fixed context menu overflow when positioned near screen edge.
-*   **🔐 Unlock Screen Polish**: Updated app name styling to use monospace font matching sidebar branding.
-*   **🎯 Sidebar Refinements**: Improved spacing and visual consistency throughout the sidebar.
+- **Windows:** run `ShellLeap-Setup-1.0.0.exe`.
+- **macOS:** open the `.dmg` and drag ShellLeap to Applications.
+- **Linux:** `sudo apt install ./shell-leap_1.0.0_amd64.deb`, or run the AppImage.
 
-### 📦 Installation
-- **Windows**: Download and run the `.exe` installer.
-- **macOS**: Download the `.dmg`, open it, and drag ShellLeap to your Applications folder.
-- **Linux**: Download the `.deb` and install via `sudo apt install ./shell-leap_0.1.2_amd64.deb`.
-
----
-
-# 🚀 ShellLeap v0.1.1 - The Cross-Platform Evolution
-
-We are excited to announce **ShellLeap v0.1.1**, a major milestone that brings native support to all major desktop operating systems and significant stability improvements to our core services.
-
-### ✨ What's New
-*   **💻 native Cross-Platform Support**: ShellLeap is now officially available for **Windows (EXE)**, **macOS (DMG)**, and **Linux (DEB/AppImage)**.
-*   **🎨 High-Fidelity Branding**: Added professional, high-resolution icons across all platforms for a premium desktop experience.
-*   **📂 Windows SFTP Native Pathing**: Completely refactored the local file system layer to handle Windows paths, drive letters, and backslashes natively. No more broken "Go Up" navigation!
-*   **🔄 Smarter Remote Navigation**: Fixed a critical issue where the local file path would reset when browsing remote server directories.
-*   **🛡️ Enhanced Stability**: Resolved Windows-specific build errors (`ERR_UNSUPPORTED_ESM_URL_SCHEME`) and optimized the CI/CD pipeline for faster, more reliable releases.
-
-### 🌐 UI & Experience
-*   **📱 Mobile-Responsive Landing Page**: Our home on the web now features a premium, glassmorphic mobile navigation menu.
-*   **🚀 Dynamic OS Detection**: The website now automatically detects your operating system and highlights the correct download for you.
-*   **🎯 Brand Continuity**: Synchronized our "ShellLeap" multicolor branding and accent underlines across the application and landing page.
-
-### 📦 Installation
-- **Windows**: Download and run the `.exe` installer.
-- **macOS**: Download the `.dmg`, open it, and drag ShellLeap to your Applications folder.
-- **Linux**: Download the `.deb` and install via `sudo apt install ./shell-leap_0.1.1_amd64.deb`.
-
----
-*Thank you for supporting ShellLeap. We're bridging the gap between your local machine and your remote servers, one platform at a time.*
