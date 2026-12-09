@@ -121,7 +121,7 @@
             <source src="/media/shellleap-command-palette-ssh-connect.webm" type="video/webm">
             <source src="/media/shellleap-command-palette-ssh-connect.mp4" type="video/mp4">
           </video>
-          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </div>
         <figcaption>No host saved? Type <code>user@host:port</code>.</figcaption>
       </figure>
@@ -165,7 +165,7 @@
             <source src="/media/shellleap-sftp-drag-and-drop-upload.webm" type="video/webm">
             <source src="/media/shellleap-sftp-drag-and-drop-upload.mp4" type="video/mp4">
           </video>
-          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </div>
         <figcaption>Turn on “Reconnect automatically” and a dropped session retries on its own, with a countdown.</figcaption>
       </figure>
@@ -190,7 +190,7 @@
             <source src="/media/shellleap-split-pane-live-logs.webm" type="video/webm">
             <source src="/media/shellleap-split-pane-live-logs.mp4" type="video/mp4">
           </video>
-          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </div>
         <figcaption>The second pane is a new shell on the same server.</figcaption>
       </figure>
@@ -216,8 +216,8 @@
       <div class="body">
         <p>
           Hosts, passwords and private keys are encrypted with AES-256-GCM under a master password before they’re
-          written to disk. The master password is kept in your system keychain, so you aren’t asked for it again on that
-          computer.
+          written to disk. Your system keychain remembers the master password, so on most computers you type it only
+          once.
         </p>
         <p>
           To move to another machine, export an encrypted backup file and import it there. There’s no ShellLeap server,
@@ -233,7 +233,7 @@
     <section class="topic wrap" id="login" aria-labelledby="login-title">
       <h2 id="login-title">Logins, jump hosts and SSH tunnels</h2>
       <div class="body">
-        <p>Everything here is set per host, so each server connects the way it needs to.</p>
+        <p>Each host keeps its own login method, jump hosts and forwards.</p>
         <ul class="checklist">
           <li>Key files, including keys protected by a passphrase.</li>
           <li>Your running SSH agent, with agent forwarding when you turn it on.</li>

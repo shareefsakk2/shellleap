@@ -60,10 +60,13 @@ async function useLatestRelease() {
   }
 
   const platform = detectPlatform()
-  const primary = document.getElementById('primary-download')
-  if (primary && platform && urls[platform]) {
-    primary.href = urls[platform]
-    primary.textContent = labels[platform]
+  if (platform && urls[platform]) {
+    for (const id of ['primary-download', 'download-primary']) {
+      const button = document.getElementById(id)
+      if (!button) continue
+      button.href = urls[platform]
+      button.textContent = labels[platform]
+    }
   }
 }
 
@@ -101,7 +104,6 @@ function setUpClips() {
 
   function label(clip) {
     clip.button.textContent = clip.paused ? 'Play' : 'Pause'
-    clip.button.setAttribute('aria-pressed', String(clip.paused))
   }
 
   clips.forEach((figure) => {

@@ -247,6 +247,19 @@ kbd {
   background: #ff7552;
 }
 
+.button-dark {
+  background: var(--ember-ink);
+  color: #fafafa;
+}
+
+.button-dark:hover {
+  background: #2c2c31;
+}
+
+.download-actions {
+  margin: 1.5rem 0 0;
+}
+
 .quiet {
   color: var(--ink);
   font-weight: 500;
@@ -639,7 +652,7 @@ h3.minor {
   .crop img {
     aspect-ratio: 1 / 1;
     object-fit: cover;
-    object-position: 72% top;
+    object-position: 100% top;
   }
 
   .clip video {
