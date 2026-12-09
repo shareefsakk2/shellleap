@@ -26,12 +26,16 @@
   --ember: #f2613f;
   --ember-ink: #18181b;
   --link: #b8391f;
+  --slab: #18181b;
+  --slab-ink: #f4f4f5;
+  --slab-muted: #a1a1aa;
+  --slab-line: rgb(255 255 255 / 0.16);
   --shadow: 0 1px 2px rgb(24 24 27 / 0.08), 0 24px 60px -20px rgb(24 24 27 / 0.35);
 
   --sans: "Schibsted Grotesk", system-ui, sans-serif;
   --mono: "Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --gutter: clamp(16px, 4vw, 48px);
-  --max: 1360px;
+  --max: 1180px;
 
   color-scheme: light;
 }
@@ -44,6 +48,9 @@
     --line: #2b2b30;
     --code-bg: #1f1f23;
     --link: #ff906d;
+    --slab: #202025;
+    --slab-ink: #ececee;
+    --slab-line: rgb(255 255 255 / 0.12);
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 30px 70px -24px rgb(0 0 0 / 0.75);
     color-scheme: dark;
   }
@@ -194,70 +201,45 @@ kbd {
   font-weight: 700;
 }
 
-/* Hero */
-
-.hero {
-  padding-top: clamp(2.5rem, 8vw, 7rem);
-  padding-bottom: clamp(2rem, 5vw, 4rem);
+@media (max-width: 480px) {
+  .nav-wide {
+    display: none;
+  }
 }
 
-.hero h1 {
-  margin: 0;
-  max-width: 12.5em;
-  font-size: clamp(2.6rem, 7.4vw, 6.6rem);
-  font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
-
-.hero-copy {
-  display: grid;
-  gap: 1.75rem;
-  margin-top: clamp(1.75rem, 4vw, 3rem);
-  max-width: 36rem;
-}
-
-.lede {
-  margin: 0;
-  font-size: clamp(1.125rem, 1.6vw, 1.3rem);
-  line-height: 1.5;
-  color: var(--muted);
-}
+/* Buttons */
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.5rem;
+  margin: 1.5rem 0 0;
 }
 
 .button {
   display: inline-block;
+  padding: 0.9rem 1.4rem;
   background: var(--ember);
-  color: var(--ember-ink);
+  color: #18181b;
   font-weight: 700;
   text-decoration: none;
-  padding: 0.85rem 1.35rem;
-  border-radius: 12px;
-  line-height: 1.2;
+  border-radius: 10px;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18);
 }
 
 .button:hover {
-  background: #ff7552;
+  background: #f47556;
 }
 
 .button-dark {
-  background: var(--ember-ink);
-  color: #fafafa;
+  background: #18181b;
+  color: #f4f4f5;
+  box-shadow: none;
 }
 
 .button-dark:hover {
-  background: #2c2c31;
-}
-
-.download-actions {
-  margin: 1.5rem 0 0;
+  background: #2a2a2e;
 }
 
 .quiet {
@@ -265,64 +247,44 @@ kbd {
   font-weight: 500;
 }
 
-/* The app window sits on an orange slab: the logo's square, stretched to the page. */
+/* Hero: the claim, then the product at its natural size */
 
-.window {
-  margin: 0;
+.hero {
+  padding-top: clamp(1.5rem, 4.5vw, 4rem);
 }
 
-.window img {
-  border-radius: 10px;
-  border: 1px solid var(--line);
-}
-
-.hero-shot {
-  background: linear-gradient(to bottom, transparent 0 38%, var(--ember) 38% 100%);
-  padding: 0 var(--gutter) clamp(2.5rem, 6vw, 5rem);
-}
-
-.hero-shot picture {
-  display: block;
-  max-width: var(--max);
-  margin-inline: auto;
-}
-
-.hero-shot img {
-  border-color: rgb(24 24 27 / 0.18);
-  box-shadow: var(--shadow);
-}
-
-/* Topics */
-
-main {
-  padding-bottom: clamp(3rem, 8vw, 6rem);
-}
-
-.topic {
+.hero-copy {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-  padding-top: clamp(3rem, 7vw, 5.5rem);
+  gap: 1.5rem;
 }
 
+@media (min-width: 960px) {
+  .hero-copy {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: end;
+  }
+}
 
-.topic h2 {
+.hero h1 {
   margin: 0;
-  font-size: clamp(1.75rem, 3.2vw, 2.6rem);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-size: clamp(2.5rem, 5.6vw, 4.25rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   text-wrap: balance;
-  max-width: 20em;
 }
 
-.topic .body {
-  display: grid;
-  gap: 0;
+.lede {
+  margin: 0;
+  max-width: 36rem;
+  font-size: clamp(1.125rem, 1.6vw, 1.3rem);
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .version-line {
-  margin: 0;
+  margin: 1rem 0 0;
   font-size: 0.95rem;
   color: var(--muted);
 }
@@ -331,72 +293,301 @@ main {
   color: inherit;
 }
 
-.body>p,
-.body>.facts {
-  max-width: 40rem;
-}
+/* Every product picture is framed the same way: the app's own dark edge, a hairline, one shadow. */
 
-.body p {
-  margin: 0 0 1rem;
-}
-
-.body>.window {
-  margin-top: 2rem;
-}
-
-.window.small {
-  max-width: 420px;
-}
-
-figcaption {
-  margin-top: 0.75rem;
-  font-size: 0.95rem;
-  color: var(--muted);
-}
-
-.facts {
-  list-style: none;
+.shot {
   margin: 0;
-  padding: 0;
 }
 
-.facts li {
-  position: relative;
-  padding: 0.85rem 0 0.85rem 1.6rem;
+.shot img,
+.shot video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid rgb(24 24 27 / 0.16);
+  background: #131316;
+  box-shadow: var(--shadow);
+}
+
+.hero-shot {
+  margin-top: clamp(2rem, 4vw, 3.25rem);
+}
+
+/* Features: text left, picture right, the same way down the page so the eye never has to hunt */
+
+#features {
+  margin-top: clamp(4rem, 9vw, 7.5rem);
+}
+
+.topic {
+  display: grid;
+  gap: 1.75rem;
+  padding-block: clamp(2.5rem, 6vw, 4.5rem);
   border-top: 1px solid var(--line);
 }
 
-.facts li:last-child {
-  border-bottom: 1px solid var(--line);
+.topic > * {
+  min-width: 0;
 }
 
-/* A small rounded orange square, the logo in miniature. */
-.facts li::before {
+.topic h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+.topic p {
+  margin: 1rem 0 0;
+  max-width: 34rem;
+}
+
+.topic .aside {
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.points {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  max-width: 34rem;
+  font-size: 1rem;
+}
+
+.points li {
+  position: relative;
+  padding: 0.7rem 0 0.7rem 1.4rem;
+  border-top: 1px solid var(--line);
+}
+
+/* A small rounded orange square: the logo in miniature */
+.points li::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 1.45rem;
-  width: 0.55rem;
-  height: 0.55rem;
+  top: 1.22rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 2px;
   background: var(--ember);
 }
 
-pre.config {
-  margin: 0.25rem 0 1.25rem;
-  max-width: 38rem;
-  padding: 1.1rem 1.25rem;
-  background: #141416;
-  color: #e4e4e7;
-  border-radius: 10px;
-  overflow-x: auto;
-  line-height: 1.6;
+.shot-narrow {
+  max-width: 560px;
 }
 
-@media (prefers-color-scheme: dark) {
-  pre.config {
-    background: #1f1f23;
-    border: 1px solid var(--line);
+@media (min-width: 900px) {
+  .topic {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: center;
+  }
+
+  .topic .shot-narrow {
+    justify-self: center;
+    width: 100%;
+  }
+}
+
+/* Recordings */
+
+.clip {
+  position: relative;
+}
+
+.clip-toggle {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  min-width: 4.5rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  font: 600 0.9rem/1 var(--sans);
+  color: #f4f4f5;
+  background: rgb(20 20 22 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.clip-toggle:hover {
+  background: rgb(20 20 22 / 0.95);
+}
+
+.clip-toggle:focus-visible {
+  outline: 3px solid var(--ember);
+  outline-offset: 2px;
+}
+
+/* The promise, stated once, large */
+
+.vault {
+  margin-top: clamp(2rem, 5vw, 4rem);
+  background: var(--slab);
+  color: var(--slab-ink);
+  padding-block: clamp(3.5rem, 8vw, 6.5rem);
+}
+
+.vault h2 {
+  margin: 0;
+  max-width: 17em;
+  font-size: clamp(2rem, 4.4vw, 3.4rem);
+  font-weight: 750;
+  line-height: 1.04;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+
+.facts {
+  display: grid;
+  gap: 0 clamp(1.5rem, 3vw, 2.5rem);
+  margin: clamp(2.5rem, 5vw, 3.5rem) 0 0;
+}
+
+.facts div {
+  padding: 1.1rem 0 1.25rem;
+  border-top: 1px solid var(--slab-line);
+}
+
+.facts dt {
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  color: var(--slab-muted);
+}
+
+@media (min-width: 700px) {
+  .facts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1080px) {
+  .facts {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.vault :focus-visible {
+  outline-color: var(--slab-ink);
+}
+
+/* Smaller things, in a plain grid */
+
+.also,
+.switch {
+  padding-top: clamp(3.5rem, 8vw, 6rem);
+}
+
+.also h2,
+.switch h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.grid {
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0 clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.grid li {
+  padding: 1.1rem 0 1.3rem;
+  border-top: 1px solid var(--line);
+}
+
+.grid h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.grid p {
+  margin: 0.35rem 0 0;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+@media (min-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1000px) {
+  .grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Switching */
+
+main {
+  padding-bottom: clamp(4rem, 9vw, 7rem);
+}
+
+.switch-cols {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 2rem;
+}
+
+.from {
+  margin: 0;
+}
+
+.from div {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.from dt {
+  font-weight: 700;
+}
+
+.from dd {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.limits {
+  align-self: start;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.limits h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.limits ul {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 1rem;
+}
+
+.limits li + li {
+  margin-top: 0.4rem;
+}
+
+@media (min-width: 900px) {
+  .switch-cols {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(2.5rem, 5vw, 4.5rem);
   }
 }
 
@@ -535,129 +726,18 @@ pre.config {
   color: var(--ink);
 }
 
-/* Grid children may shrink below their content, so wide code blocks scroll inside themselves. */
-.topic>*,
-.download-inner>* {
+
+@media (prefers-color-scheme: dark) {
+  .vault {
+    border-block: 1px solid var(--line);
+  }
+
+  .shot img,
+  .shot video {
+    border-color: rgb(255 255 255 / 0.1);
+  }
+}
+
+.download-inner > * {
   min-width: 0;
-}
-
-/* Recordings: one stacked layout for every section, visual at full width under the text */
-
-.clip,
-.still {
-  margin: 1.5rem 0 0;
-}
-
-.clip-frame {
-  position: relative;
-}
-
-.clip video,
-.still img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: #111113;
-  box-shadow: var(--shadow);
-}
-
-.clip-toggle {
-  position: absolute;
-  right: 0.75rem;
-  bottom: 0.75rem;
-  min-width: 4.5rem;
-  min-height: 2.5rem;
-  padding: 0.45rem 0.9rem;
-  font: 600 0.9rem/1 var(--sans);
-  color: #f4f4f5;
-  background: rgb(20 20 22 / 0.82);
-  border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.clip-toggle:hover {
-  background: rgb(20 20 22 / 0.95);
-}
-
-.clip-toggle:focus-visible {
-  outline: 3px solid var(--ember);
-  outline-offset: 2px;
-}
-
-.still.terminal img {
-  max-width: 1200px;
-  box-shadow: none;
-}
-
-.still.small img {
-  max-width: 420px;
-}
-
-pre.config + .still {
-  margin-top: 0.5rem;
-}
-
-/* Two-column checklist */
-.checklist {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0 2.5rem;
-}
-
-.checklist li {
-  position: relative;
-  padding: 0.8rem 0 0.8rem 1.6rem;
-  border-top: 1px solid var(--line);
-}
-
-.checklist li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 1.35rem;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 2px;
-  background: var(--ember);
-}
-
-@media (min-width: 760px) {
-  .checklist {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.limits {
-  margin: 0;
-  padding-left: 1.2rem;
-  max-width: 40rem;
-}
-
-.limits li {
-  margin: 0 0 0.4rem;
-}
-
-h3.minor {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.1rem;
-}
-
-/* On phones a whole app window is too small to read: show a legible corner of it instead. */
-@media (max-width: 640px) {
-  .crop img {
-    aspect-ratio: 1 / 1;
-    object-fit: cover;
-    object-position: 100% top;
-  }
-
-  .clip video {
-    aspect-ratio: var(--phone-ratio, 1 / 1);
-    object-fit: cover;
-    object-position: var(--phone-x, 50%) top;
-  }
 }
