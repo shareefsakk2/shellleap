@@ -6,7 +6,7 @@ ShellLeap 1.0 is a big step up from 0.1.3. The app has a new look, it is faster 
 
 - **Command palette.** Press Ctrl+Shift+P (or Ctrl+K outside a terminal) to open a host, switch tabs, run a snippet, split the screen or go to any page by typing a few letters.
 - **Quick connect.** Type `user@server` or `user@server:2222` in the palette and press Enter. The host is saved so you can open it again later.
-- **Split panes.** Put two terminals side by side or one above the other, in the same tab. Turn on "Type in both panes" to send the same keys to both servers at once.
+- **Split panes.** Put two terminals side by side or one above the other, in the same tab. Turn on "Type in both panes" to send what you type to both.
 - **Snippets.** Save the commands you run often and run them in the current terminal from the Snippets page or the palette.
 - **Local terminal.** Open a shell on your own computer in a tab, next to your servers.
 - **Keyword highlighting.** Words like error, failed, warning and ok, and IP addresses, are coloured in output that has no colour of its own. Full-screen programs like vim are left alone. You can turn it off in Settings.
