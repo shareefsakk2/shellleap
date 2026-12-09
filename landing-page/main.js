@@ -77,6 +77,21 @@ useLatestRelease()
 function setUpClips() {
   const clips = document.querySelectorAll('.clip')
   if (!clips.length) return
+
+  // Phones get a tighter crop of each recording; match the poster and box size to it
+  // so nothing jumps when playback starts (or never starts, under reduced motion).
+  if (window.matchMedia('(max-width: 640px)').matches) {
+    clips.forEach((figure) => {
+      const video = figure.querySelector('video')
+      if (!video || !video.dataset.phonePoster) return
+      const [w, h] = (video.dataset.phoneSize || '').split(' ')
+      if (w && h) {
+        video.width = Number(w)
+        video.height = Number(h)
+      }
+      video.poster = video.dataset.phonePoster
+    })
+  }
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (reduce.matches || !('IntersectionObserver' in window)) return
 
