@@ -68,3 +68,69 @@ async function useLatestRelease() {
 }
 
 useLatestRelease()
+
+// Recordings: no autoplay attribute, so nothing downloads until a loop scrolls into view.
+// Reduced motion: the poster stays and the pause button stays hidden.
+function setUpClips() {
+  const clips = document.querySelectorAll('.clip')
+  if (!clips.length) return
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+  if (reduce.matches || !('IntersectionObserver' in window)) return
+
+  const state = new Map()
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const clip = state.get(entry.target)
+        if (!clip) continue
+        clip.visible = entry.isIntersecting
+        sync(clip)
+      }
+    },
+    { threshold: 0.35 },
+  )
+
+  function sync(clip) {
+    const { video } = clip
+    if (clip.visible && !clip.paused && !reduce.matches) {
+      video.play().catch(() => {})
+    } else if (!video.paused) {
+      video.pause()
+    }
+  }
+
+  function label(clip) {
+    clip.button.textContent = clip.paused ? 'Play' : 'Pause'
+    clip.button.setAttribute('aria-pressed', String(clip.paused))
+  }
+
+  clips.forEach((figure) => {
+    const video = figure.querySelector('video')
+    const button = figure.querySelector('.clip-toggle')
+    if (!video || !button) return
+    const clip = { video, button, visible: false, paused: false }
+    state.set(video, clip)
+    button.hidden = false
+    label(clip)
+    button.addEventListener('click', () => {
+      clip.paused = !clip.paused
+      label(clip)
+      sync(clip)
+    })
+    observer.observe(video)
+  })
+
+  reduce.addEventListener?.('change', () => {
+    for (const clip of state.values()) {
+      if (reduce.matches) {
+        clip.video.pause()
+        clip.button.hidden = true
+      } else {
+        clip.button.hidden = false
+        sync(clip)
+      }
+    }
+  })
+}
+
+setUpClips()

@@ -295,17 +295,32 @@ main {
 
 .topic h2 {
   margin: 0;
-  font-size: clamp(1.75rem, 3vw, 2.4rem);
+  font-size: clamp(1.75rem, 3.2vw, 2.6rem);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.025em;
   text-wrap: balance;
-  max-width: 14em;
+  max-width: 20em;
+}
+
+.topic .body {
+  display: grid;
+  gap: 0;
+}
+
+.version-line {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.version-line a {
+  color: inherit;
 }
 
 .body>p,
 .body>.facts {
-  max-width: 38rem;
+  max-width: 40rem;
 }
 
 .body p {
@@ -318,11 +333,6 @@ main {
 
 .window.small {
   max-width: 420px;
-}
-
-.window.wide {
-  grid-column: 1 / -1;
-  margin-top: 1rem;
 }
 
 figcaption {
@@ -374,34 +384,6 @@ pre.config {
   pre.config {
     background: #1f1f23;
     border: 1px solid var(--line);
-  }
-}
-
-.split {
-  display: grid;
-  gap: 2rem;
-  align-items: start;
-}
-
-.form-shot {
-  max-width: 380px;
-}
-
-@media (min-width: 900px) {
-  .topic {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-    column-gap: clamp(2rem, 5vw, 5rem);
-  }
-
-  .topic h2 {
-    position: sticky;
-    top: 1.5rem;
-    align-self: start;
-  }
-
-  .split {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-    gap: 3rem;
   }
 }
 
@@ -469,7 +451,8 @@ pre.config {
   border-top-style: dashed;
 }
 
-.files a {
+.files a,
+.release a {
   color: var(--ember-ink);
   font-weight: 700;
   text-decoration-thickness: 2px;
@@ -541,16 +524,127 @@ pre.config {
 
 /* Grid children may shrink below their content, so wide code blocks scroll inside themselves. */
 .topic>*,
-.download-inner>*,
-.split>* {
+.download-inner>* {
   min-width: 0;
+}
+
+/* Recordings: one stacked layout for every section, visual at full width under the text */
+
+.clip,
+.still {
+  margin: 1.5rem 0 0;
+}
+
+.clip-frame {
+  position: relative;
+}
+
+.clip video,
+.still img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #111113;
+  box-shadow: var(--shadow);
+}
+
+.clip-toggle {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  min-width: 4.5rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  font: 600 0.9rem/1 var(--sans);
+  color: #f4f4f5;
+  background: rgb(20 20 22 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.clip-toggle:hover {
+  background: rgb(20 20 22 / 0.95);
+}
+
+.clip-toggle:focus-visible {
+  outline: 3px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.still.terminal img {
+  max-width: 1200px;
+  box-shadow: none;
+}
+
+.still.small img {
+  max-width: 420px;
+}
+
+pre.config + .still {
+  margin-top: 0.5rem;
+}
+
+/* Two-column checklist */
+.checklist {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0 2.5rem;
+}
+
+.checklist li {
+  position: relative;
+  padding: 0.8rem 0 0.8rem 1.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.checklist li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.35rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  background: var(--ember);
+}
+
+@media (min-width: 760px) {
+  .checklist {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.limits {
+  margin: 0;
+  padding-left: 1.2rem;
+  max-width: 40rem;
+}
+
+.limits li {
+  margin: 0 0 0.4rem;
+}
+
+h3.minor {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.1rem;
 }
 
 /* On phones a whole app window is too small to read: show a legible corner of it instead. */
 @media (max-width: 640px) {
   .crop img {
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 1 / 1;
     object-fit: cover;
-    object-position: left top;
+    object-position: 72% top;
+  }
+
+  .clip video {
+    aspect-ratio: var(--phone-ratio, 1 / 1);
+    object-fit: cover;
+    object-position: var(--phone-x, 50%) top;
   }
 }

@@ -40,10 +40,10 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "SSH client",
   "operatingSystem": "Linux, Windows, macOS",
-  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, jump hosts, port forwarding and two-pane file transfers. Hosts and keys are encrypted on your own computer; no account needed.",
+  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Hosts and keys are encrypted on your own computer; no account needed.",
   "url": "https://shellleap.com/",
   "downloadUrl": "https://github.com/shareefsakk2/shellleap/releases/latest",
-  "screenshot": "https://shellleap.com/shots/shellleap-ssh-client-tabs-light.webp",
+  "screenshot": "https://shellleap.com/media/shellleap-ssh-client-split-pane-highlighting.webp",
   "image": "https://shellleap.com/og-image.png",
   "license": "https://polyformproject.org/licenses/shield/1.0.0",
   "isAccessibleForFree": true,
@@ -83,176 +83,182 @@
       <h1 id="hero-title">The SSH and SFTP client that doesn’t ask you to sign in.</h1>
       <div class="hero-copy">
         <p class="lede">
-          ShellLeap keeps your hosts and keys in an encrypted file on your own computer. There’s no account, no sync
-          service and no subscription. It’s a desktop app for Linux, Windows and macOS, and the source is on GitHub.
+          ShellLeap is a free SSH client for Linux, Windows and macOS that keeps your hosts and keys in an encrypted
+          file on your own computer, with no account, sync service or subscription.
         </p>
         <div class="actions">
           <a class="button" id="primary-download" href="https://github.com/shareefsakk2/shellleap/releases/latest">Download
             the latest release</a>
           <a class="quiet" href="#download">Other platforms</a>
         </div>
+        <p class="version-line">v1.0.0 · free · no account · Linux, Windows, macOS (Apple silicon) ·
+          <a href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.0.0">Release notes</a></p>
       </div>
     </section>
 
     <figure class="window hero-shot">
       <picture>
-        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/shots/shellleap-ssh-client-tabs-dark-crop.webp"
-          width="760" height="560">
-        <source media="(max-width: 640px)" srcset="/shots/shellleap-ssh-client-tabs-light-crop.webp" width="760" height="560">
-        <source media="(prefers-color-scheme: dark)" type="image/webp"
-          srcset="/shots/shellleap-ssh-client-tabs-dark-880.webp 880w, /shots/shellleap-ssh-client-tabs-dark.webp 1360w" sizes="(min-width: 1440px) 1360px, 94vw">
-        <img fetchpriority="high" decoding="async" src="/shots/shellleap-ssh-client-tabs-light.webp" srcset="/shots/shellleap-ssh-client-tabs-light-880.webp 880w, /shots/shellleap-ssh-client-tabs-light.webp 1360w"
-          sizes="(min-width: 1440px) 1360px, 94vw" width="1360" height="820"
-          alt="ShellLeap with five tabs open. The active SSH tab shows a shell on web-prod-01 running systemctl status nginx; the sidebar lists open sessions and the status bar shows the connection, load and memory.">
+        <source media="(max-width: 640px)" srcset="/media/shellleap-ssh-client-split-pane-highlighting-crop.webp" width="760" height="578">
+        <img fetchpriority="high" decoding="async" src="/media/shellleap-ssh-client-split-pane-highlighting.webp"
+          srcset="/media/shellleap-ssh-client-split-pane-highlighting-880.webp 880w, /media/shellleap-ssh-client-split-pane-highlighting.webp 1600w"
+          sizes="(min-width: 1440px) 1360px, 94vw" width="1600" height="1000"
+          alt="ShellLeap 1.0 with one SSH tab split in two. The top pane lists an app folder on staging-web; the bottom pane follows a log file, with INFO in blue, WARN and timed out in amber, ERROR in red and IP addresses in purple.">
       </picture>
     </figure>
+
+    <section class="topic wrap" id="connect" aria-labelledby="connect-title">
+      <h2 id="connect-title">Connect by typing a server’s name</h2>
+      <div class="body">
+        <p>
+          Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, type a few letters of a host and press
+          <kbd>Enter</kbd> to open an SSH session; <kbd>Shift</kbd>+<kbd>Enter</kbd> opens SFTP instead. The same box
+          finds open tabs, snippets and actions.
+        </p>
+      <figure class="clip" style="--phone-ratio: 1 / 1; --phone-x: 50%">
+        <div class="clip-frame">
+          <video muted loop playsinline preload="none" width="1600" height="1000"
+            poster="/media/shellleap-command-palette-ssh-connect-poster.webp" aria-label="Recording: the command palette opens with Ctrl+Shift+P, the user types stag, presses Enter, and an SSH session to staging-web connects and shows the end of a log file.">
+            <source src="/media/shellleap-command-palette-ssh-connect.webm" type="video/webm">
+            <source src="/media/shellleap-command-palette-ssh-connect.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+        </div>
+        <figcaption>No host saved? Type <code>user@host:port</code>.</figcaption>
+      </figure>
+      </div>
+    </section>
+
+    <section class="topic wrap" id="hosts" aria-labelledby="hosts-title">
+      <h2 id="hosts-title">Your servers, already imported</h2>
+      <div class="body">
+        <p>
+          Import your <code>~/.ssh/config</code> and each <code>Host</code> block becomes a saved host, with its user,
+          port, key file, jump host and port forwards. ShellLeap then works as an SSH connection manager: groups,
+          a colour tag per host so production never looks like staging, and search by name or address.
+        </p>
+        <pre class="config" aria-label="Example ~/.ssh/config entry"><code>Host db-primary
+    HostName 10.0.6.10
+    User postgres
+    Port 2222
+    IdentityFile ~/.ssh/deploy_ed25519
+    ProxyJump bastion
+    LocalForward 5433 localhost:5432</code></pre>
+        <figure class="still crop">
+          <img src="/media/shellleap-ssh-connection-manager-hosts-groups.webp" width="1600" height="1000" loading="lazy"
+            alt="The Hosts page in ShellLeap 1.0: an Import button next to search, recently opened hosts staging-web and staging-worker, and a Production group with api-1, api-2, db-primary and bastion, each card with SSH and SFTP buttons.">
+        </figure>
+      </div>
+    </section>
+
+    <section class="topic wrap" id="files" aria-labelledby="files-title">
+      <h2 id="files-title">Drag files between your machine and the server</h2>
+      <div class="body">
+        <p>
+          The SFTP client opens as two panes, your computer on the left and the server on the right. Drag files either
+          way and watch the progress; a cancelled transfer leaves no half-copied file behind. Open a remote file in your
+          own editor, and saving it uploads the change.
+        </p>
+      <figure class="clip" style="--phone-ratio: 1 / 1; --phone-x: 100%">
+        <div class="clip-frame">
+          <video muted loop playsinline preload="none" width="1600" height="1000"
+            poster="/media/shellleap-sftp-drag-and-drop-upload-poster.webp" aria-label="Recording: in an SFTP tab, the pointer drags app-1.4.2.tar.gz, 143 MB, from the local Downloads folder onto the server pane; a progress bar fills, Upload complete appears and the file shows in the remote folder.">
+            <source src="/media/shellleap-sftp-drag-and-drop-upload.webm" type="video/webm">
+            <source src="/media/shellleap-sftp-drag-and-drop-upload.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+        </div>
+        <figcaption>Turn on “Reconnect automatically” and a dropped session retries on its own, with a countdown.</figcaption>
+      </figure>
+      </div>
+    </section>
+
+    <section class="topic wrap" id="split" aria-labelledby="split-title">
+      <h2 id="split-title">Logs on one side, a shell on the other</h2>
+      <div class="body">
+        <p>
+          Split a tab to open a second shell on the same server beside or below the first, with no second password
+          prompt; a typed password is remembered until you close the app. Turn on “Type in both panes” and your keys go to both panes of that tab.
+        </p>
+        <p>
+          Snippets keep the commands you run often, ready in the palette, and send one to several open terminals at once. A local terminal tab opens a shell on your own
+          computer next to your servers.
+        </p>
+      <figure class="clip" style="--phone-ratio: 1 / 1; --phone-x: 53%">
+        <div class="clip-frame">
+          <video muted loop playsinline preload="none" width="1600" height="1000"
+            poster="/media/shellleap-split-pane-live-logs-poster.webp" aria-label="Recording: the palette runs Split down, a second pane connects to the same server without a password prompt and runs tail -f on a log; new lines arrive with ERROR, WARN and IP addresses already coloured.">
+            <source src="/media/shellleap-split-pane-live-logs.webm" type="video/webm">
+            <source src="/media/shellleap-split-pane-live-logs.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+        </div>
+        <figcaption>The second pane is a new shell on the same server.</figcaption>
+      </figure>
+      </div>
+    </section>
+
+    <section class="topic wrap" id="highlighting" aria-labelledby="highlighting-title">
+      <h2 id="highlighting-title">Errors stand out in plain output</h2>
+      <div class="body">
+        <p>
+          Errors, warnings and IP addresses are coloured in output that has no colour of its own. vim and other
+          full-screen programs are left alone, and you can switch it off in Settings.
+        </p>
+        <figure class="still terminal">
+          <img src="/media/shellleap-terminal-error-highlighting.webp" width="1200" height="225" loading="lazy"
+            alt="Six log lines after tail -n 6: INFO in blue, WARN and retrying in amber, ERROR, failed and refused in red, IP addresses in purple and ok in green.">
+        </figure>
+      </div>
+    </section>
 
     <section class="topic wrap" id="vault" aria-labelledby="vault-title">
       <h2 id="vault-title">Your SSH keys stay on this computer</h2>
       <div class="body">
         <p>
-          The first time you open ShellLeap you set a master password. Hosts, passwords and private keys are encrypted
-          with AES-256-GCM before they’re written to disk. The password is remembered in your system keychain, so you
-          aren’t asked for it again on that computer.
+          Hosts, passwords and private keys are encrypted with AES-256-GCM under a master password before they’re
+          written to disk. The master password is kept in your system keychain, so you aren’t asked for it again on that
+          computer.
         </p>
         <p>
-          Moving to another machine? Export an encrypted backup and import it on the other side. Nothing passes through
-          a ShellLeap server, because there isn’t one. That also means there’s no recovery: forget the master password
-          and the vault stays locked.
+          To move to another machine, export an encrypted backup file and import it there. There’s no ShellLeap server,
+          so there’s no recovery either: forget the master password and the vault stays locked.
         </p>
-        <figure class="window small">
+        <figure class="still small">
           <img src="/shots/shellleap-encrypted-vault-setup-dark.webp" width="420" height="440" loading="lazy"
             alt="The first-run screen, Create a master password, explaining that hosts, passwords and keys are encrypted on this computer with AES-256-GCM, with fields for the password and a Create vault button.">
         </figure>
       </div>
     </section>
 
-    <section class="topic wrap" id="hosts" aria-labelledby="hosts-title">
-      <h2 id="hosts-title">An SSH connection manager you can find things in</h2>
-      <div class="body">
-        <p>
-          Save a host once: address, user, key, and the folder SFTP should open in. Sort hosts into groups, tag them with
-          a colour so production never looks like staging, and search by name or address.
-        </p>
-        <p>If your servers already live in <code>~/.ssh/config</code>, import them. A block like this</p>
-        <pre class="config" aria-label="Example ~/.ssh/config entry"><code>Host db-primary
-    HostName db1.internal
-    User postgres
-    Port 2222
-    IdentityFile ~/.ssh/deploy_ed25519
-    ProxyJump web-prod-01
-    LocalForward 5433 localhost:5432</code></pre>
-        <p>becomes a saved host, with its key, its jump host and its port forward.</p>
-        <figure class="window crop">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-ssh-connection-manager-hosts-dark.webp">
-            <img src="/shots/shellleap-ssh-connection-manager-hosts-light.webp" width="1117" height="290" loading="lazy"
-              alt="The Hosts page, showing recently opened hosts web-prod-01, db-primary and staging, each with SSH and SFTP buttons.">
-          </picture>
-        </figure>
-      </div>
-    </section>
-
     <section class="topic wrap" id="login" aria-labelledby="login-title">
-      <h2 id="login-title">Key files, SSH agent, jump hosts and two-factor logins</h2>
-      <div class="body split">
-        <ul class="facts">
-          <li>Passwords, key files, and keys protected by a passphrase.</li>
+      <h2 id="login-title">Logins, jump hosts and SSH tunnels</h2>
+      <div class="body">
+        <p>Everything here is set per host, so each server connects the way it needs to.</p>
+        <ul class="checklist">
+          <li>Key files, including keys protected by a passphrase.</li>
           <li>Your running SSH agent, with agent forwarding when you turn it on.</li>
-          <li>Keyboard-interactive logins, including one-time codes.</li>
+          <li>One-time codes and other keyboard-interactive logins.</li>
           <li>Jump hosts, chained through as many hops as it takes.</li>
-          <li>
-            Server key checks. The first key a server presents is remembered; if it changes later, the connection is
-            blocked until you decide what to do.
-          </li>
+          <li>A host key check on first connect, and a warning before anything is sent if the key changes.</li>
+          <li>Local, remote and SOCKS port forwarding, with a failed forward flagged in the status bar.</li>
         </ul>
-        <figure class="window form-shot">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-port-forwarding-jump-host-settings-dark.webp">
-            <img src="/shots/shellleap-port-forwarding-jump-host-settings-light.webp" width="520" height="697" loading="lazy"
-              alt="The New host form with fields for name, address, port, username, identity, group and default path, and a section for jump host and port forwards.">
-          </picture>
-        </figure>
       </div>
     </section>
 
-    <section class="topic wrap" id="sessions" aria-labelledby="sessions-title">
-      <h2 id="sessions-title">Tabs, SSH tunnels and port forwarding</h2>
-      <div class="body">
-        <p>
-          SSH terminals and SFTP browsers open as tabs, side by side. Pin the ones you always keep open. Closed one by
-          mistake? Reopen it.
-        </p>
-        <p>
-          When a connection drops, ShellLeap reconnects by itself and tells you what it’s doing. Each host can run a
-          startup command, set environment variables, and write the session to a log file.
-        </p>
-        <p>
-          Port forwarding is set per host: local, remote, or a SOCKS proxy for dynamic forwarding. ShellLeap works as
-          a small SSH tunnel manager: each forward shows whether it’s listening, so you know the database tunnel is up
-          before you point a client at it.
-        </p>
-      </div>
-    </section>
-
-    <section class="topic wrap" id="files" aria-labelledby="files-title">
-      <h2 id="files-title">A two-pane SFTP client</h2>
-      <div class="body">
-        <p>
-          Your computer on the left, the server on the right. Drag files across in either direction and watch the
-          progress. Open a remote file in your own editor; when you save it, ShellLeap uploads the change. Permissions
-          are editable without reaching for <code>chmod</code>.
-        </p>
-        <p>
-          Create folders and files in either pane. When a copy would overwrite something, you choose to replace or
-          skip, once or for the whole batch. Any transfer can be cancelled, and the half-copied file is cleaned up.
-        </p>
-      </div>
-      <figure class="window wide">
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/shots/shellleap-sftp-client-two-panes-dark-crop.webp"
-            width="657" height="420">
-          <source media="(max-width: 640px)" srcset="/shots/shellleap-sftp-client-two-panes-light-crop.webp" width="657" height="420">
-          <source media="(prefers-color-scheme: dark)" srcset="/shots/shellleap-sftp-client-two-panes-dark.webp">
-          <img src="/shots/shellleap-sftp-client-two-panes-light.webp" width="1360" height="420" loading="lazy"
-            alt="A connected SFTP tab for db-primary, with the local home folder on the left and the remote /var/lib/postgresql folder on the right.">
-        </picture>
-        <figcaption>Your machine on the left, the server on the right.</figcaption>
-      </figure>
-    </section>
-
-    <section class="topic wrap" id="workflow" aria-labelledby="workflow-title">
-      <h2 id="workflow-title">Split panes, snippets and a local terminal</h2>
-      <div class="body">
-        <p>
-          Split a tab to keep a server’s terminal next to its files, or two servers side by side. Turn on typing in
-          both panes to run the same command on each. Local terminal tabs sit next to your SSH ones, so you don’t
-          switch windows to run <code>git</code> on your own machine.
-        </p>
-        <p>
-          Save commands you type often as snippets, for every host or just one, and send them to one tab or several
-          at once. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> to jump to any host, tab or snippet, or type
-          <code>user@host:port</code> to connect without saving a host first.
-        </p>
-        <p>
-          Already have an <code>~/.ssh/config</code>? Import it: hosts, users, ports, key files, jump hosts and
-          forwards come across. Moving to a new computer, export everything to one file locked with a passphrase.
-        </p>
-      </div>
-    </section>
     <section class="topic wrap" id="switching" aria-labelledby="switching-title">
-      <h2 id="switching-title">A PuTTY, Termius and MobaXterm alternative</h2>
+      <h2 id="switching-title">Coming from PuTTY, Termius or MobaXterm</h2>
       <div class="body">
         <p>
-          ShellLeap does the everyday jobs of those tools in one window: saved SSH sessions, an SFTP client next to
-          the terminal, jump hosts, and port forwarding including a SOCKS proxy. It runs the same on Linux, Windows
-          and macOS.
+          As a PuTTY, Termius or MobaXterm alternative, ShellLeap keeps the everyday jobs in one window: saved SSH
+          sessions, an SFTP client in the next tab, jump hosts and port forwarding. Your SSH agent and key files work as
+          they are. It runs the same on Linux, Windows and macOS, with no account to create.
         </p>
-        <p>
-          You don’t have to retype your servers. Point it at your <code>~/.ssh/config</code> and your hosts, key files
-          and jump hosts come across. It uses your running SSH agent if you have one, and it checks server keys the way
-          OpenSSH does.
-        </p>
+        <h3 class="minor">What it doesn’t do</h3>
+        <ul class="limits">
+          <li>No cloud sync between computers, by design. Use the encrypted backup file instead.</li>
+          <li>No password recovery for the vault.</li>
+          <li>macOS builds are for Apple silicon only.</li>
+        </ul>
       </div>
     </section>
   </main>
@@ -262,6 +268,11 @@
       <div>
         <h2 id="download-title">Download the ShellLeap SSH client</h2>
         <p class="release" id="release-line">Files come from the latest release on GitHub.</p>
+        <p class="actions download-actions">
+          <a class="button button-dark" id="download-primary" href="https://github.com/shareefsakk2/shellleap/releases/latest">Download
+            the latest release</a>
+        </p>
+        <p class="release"><a href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.0.0">What’s new in 1.0.0</a></p>
       </div>
       <table class="files">
         <caption class="sr-only">Download files by platform</caption>
