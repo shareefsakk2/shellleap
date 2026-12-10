@@ -217,6 +217,13 @@ kbd {
   margin: 1.5rem 0 0;
 }
 
+/* Hero: the link sits under the button, so main.js swapping in a longer platform label
+   ("Download for macOS (Apple silicon)") can't rewrap the row and shift the page (CLS). */
+.hero .actions {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .button {
   display: inline-block;
   padding: 0.9rem 1.4rem;
