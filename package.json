@@ -94,5 +94,5 @@
       "artifactName": "ShellLeap-Setup-${version}.${ext}"
     }
   },
-  "license": "PolyForm-Shield-1.0.0"
+  "license": "GPL-3.0-or-later"
 }

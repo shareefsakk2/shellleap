@@ -5,7 +5,7 @@ This document provides ready-to-use content and strategies to generate high-qual
 ## 1. Submission Directories (High Authority Backlinks)
 Submit ShellLeap to these directories to boost domain authority and SEO.
 
-*   **[AlternativeTo](https://alternativeto.net/)**: Submit as a "Free, source-available alternative to Termius and Putty".
+*   **[AlternativeTo](https://alternativeto.net/)**: Submit as a "Free, open-source alternative to Termius and PuTTY".
 *   **[Electron Apps](https://www.electronjs.org/apps)**: Submit a PR to the official Electron apps directory.
 *   **[Product Hunt](https://www.producthunt.com/)**: Schedule a launch.
 *   **[LibHunt](https://www.libhunt.com/)**: Submit the GitHub repository.
@@ -14,7 +14,7 @@ Submit ShellLeap to these directories to boost domain authority and SEO.
 ## 2. Reddit / Community Posts
 *Note: Do not spam. Engage with the community.*
 
-### 📢 Title: "I built a modern, source-available alternative to Termius (native encryption, no cloud)"
+### 📢 Title: "I built a modern, open-source alternative to Termius (native encryption, no cloud)"
 
 **Body Text:**
 > Hey everyone! 👋
@@ -27,7 +27,7 @@ Submit ShellLeap to these directories to boost domain authority and SEO.
 > *   🚀 **Cross-Platform**: Runs natively on Windows, macOS, and Linux.
 > *   🎨 **Beautiful UI**: Modern dark theme with seamless animations.
 >
-> The source is public (PolyForm Shield: free to use, no competing products). I'd love your feedback!
+> The source is on GitHub under the GPL v3. I'd love your feedback!
 >
 > **Website & Download**: [https://shellleap.com/](https://shellleap.com/)
 > **GitHub**: [https://github.com/shareefsakk2/shellleap](https://github.com/shareefsakk2/shellleap)
@@ -40,14 +40,14 @@ Submit ShellLeap to these directories to boost domain authority and SEO.
 *   `r/sysadmin` (Check rules first)
 
 ## 3. Hacker News (YC)
-**Title:** `Show HN: ShellLeap – Source-available, zero-knowledge SSH/SFTP client`
+**Title:** `Show HN: ShellLeap – open-source SSH/SFTP client with a local encrypted vault`
 **Link:** Link directly to the GitHub Repo (HN users prefer code over landing pages).
 **First Comment:** "OP here. Built this because I wanted a UI-rich SSH client without the monthly subscription..."
 
 ## 4. Twitter / X Launch Tweet
 > Finally releasing ShellLeap v0.1.0! 🚀
 >
-> A modern, source-available SSH & SFTP client for Windows, Mac, and Linux.
+> A modern, open-source SSH & SFTP client for Windows, Mac, and Linux.
 >
 > 🔒 Zero-Knowledge Encryption
 > 📂 Visual SFTP File Manager
