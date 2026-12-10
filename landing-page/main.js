@@ -59,6 +59,12 @@ async function useLatestRelease() {
     line.textContent = `Version ${release.tag_name.replace(/^v/, '')}${date ? `, released ${date}` : ''}.`
   }
 
+  if (release.tag_name) {
+    const version = release.tag_name.replace(/^v/, '')
+    document.querySelectorAll('[data-version]').forEach((el) => { el.textContent = version })
+    if (release.html_url) document.querySelectorAll('[data-notes]').forEach((a) => { a.href = release.html_url })
+  }
+
   const platform = detectPlatform()
   if (platform && urls[platform]) {
     for (const id of ['primary-download', 'download-primary']) {
