@@ -63,7 +63,7 @@ export async function checkedTarget(agentId: string, hostId: string, path: strin
         const dangling = await p<Stats>((cb) => s.lstat(real, cb)).then(() => true, () => false);
         if (dangling) throw new PathRefused(`${real} is a link to something that doesn’t exist`);
     }
-    const r = unblocked.includes(real) ? {} : changeRisk(real);
+    const r = changeRisk(real, unblocked.includes(real));
     if (r.refuse) throw new PathRefused(`Refused: ${r.refuse}.`);
     return { s, real, exists, risk: r.destructive };
 }
@@ -83,7 +83,7 @@ export async function checkedEntry(agentId: string, hostId: string, path: string
     const parent = await resolve(s, cut < 0 ? '.' : cut === 0 ? '/' : trimmed.slice(0, cut));
     const real = parent === '/' ? `/${name}` : `${parent}/${name}`;
     const st = await p<Stats>((cb) => s.lstat(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
-    const check = (x: string) => (unblocked.includes(x) ? {} : changeRisk(x));
+    const check = (x: string) => changeRisk(x, unblocked.includes(x));
     const r = check(real);
     if (!r.refuse && st.isSymbolicLink()) {
         const target = await p<string>((cb) => s.realpath(real, cb)).catch(() => null);

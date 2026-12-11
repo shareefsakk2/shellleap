@@ -118,7 +118,7 @@ export function deniedReason(realPath: string): string | null {
 }
 
 /** Who may log in or become root: agents may read these but never change them. */
-const ACCESS_CONTROL: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /^\/etc\/ssh(\/|$)/, /^\/etc\/sudoers(\.d(\/|$)|$)/, /^\/etc\/(passwd|group|shadow|gshadow)-?$/, /^\/etc\/pam\.d(\/|$)/, /^\/etc\/security(\/|$)/, /^\/etc\/polkit-1(\/|$)/];
+const ACCESS_CONTROL: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /^\/etc\/ssh(\/|$)/, /^\/etc\/sudoers(\.d(\/|$)|$)/, /^\/etc\/(passwd|group|shadow|gshadow)-?$/, /^\/etc\/pam\.d(\/|$)/, /^\/etc\/security(\/|$)/, /^\/etc\/polkit-1(\/|$)/, /^\/etc\/doas\.conf$/, /^\/etc\/nsswitch\.conf$/];
 /** Files that make something run later (at login, at boot, on a timer): changing them needs destructive access. */
 const RUNS_LATER: RegExp[] = [
     /^\/etc\/(cron|anacrontab)/,
@@ -128,16 +128,22 @@ const RUNS_LATER: RegExp[] = [
     /(^|\/)\.config\/(systemd|autostart)(\/|$)/,
     /^\/etc\/(profile|bash\.bashrc|environment|ld\.so\.preload|rc\.local|zshenv|zprofile|zshrc)$/,
     /^\/etc\/(profile\.d|init\.d|rc\d\.d|update-motd\.d|xdg\/autostart)(\/|$)/,
-    /(^|\/)\.(bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|zshenv|zlogin)$/,
+    /(^|\/)\.(bashrc|bash_profile|bash_login|bash_logout|bash_aliases|profile|zshrc|zprofile|zshenv|zlogin|zlogout)$/,
+    /(^|\/)\.config\/fish(\/|$)/,
+    /(^|\/)\.git\/hooks(\/|$)/,
+    /^\/etc\/(logrotate\.conf|inittab|ld\.so\.conf)$/,
+    /^\/etc\/(logrotate\.d|ld\.so\.conf\.d|rc\.d|udev\/rules\.d|modprobe\.d|modules-load\.d|apt\/apt\.conf\.d|sysctl\.d|tmpfiles\.d)(\/|$)/,
 ];
 
 /**
  * Check a resolved path an agent wants to create, change, move or delete. `refuse` means
  * never; `destructive` means it needs destructive access and is asked in red.
  */
-export function changeRisk(realPath: string): { refuse?: string; destructive?: string } {
+export function changeRisk(realPath: string, unblocked = false): { refuse?: string; destructive?: string } {
     const p = realPath.replace(/\\/g, '/');
-    const denied = deniedReason(p);
+    // The person's "unblock" lets agents read a file the denied list covers; it never
+    // lifts the login-control or runs-later rules below
+    const denied = unblocked ? null : deniedReason(p);
     if (denied) return { refuse: `${denied}. Agents can’t change files that can hold secrets` };
     if (ACCESS_CONTROL.some((r) => r.test(p))) return { refuse: `${p} controls who can log in or become root. Agents can’t change it` };
     if (RUNS_LATER.some((r) => r.test(p))) return { destructive: `${p} makes something run later (at login, at boot or on a timer)` };

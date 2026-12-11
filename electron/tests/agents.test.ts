@@ -59,6 +59,9 @@ mock('../services/agents/approvals', {
     },
     visible: (s: string) => s,
     forgetApprovals: () => {},
+    // A 768px-high laptop screen
+    dialogLineBudget: () => 24,
+    fitsOnScreen: (m: string, d: string) => require('../services/agents/diff').screenLines(m) + require('../services/agents/diff').screenLines(d) <= 24,
 });
 
 /* ---------- the person's terminal tabs ---------- */
@@ -450,6 +453,14 @@ test('files that make something run later need destructive access; login files a
         r = await call('write_file', { host: 'staging', path, content: 'x\n' });
         assert.equal(r.isError, true, path);
     }
+    assert.equal(asked, 1);
+    // Unblocking a path for reading never lifts the login-control rule
+    const h = hosts.find((x) => x.id === 'h-stg')!;
+    h.unblockedPaths = ['/home/tester/.ssh/authorized_keys'];
+    r = await call('write_file', { host: 'staging', path: '.ssh/authorized_keys', content: 'x\n' });
+    h.unblockedPaths = undefined;
+    assert.equal(r.isError, true);
+    assert.match(r.text, /log in/);
     assert.equal(asked, 1);
 });
 

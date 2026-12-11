@@ -1,9 +1,8 @@
 import { ipcMain, WebContents } from 'electron';
 import { randomUUID } from 'crypto';
 import { onVaultLock } from '../storage';
-import { openShells, shellWrite, tapShell } from '../ssh';
-import { ask, visible } from '../agents/approvals';
-import { screenLines } from '../agents/diff';
+import { openShells, shellBuffer, shellWrite, tapShell } from '../ssh';
+import { ask, fitsOnScreen, visible } from '../agents/approvals';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy } from './policy';
 import { destructiveReason, sanitizeForPrompt } from './commands';
@@ -21,6 +20,8 @@ import { gate, Blocked } from './gateway';
 
 const MAX_STEPS = 12;
 const QUIET_MS = 1500;
+/** Quiet this long without a prompt: the command is waiting for input. */
+const IDLE_MS = 20_000;
 const STEP_TIMEOUT_MS = 90_000;
 const OUTPUT_KEEP = 8_000;
 const HISTORY_CHARS = 40_000;
@@ -65,28 +66,58 @@ function emit(r: Run, ev: object) {
     if (!r.sender.isDestroyed()) r.sender.send('ai-agent-event', { runId: r.id, ...ev });
 }
 
-/** Type one approved command and collect what the tab prints until it goes quiet. */
-function runInTab(r: Run, command: string): Promise<{ text: string; finished: boolean }> {
+/** The last line on screen, without colour codes: the shell's prompt when it's idle. */
+function lastLine(text: string): string {
+    const lines = clean(text).split('\n');
+    return (lines[lines.length - 1] ?? '').replace(/\s+$/, '');
+}
+
+/**
+ * Back at a prompt: the same prompt as before, or one that ends like a prompt. A bare
+ * "> " is the shell asking for more of an unfinished line, so it doesn't count.
+ */
+export function atPrompt(text: string, before: string): boolean {
+    const last = lastLine(text);
+    if (!last) return false;
+    if (before && last === before) return true;
+    return last.length > 1 && /[$#%>❯]$/.test(last);
+}
+
+type Ran = { text: string; finished: true } | { text: string; finished: false; why: 'timeout' | 'waiting' | 'stopped' };
+
+/**
+ * Type one approved command and collect what the tab prints until the prompt comes back.
+ * Quiet alone isn't the end: `sleep 5; echo hi` goes quiet first. Quiet with no prompt for
+ * a while means the program is waiting for input, and nothing more is typed into it.
+ */
+function runInTab(r: Run, command: string): Promise<Ran> {
+    const before = lastLine(shellBuffer(r.sessionId) ?? '');
     return new Promise((resolve) => {
         let out = '';
         let quiet: NodeJS.Timeout | undefined;
-        const done = (finished: boolean) => {
+        let idle: NodeJS.Timeout | undefined;
+        const done = (res: Ran) => {
             clearTimeout(quiet);
+            clearTimeout(idle);
             clearTimeout(cap);
             untap();
             r.ctl.signal.removeEventListener('abort', onAbort);
-            resolve({ text: out, finished });
+            resolve(res);
         };
-        const onAbort = () => done(false);
+        const onAbort = () => done({ text: out, finished: false, why: 'stopped' });
         const untap = tapShell(r.sessionId, (t) => {
             out = (out + t).slice(-200_000);
             clearTimeout(quiet);
-            quiet = setTimeout(() => done(true), QUIET_MS);
+            clearTimeout(idle);
+            quiet = setTimeout(() => {
+                if (atPrompt(out, before)) done({ text: out, finished: true });
+            }, QUIET_MS);
+            idle = setTimeout(() => done({ text: out, finished: false, why: 'waiting' }), IDLE_MS);
         });
-        const cap = setTimeout(() => done(false), STEP_TIMEOUT_MS);
+        const cap = setTimeout(() => done({ text: out, finished: false, why: 'timeout' }), STEP_TIMEOUT_MS);
         r.ctl.signal.addEventListener('abort', onAbort);
         // Ctrl-E Ctrl-U clears whatever is on the line, so Enter runs only the approved command
-        if (!shellWrite(r.sessionId, '\u0005\u0015' + command + '\r')) done(false);
+        if (!shellWrite(r.sessionId, '\u0005\u0015' + command + '\r')) done({ text: out, finished: false, why: 'stopped' });
     });
 }
 
@@ -139,7 +170,7 @@ async function loop(r: Run, goal: string, consentKey: string) {
         const danger = destructiveReason(command);
         emit(r, { type: 'propose', step, command, danger });
         const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
-        if (screenLines(detail) > 36) return emit(r, { type: 'end', reason: 'The model proposed a command too long to show. Stopped.' });
+        if (!fitsOnScreen(`Run this in your ${label} terminal?`, detail)) return emit(r, { type: 'end', reason: 'The model proposed a command too long to show. Stopped.' });
         const allowed = await ask({
             key: `ai-agent:${r.id}:${step}`,
             title: danger ? 'AI wants to run a destructive command' : 'AI wants to run a command',
@@ -161,7 +192,16 @@ async function loop(r: Run, goal: string, consentKey: string) {
         let shown = redactTerminal(clean(out.text), secrets).text;
         if (shown.length > OUTPUT_KEEP) shown = shown.slice(shown.indexOf('\n', shown.length - OUTPUT_KEEP) + 1);
         emit(r, { type: 'output', step, text: shown });
-        if (!out.finished) return emit(r, { type: 'end', reason: 'The command is still running after 90 seconds, so the task stopped. It keeps running in your terminal.' });
+        if (!out.finished)
+            return emit(r, {
+                type: 'end',
+                reason:
+                    out.why === 'waiting'
+                        ? 'The command hasn’t returned to the prompt: it may be waiting for input. The task stopped; finish or cancel it in your terminal.'
+                        : out.why === 'timeout'
+                          ? 'The command is still running after 90 seconds, so the task stopped. It keeps running in your terminal.'
+                          : 'Stopped. The last command may still be running in your terminal.',
+            });
         history.push({ role: 'user', content: `<output>\n${shown}\n</output>` });
     }
     emit(r, { type: 'end', reason: `Stopped after ${MAX_STEPS} steps.` });

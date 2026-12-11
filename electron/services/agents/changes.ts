@@ -4,15 +4,15 @@ import net from 'net';
 import crypto from 'crypto';
 import type { SFTPWrapper, Stats } from 'ssh2';
 import { hostsAndGroups, snippets } from '../ai/vault';
-import { changeRisk } from '../ai/policy';
+import { changeRisk, deniedReason } from '../ai/policy';
 import { redact, redactTerminal } from '../ai/redact';
 import { destructiveReason } from '../ai/commands';
-import { scanLocalFiles } from '../ai/gateway';
 import { onVaultLock } from '../storage';
 import { openShells, shellBuffer, shellWrite } from '../ssh';
 import * as files from './files';
 import { connection, exec } from './pool';
-import { changedLines, diffText } from './diff';
+import { changedLines, diffText, screenLines } from './diff';
+import { dialogLineBudget } from './approvals';
 import { Ctx, Json, Tool, ToolRefused, HOST, str, int, bool, schema, approve, isObscure, visible, effectiveTier, visibleHosts, requireTier, blocked } from './toolkit';
 
 /**
@@ -89,14 +89,44 @@ async function walkTree(s: SFTPWrapper, root: string): Promise<{ plan: { p: stri
 }
 
 /** Kinds of secret in a text file's content (none for binary files). */
-function secretKinds(buf: Buffer, ctx: Ctx): string[] {
+/**
+ * Kinds of secret in a text file. Scanned 256 KB at a time (overlapping, so a key across a
+ * cut is still seen whole), yielding between pieces so a large file never freezes the app.
+ */
+async function secretKinds(buf: Buffer, ctx: Ctx): Promise<string[]> {
     if (buf.subarray(0, 8000).includes(0)) return [];
-    const r = redact(buf.toString('utf8'), ctx.secrets);
-    return Object.keys(r.counts).filter((k) => k !== 'random-token').map((k) => k.replace(/-/g, ' '));
+    const text = buf.toString('utf8');
+    const STEP = 256 * 1024;
+    const OVERLAP = 16 * 1024;
+    const kinds = new Set<string>();
+    for (let at = 0; at < text.length; at += STEP) {
+        if (ctx.signal.aborted) throw new ToolRefused('Cancelled.');
+        const r = redact(text.slice(Math.max(0, at - OVERLAP), at + STEP), ctx.secrets);
+        for (const k of Object.keys(r.counts)) if (k !== 'random-token') kinds.add(k.replace(/-/g, ' '));
+        await new Promise((res) => setImmediate(res));
+    }
+    return [...kinds];
 }
 
 async function statOf(s: SFTPWrapper, real: string): Promise<Stats | null> {
     return p<Stats>((cb) => s.lstat(real, cb)).catch(() => null);
+}
+
+/**
+ * After the dialog: the path still resolves to what the person approved. The window can
+ * sit open for minutes, so a link swapped in meanwhile must not redirect the change.
+ */
+async function sameTarget(ctx: Ctx, given: string, approved: { real: string; exists: boolean }) {
+    const now = await files.checkedTarget(ctx.agent.id, ctx.host!.id, given, unblocked(ctx));
+    if (now.real !== approved.real || now.exists !== approved.exists) throw new ToolRefused(`${approved.real} changed while the person was being asked. Nothing was done; try again.`);
+    return now;
+}
+
+async function sameEntry(ctx: Ctx, given: string, approved: { real: string; st: Stats }) {
+    const now = await files.checkedEntry(ctx.agent.id, ctx.host!.id, given, unblocked(ctx));
+    if (now.real !== approved.real || now.st.isDirectory() !== approved.st.isDirectory() || now.st.isSymbolicLink() !== approved.st.isSymbolicLink())
+        throw new ToolRefused(`${approved.real} changed while the person was being asked. Nothing was done; try again.`);
+    return now;
 }
 
 /** Replace a file in one step: write a temporary file next to it, then rename over it. */
@@ -279,14 +309,23 @@ export const CHANGE_TOOLS: Tool[] = [
             if (shown.length !== changedLines(old, content).length || shown.some((l) => l.includes('[REDACTED')))
                 throw new ToolRefused('This change touches lines with secrets in them, which ShellLeap can’t show the person. Leave those lines as they are, or ask the person to edit them.');
             if (shown.some((l) => l.length > 500)) throw new ToolRefused('A changed line is over 500 characters, too long to show the person. Edit this file some other way.');
+            const message = exists ? `“${ctx.agent.name}” wants to change ${real}:` : `“${ctx.agent.name}” wants to create ${real}:`;
+            // As much of the diff as this screen can show, with the message, note and host line
+            const room = dialogLineBudget() - screenLines(message) - screenLines(rk.note) - 3;
             await approve(ctx, {
                 what: `write\n${real}\n${crypto.createHash('sha256').update(content).digest('hex')}`,
-                message: exists ? `“${ctx.agent.name}” wants to change ${real}:` : `“${ctx.agent.name}” wants to create ${real}:`,
-                detail: visible(diffText(shownOld, shownNew)) + rk.note,
+                message,
+                detail: visible(diffText(shownOld, shownNew, Math.max(4, room))) + rk.note,
                 allowLabel: exists ? 'Save changes' : 'Create file',
                 danger: rk.danger,
                 need: rk.need,
             });
+            await sameTarget(ctx, a.path, { real, exists });
+            if (exists) {
+                // Someone else may have saved it meanwhile: don't overwrite what the diff didn't show
+                const now = await files.readRange(s, real, 0, MAX_WRITE + 1).catch(() => null);
+                if (!now || now.toString('utf8') !== old) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was written; read it again and retry.`);
+            }
             await replaceFile(s, real, Buffer.from(content, 'utf8'), keep);
             return { path: real, changed: true, created: !exists, bytes: Buffer.byteLength(content) };
         },
@@ -304,6 +343,7 @@ export const CHANGE_TOOLS: Tool[] = [
             if (exists) throw new ToolRefused(`${real} already exists`);
             const rk = risky(ctx, risk);
             await approve(ctx, { what: `mkdir\n${real}`, message: `“${ctx.agent.name}” wants to create a folder:`, detail: visible(real) + rk.note, allowLabel: 'Create folder', danger: rk.danger, need: rk.need });
+            await sameTarget(ctx, a.path, { real, exists });
             await p<void>((cb) => s.mkdir(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
             return { path: real, created: true };
         },
@@ -330,6 +370,8 @@ export const CHANGE_TOOLS: Tool[] = [
             }
             const rk = risky(ctx, src.risk, dst.risk, inside.risk, landing);
             await approve(ctx, { what: `move\n${src.real}\n${dst.real}`, message: `“${ctx.agent.name}” wants to move:`, detail: visible(`${src.real}\n→ ${dst.real}`) + rk.note, allowLabel: 'Move', danger: rk.danger, need: rk.need });
+            await sameEntry(ctx, a.from, src);
+            await sameTarget(ctx, a.to, dst);
             await p<void>((cb) => src.s.rename(src.real, dst.real, cb)).catch((e) => Promise.reject(sftpError(e, src.real)));
             return { from: src.real, to: dst.real };
         },
@@ -358,6 +400,7 @@ export const CHANGE_TOOLS: Tool[] = [
                 danger: rk.danger,
                 need: rk.need,
             });
+            await sameTarget(ctx, a.path, { real, exists });
             await p<void>((cb) => s.chmod(real, mode, cb)).catch((e) => Promise.reject(sftpError(e, real)));
             return { path: real, mode: mode.toString(8) };
         },
@@ -385,9 +428,9 @@ export const CHANGE_TOOLS: Tool[] = [
             if (st.size > MAX_TRANSFER) throw new ToolRefused('Files over 100 MB can’t be uploaded by agents');
             const data = fs.readFileSync(real); // read once: what was checked is what is sent
             if (data.length !== st.size) throw new ToolRefused(`${local} changed while it was being read`);
-            const found = scanLocalFiles([real]);
-            if (found.length) throw new ToolRefused(`Refused: ${found[0].reason}.`);
-            const kinds = secretKinds(data, ctx);
+            const byName = deniedReason(real.replace(/\\/g, '/'));
+            if (byName) throw new ToolRefused(`Refused: ${byName}.`);
+            const kinds = await secretKinds(data, ctx);
             if (kinds.length) throw new ToolRefused(`Refused: ${local} contains what look like ${kinds.join(', ')}.`);
             const dst = await files.checkedTarget(ctx.agent.id, ctx.host!.id, a.remote_path, unblocked(ctx));
             const rk = risky(ctx, dst.risk);
@@ -399,6 +442,7 @@ export const CHANGE_TOOLS: Tool[] = [
                 danger: rk.danger,
                 need: rk.need,
             });
+            await sameTarget(ctx, a.remote_path, dst);
             const t: Transfer = { id: crypto.randomUUID(), agentId: ctx.agent.id, kind: 'upload', from: real, to: dst.real, bytes: st.size, state: 'done', at: new Date().toISOString() };
             try {
                 await replaceFile(dst.s, dst.real, data, { mode: st.mode });
@@ -451,7 +495,7 @@ export const CHANGE_TOOLS: Tool[] = [
             const tmp = path.join(folder, `.shellleap-dl-${crypto.randomBytes(6).toString('hex')}`);
             try {
                 const buf = await files.readRange(s, real, 0, st.size).catch((e) => Promise.reject(sftpError(e, real)));
-                const kinds = secretKinds(buf, ctx);
+                const kinds = await secretKinds(buf, ctx);
                 if (kinds.length) throw new ToolRefused(`Refused: ${real} contains what look like ${kinds.join(', ')}, and a downloaded file isn’t redacted.`);
                 fs.writeFileSync(tmp, buf, { mode: 0o600, flag: 'wx' });
                 fs.linkSync(tmp, local); // fails if something appeared there meanwhile
@@ -603,6 +647,7 @@ export const CHANGE_TOOLS: Tool[] = [
                 danger: true,
                 need: 3,
             });
+            await sameEntry(ctx, a.path, { real: target, st });
             for (const x of plan) {
                 if (ctx.signal.aborted) throw new ToolRefused('Stopped part way');
                 await p<void>((cb) => (x.dir ? s.rmdir(x.p, cb) : s.unlink(x.p, cb))).catch((e) => Promise.reject(sftpError(e, x.p)));

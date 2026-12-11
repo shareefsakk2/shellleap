@@ -50,11 +50,18 @@ function setup(token: string) {
     return { claude, json };
 }
 
+/** Wrong passwords in a row; after a few, each try waits longer, so the page can't guess fast. */
+let misses = 0;
+let waitUntil = 0;
 function requirePassword(password: unknown, what: string) {
+    if (Date.now() < waitUntil) throw new Refused('Too many wrong passwords. Wait a moment and try again.');
     if (!verifyMasterPassword(String(password || ''))) {
+        misses++;
+        if (misses >= 3) waitUntil = Date.now() + Math.min(60_000, 2_000 * 2 ** (misses - 3));
         audit({ actor: 'person', action: `agents:${what}`, decision: 'denied', reason: 'wrong master password' });
         throw new Refused('That master password is incorrect.');
     }
+    misses = 0;
 }
 
 async function confirm(title: string, message: string, detail: string, allowLabel: string) {
@@ -195,15 +202,22 @@ export function setupAgentHandlers() {
 
         if (prod && allowProd && !cur?.productionAllowed) requirePassword(password, 'production');
         if (want >= 1 && dataPolicy(host, groups) !== 'allow') throw new Refused(`${host.label} is set not to send data to cloud AI, so agents can only see it in the list.`);
-        if (want > curTier && !(prod && allowProd && !cur?.productionAllowed)) {
+        // Raising access is always confirmed in a native window; the password alone came from the page
+        const firstProd = prod && allowProd && !cur?.productionAllowed;
+        if (want > curTier || (firstProd && want >= 0)) {
             const words: Record<number, [string, string, string]> = {
                 0: ['see', `It will see ${host.label} in its host list (name, address, user and port). It can’t read anything on the server.`, 'Allow'],
                 1: ['read from', `It will be able to list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} without asking you first. It can’t change anything.`, 'Allow reading'],
                 2: ['make changes on', `It can ask to run commands, edit files, transfer files, open port forwards and type in your ${host.label} terminals. You approve each change in a window like this one. Reading needs no approval.`, 'Allow changes'],
                 3: ['delete and run destructive commands on', `It can ask to delete files and run commands that can’t be undone on ${host.label}. Each one is shown to you in red and asked every time. Reading needs no approval.`, 'Allow destructive'],
             };
-            const [verb, detail, label] = words[want];
-            await confirm('Give an agent more access', `Let “${a.name}” ${verb} ${host.label}?`, detail, label);
+            const [verb, detail, label] = words[Math.max(0, want)];
+            await confirm(
+                'Give an agent more access',
+                `Let “${a.name}” ${verb} ${host.label}${prod ? ', a production host' : ''}?`,
+                detail + (prod ? '\n\nThis is a production host. Agents can’t see it unless you allow it here.' : ''),
+                label,
+            );
         }
         update((r) => {
             const x = r.agents.find((y) => y.id === a.id);

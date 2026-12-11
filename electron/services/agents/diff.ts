@@ -11,8 +11,8 @@ export interface DiffRow {
  * prefix/suffix trim so the table stays small.
  */
 export function lineDiff(a: string, b: string, context = 3): DiffRow[] {
-    const A = a.split('\n');
-    const B = b.split('\n');
+    const A = a === '' ? [] : a.split('\n'); // an empty file has no lines, not one empty one
+    const B = b === '' ? [] : b.split('\n');
     let pre = 0;
     while (pre < A.length && pre < B.length && A[pre] === B[pre]) pre++;
     let suf = 0;
@@ -79,7 +79,17 @@ export function diffText(a: string, b: string, maxLines = 30): string {
 
 /** Lines a text takes in a dialog about 80 characters wide. */
 export function screenLines(text: string): number {
-    return text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 80)), 0);
+    return text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(cellWidth(l) / 80)), 0);
+}
+
+/** Columns a line takes: CJK, full-width forms and emoji are two wide. */
+function cellWidth(line: string): number {
+    let w = 0;
+    for (const ch of line) {
+        const c = ch.codePointAt(0)!;
+        w += (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || c >= 0x1f000 ? 2 : 1;
+    }
+    return w;
 }
 
 /** Lines added or removed between two texts. */

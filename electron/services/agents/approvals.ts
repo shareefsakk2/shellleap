@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, screen } from 'electron';
+import { screenLines } from './diff';
 import { onVaultLock } from '../storage';
 
 /**
@@ -8,7 +9,13 @@ import { onVaultLock } from '../storage';
  */
 
 const TIMEOUT_MS = 2 * 60_000;
+/** A click meant for one window mustn't land on the next one: wait this long between them. */
+const GAP_MS = 700;
+/** Questions waiting their turn; past this, new ones are denied without asking. */
+const MAX_WAITING = 6;
 let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+let lastClosed = 0;
 /** Recent "Deny" answers, so a looping agent can't keep popping the same question. */
 const recentDenials = new Map<string, number>();
 
@@ -19,6 +26,26 @@ export function visible(s: string): string {
 
 function mainWindow(): BrowserWindow | null {
     return BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible()) ?? null;
+}
+
+/**
+ * Text lines (80 columns) a question window can hold on this screen with its buttons
+ * still visible. About 20px a line, plus room for the title, message and buttons.
+ */
+export function dialogLineBudget(): number {
+    let height = 768;
+    try {
+        const win = mainWindow();
+        height = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea.height;
+    } catch {
+        /* no screen module (tests): assume a small laptop */
+    }
+    return Math.max(10, Math.min(40, Math.floor((height - 280) / 20)));
+}
+
+/** True when the whole question fits on screen, buttons included. */
+export function fitsOnScreen(message: string, detail: string): boolean {
+    return screenLines(visible(message)) + screenLines(visible(detail)) <= dialogLineBudget();
 }
 
 export interface Question {
@@ -54,7 +81,14 @@ export function ask(q: Question): Promise<boolean> {
     if (q.signal?.aborted) return Promise.resolve(false);
     const denied = recentDenials.get(q.key);
     if (denied && Date.now() - denied < 60_000) return Promise.resolve(false);
+    if (waiting >= MAX_WAITING) return Promise.resolve(false);
+    waiting++;
     const run = async () => {
+        waiting--;
+        // Backstop: a window taller than the screen hides its end and its buttons
+        if (!fitsOnScreen(q.message, q.detail)) return false;
+        const gap = lastClosed + GAP_MS - Date.now();
+        if (gap > 0) await new Promise((r) => setTimeout(r, gap));
         const win = mainWindow();
         if (!win) return false;
         if (win.isMinimized()) win.restore();
@@ -85,6 +119,7 @@ export function ask(q: Question): Promise<boolean> {
             return false;
         } finally {
             clearTimeout(timer);
+            lastClosed = Date.now();
             q.signal?.removeEventListener('abort', onAbort);
             if (!win.isDestroyed()) win.flashFrame(false);
         }

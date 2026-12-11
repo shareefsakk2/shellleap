@@ -148,4 +148,8 @@ test('terminal text: a secret the shell wrapped across lines is removed from bot
     assert.doesNotMatch(k.text, /AKIAIOSFOD|NN7EXAMPLE/);
     // Two ordinary short lines aren't joined into one "random" value
     assert.equal(redactTerminal('ab12cd\nef34gh\n').text, 'ab12cd\nef34gh\n');
+    // bash readline at the wrap: last char, CR, then that char again on the next row
+    const b = redactTerminal('\u0007echo token PGPASSWORD=secretpw_abc\rcdefgh done\r\n', new SecretSet(['secretpw_abcdefgh']));
+    assert.doesNotMatch(b.text, /secretpw|defgh/);
+    assert.match(b.text, / done\r\n$/);
 });

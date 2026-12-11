@@ -5,8 +5,7 @@ import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
 import { AgentRecord, registry, GrantTier } from './registry';
-import { ask, visible } from './approvals';
-import { screenLines } from './diff';
+import { ask, fitsOnScreen, visible } from './approvals';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
 
@@ -119,7 +118,7 @@ export interface Change {
 export async function approve(ctx: Ctx, c: Change): Promise<void> {
     const host = ctx.host!;
     // A window taller than the screen hides its end and its buttons: what isn't seen isn't approved
-    if (screenLines(c.message) + screenLines(c.detail) > 40)
+    if (!fitsOnScreen(c.message, `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`))
         throw new ToolRefused('This is too long to show the person in one approval window. Split it up; for a long script, write it to a file with write_file and run the file.');
     const hash = crypto.createHash('sha256').update(c.what).digest('hex').slice(0, 32);
     const ok = await ask({
