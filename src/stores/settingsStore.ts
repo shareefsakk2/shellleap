@@ -83,7 +83,7 @@ const defaultSettings: AppSettings = {
         sessionLogDir: '',
     },
     appearance: {
-        theme: 'dark',
+        theme: 'system',
         sidebarPosition: 'left',
         sidebarWidth: 220,
         sidebarCollapsed: false,

@@ -60,13 +60,25 @@ interface HostState {
 
 import electronStorage from '@/utils/electronStorage';
 
+/** The host last added or edited here, so its card can flash once. Not saved. */
+export const hostTouched = { id: '', at: 0 };
+function touchHost(id: string): false {
+    hostTouched.id = id;
+    hostTouched.at = Date.now();
+    return false;
+}
+
 export const useHostStore = create<HostState>()(
     persist(
         (set) => ({
             hosts: [],
             groups: [],
-            addHost: (host) => set((state) => ({ hosts: [...state.hosts, host] })),
+            addHost: (host) => {
+                touchHost(host.id);
+                set((state) => ({ hosts: [...state.hosts, host] }));
+            },
             updateHost: (id, updated) =>
+                touchHost(id) ||
                 set((state) => ({
                     hosts: state.hosts.map((h) => (h.id === id ? { ...h, ...updated } : h)),
                 })),

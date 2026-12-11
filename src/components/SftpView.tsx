@@ -1432,7 +1432,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                                     <div className="h-1 bg-raised rounded-full overflow-hidden">
                                         <div
                                             className={clsx(
-                                                'h-full rounded-full transition-[width] duration-300',
+                                                'h-full rounded-full transition-[width,background-color] duration-300 ease-out',
                                                 t.status === 'done' ? 'bg-success'
                                                     : t.status === 'error' ? 'bg-danger'
                                                         : t.status === 'cancelled' || t.status === 'cancelling' ? 'bg-subtle'

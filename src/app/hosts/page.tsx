@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, MoreHorizontal, Pencil, Trash2, FolderPlus, Search, Terminal as TerminalIcon, Folder, Server, KeyRound, Lock, Route, ArrowRightLeft, Clock, UserX, FileDown } from 'lucide-react';
 import clsx from 'clsx';
-import { useHostStore, Host } from '@/stores/hostStore';
+import { useHostStore, Host, hostTouched } from '@/stores/hostStore';
 
 const PROD_NAME = /\bprod(uction)?\b/i;
 import { useSessionStore, newSessionId, timeAgo } from '@/stores/sessionStore';
@@ -164,7 +164,11 @@ export default function HostsPage() {
                     e.preventDefault();
                     setMenu({ x: e.clientX, y: e.clientY, items: hostMenu(host) });
                 }}
-                className="group flex flex-col justify-between gap-4 rounded-xl border border-line bg-raised p-4 hover:border-line-strong hover:bg-hover/40 transition-colors"
+                className={cn(
+                    'group flex flex-col justify-between gap-4 rounded-xl border border-line bg-raised p-4 hover:border-line-strong hover:bg-hover/40 transition-colors',
+                    // The host just added or edited flashes once so it's easy to find
+                    hostTouched.id === host.id && Date.now() - hostTouched.at < 4000 && 'animate-flash'
+                )}
             >
                 <div className="flex items-center gap-2.5 min-w-0">
                     <div

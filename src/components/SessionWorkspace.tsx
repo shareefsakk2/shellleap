@@ -466,7 +466,7 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                                 }}
                                 title={`${title}${host ? ` — ${host.username}@${host.address}` : ''}\n${state === 'idle' ? 'Not connected yet' : connections[session.id]?.message || state}`}
                                 className={clsx(
-                                    'group relative flex items-center gap-2 h-8 pl-3 pr-1.5 rounded-lg text-[14px] cursor-default select-none shrink-0 transition-colors',
+                                    'group relative flex items-center gap-2 h-8 pl-3 pr-1.5 rounded-lg text-[14px] cursor-default select-none shrink-0 transition-[color,background-color,box-shadow] duration-150 animate-tab',
                                     session.pinned ? 'max-w-[160px]' : 'min-w-[120px] max-w-[220px]',
                                     active ? 'bg-raised text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]' : 'text-muted hover:text-fg hover:bg-raised/60',
                                     dragIndex === index && 'opacity-40'

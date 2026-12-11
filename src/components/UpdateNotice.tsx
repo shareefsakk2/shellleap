@@ -17,7 +17,7 @@ export function UpdateNotice() {
     if (!v || state?.skipped === v || closed.includes(v)) return null;
 
     return (
-        <div className="fixed right-4 top-12 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl bg-overlay border border-line-strong shadow-pop p-4 animate-pop" role="status" aria-live="polite">
+        <div className="fixed right-4 top-12 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl bg-overlay border border-line-strong shadow-pop p-4 animate-slide-right" role="status" aria-live="polite">
             <div className="flex items-start gap-3">
                 <Download size={16} className="text-accent shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">

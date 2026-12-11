@@ -1,5 +1,6 @@
 'use client';
 
+import { LockArt } from './LockArt';
 import { UpdateNotice } from './UpdateNotice';
 import { AiWhatsNew } from './ai/AiWhatsNew';
 import { TitleBar } from './TitleBar';
@@ -118,8 +119,9 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
             <TitleBar locked={locked} />
 
             {locked ? (
-                <div className="flex-1 flex items-center justify-center p-6 bg-canvas">
-                    <form onSubmit={isSetup ? handleSetup : handleUnlock} className="w-full max-w-[340px]">
+                <div className="relative flex-1 flex items-center justify-center p-6 bg-canvas overflow-hidden">
+                    <LockArt />
+                    <form onSubmit={isSetup ? handleSetup : handleUnlock} className="relative w-full max-w-[340px] animate-rise">
                         <img src="/logo.svg" alt="" width={40} height={40} className="w-10 h-10 mb-5" draggable={false} />
                         <h1 className="text-[18px] font-semibold text-fg">
                             {isSetup ? 'Create a master password' : 'Unlock ShellLeap'}
@@ -178,7 +180,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
                     </form>
                 </div>
             ) : (
-                <div className={clsx('flex-1 flex overflow-hidden relative', sidebarPosition === 'right' && 'flex-row-reverse')}>
+                <div className={clsx('flex-1 flex overflow-hidden relative animate-fade', sidebarPosition === 'right' && 'flex-row-reverse')}>
                     <Sidebar />
                     <main className={clsx('flex-1 min-w-0 flex flex-col overflow-hidden relative bg-canvas rounded-xl border border-line', sidebarPosition === 'right' ? 'ml-2' : 'mr-2')}>
                         {/* Persistent session layer: never unmounted, so connections survive navigation */}

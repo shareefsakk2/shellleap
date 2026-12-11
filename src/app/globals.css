@@ -207,6 +207,66 @@ textarea {
   animation: pop-in 90ms ease-out;
 }
 
+/*
+ * Practical motion: short, ease-out, and only to show what changed. All of it is
+ * switched off by the reduced-motion rule above.
+ */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(16px); }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+}
+@keyframes dialog-out {
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes tab-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+}
+@keyframes ring-flash {
+  0%, 25% { box-shadow: 0 0 0 2px var(--accent); }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}
+@keyframes tick-pop {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.18); }
+}
+
+.animate-fade { animation: fade-in 160ms ease-out; }
+.animate-rise { animation: rise-in 180ms ease-out; }
+.animate-drop { animation: drop-in 160ms ease-out; }
+.animate-slide-right { animation: slide-in-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.animate-dialog { animation: dialog-in 170ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.animate-dialog-out { animation: dialog-out 120ms ease-in forwards; }
+.animate-fade-out { animation: fade-out 120ms ease-in forwards; }
+.animate-tab { animation: tab-in 160ms ease-out; }
+.animate-flash { animation: ring-flash 1400ms ease-out; }
+.animate-tick { animation: tick-pop 260ms ease-out; }
+
+/* Lock screen: a short dash travels each lit link toward the middle */
+.lock-drift {
+  transform-box: view-box;
+  animation: lock-drift 90s ease-in-out infinite alternate;
+}
+@keyframes lock-drift {
+  to { transform: rotate(6deg) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lock-drift { animation: none; }
+}
+
 /* Right-hand drawer slides in from the edge */
 @keyframes drawer-in {
   from {

@@ -60,7 +60,7 @@ export default function SettingsPage() {
                 </nav>
 
                 <div className="flex-1 min-w-0">
-                    <div className="w-full">
+                    <div key={activeTab} className="w-full animate-fade">
                         {activeTab === 'terminal' && (
                             <Section title="Terminal" description="Changes apply to open terminals immediately.">
                                 <SettingRow label="Font size" description="12 to 20 px">

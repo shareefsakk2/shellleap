@@ -43,10 +43,15 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         if (!busy) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
+            // Only from this terminal's pane: Escape elsewhere (vim in another tab, a dialog) is left alone
+            const pane = term.current?.element?.parentElement;
+            const a = document.activeElement;
+            if (a && a !== document.body && !pane?.contains(a)) return;
             e.preventDefault();
             e.stopPropagation();
             setDialog(null);
             setBusy(null);
+            focusTerm();
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
@@ -95,7 +100,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
 
     /** Ctrl+I: the small input at the bottom of the terminal. */
     function writeFromPrompt() {
-        if (busy) return;
+        if (busy && dialog?.direct) return;
         setMode('command');
         setBar(true);
         requestAnimationFrame(() => inputRef.current?.focus());
@@ -150,7 +155,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     icon: <FileText size={14} />,
                     onSelect: () => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) } }),
                 },
-                { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => (writeFromPrompt(), focusTerm()) },
+                { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => writeFromPrompt() },
                 {
                     label: 'Run a task with AI…',
                     icon: <Bot size={14} />,
@@ -166,7 +171,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     return (
         <>
             {bar && (
-                <div className="absolute left-3 right-3 bottom-3 z-40 flex items-end gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-pop">
+                <div className="absolute left-3 right-3 bottom-3 z-40 flex items-end gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-rise">
                     <button
                         type="button"
                         onClick={() => {
@@ -219,7 +224,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         <div className="min-w-0">
                             <p className="text-[14px] font-medium text-fg">Ctrl+I writes commands for you</p>
                             <p className="text-[13px] text-muted mt-1">
-                                Type what you want at the prompt and press Ctrl+I: an AI model replaces it with the command, and nothing runs until you press Enter. It’s off until you add your own API key or a model on this computer.
+                                Press Ctrl+I, describe what you want, and an AI model writes the command at your prompt. Nothing runs until you press Enter. It’s off until you add your own API key or a model on this computer.
                             </p>
                         </div>
                         <IconButton
@@ -274,13 +279,13 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 />
             )}
 
-            {(busy || danger) && (
+            {((busy && dialog?.direct) || danger) && (
                 <div
                     role="status"
                     aria-live="polite"
-                    className={`absolute left-3 bottom-3 z-40 max-w-[calc(100%-1.5rem)] flex items-center gap-2 rounded-lg border shadow-pop px-3 py-2 text-[13px] animate-pop ${danger && !busy ? 'bg-danger-soft border-danger/50 text-danger' : 'bg-overlay border-line-strong text-muted'}`}
+                    className={`absolute left-3 bottom-3 z-40 max-w-[calc(100%-1.5rem)] flex items-center gap-2 rounded-lg border shadow-pop px-3 py-2 text-[13px] animate-rise ${danger && !(busy && dialog?.direct) ? 'bg-danger-soft border-danger/50 text-danger' : 'bg-overlay border-line-strong text-muted'}`}
                 >
-                    {busy ? (
+                    {busy && dialog?.direct ? (
                         <>
                             <Loader2 size={14} className="animate-spin shrink-0" />
                             <span className="truncate">{busy}</span>
@@ -304,6 +309,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 direct={dialog?.direct ? { onBusy: setBusy, onDanger: (why) => setDanger(why) } : undefined}
                 onClose={() => {
                     setDialog(null);
+                    setBusy(null);
                     focusTerm();
                 }}
                 onInsert={(command) => {

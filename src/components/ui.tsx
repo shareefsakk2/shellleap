@@ -19,7 +19,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md';
 
 const buttonBase =
-    'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap rounded-lg transition-colors disabled:opacity-50 disabled:pointer-events-none [&>svg]:shrink-0 [&>svg]:-translate-y-px';
+    'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap rounded-lg transition-[color,background-color,border-color,box-shadow,transform] duration-100 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none [&>svg]:shrink-0 [&>svg]:-translate-y-px';
 
 const buttonVariants: Record<ButtonVariant, string> = {
     primary: 'bg-accent text-accent-fg hover:opacity-90',
@@ -66,7 +66,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
             aria-label={label}
             title={label}
             className={clsx(
-                'inline-flex items-center justify-center rounded-lg transition-colors shrink-0',
+                'inline-flex items-center justify-center rounded-lg transition-[color,background-color,transform] duration-100 active:scale-[0.92] shrink-0',
                 size === 'sm' ? 'w-6 h-6' : 'w-7 h-7',
                 active ? 'bg-hover text-fg' : 'text-muted hover:text-fg hover:bg-hover',
                 className
@@ -196,7 +196,8 @@ export function Menu({ x, y, items, onClose, minWidth = 200, ignoreRefs = [] }: 
             role="menu"
             onKeyDown={onKeyDown}
             className="fixed z-[200] p-1 rounded-2xl bg-overlay border border-line-strong shadow-pop animate-pop"
-            style={{ left: pos.left, top: pos.top, minWidth }}
+            // Grows out of the point it was opened from
+            style={{ left: pos.left, top: pos.top, minWidth, transformOrigin: `${x - pos.left}px ${y - pos.top}px` }}
         >
             {items.map((item, i) =>
                 item === 'separator' ? (
@@ -242,6 +243,21 @@ interface DialogProps {
 
 export function Dialog({ open, onClose, title, children, footer, width = 440 }: DialogProps) {
     const ref = useRef<HTMLDivElement>(null);
+    // Closing fades out: the last open content stays on screen for those 120 ms
+    const [leaving, setLeaving] = useState(false);
+    const last = useRef({ title, children, footer });
+    if (open) last.current = { title, children, footer };
+    const wasOpen = useRef(open);
+    useEffect(() => {
+        if (wasOpen.current && !open) {
+            setLeaving(true);
+            const t = setTimeout(() => setLeaving(false), 120);
+            wasOpen.current = open;
+            return () => clearTimeout(t);
+        }
+        wasOpen.current = open;
+        setLeaving(false);
+    }, [open]);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
@@ -267,34 +283,35 @@ export function Dialog({ open, onClose, title, children, footer, width = 440 }: 
         };
     }, [open]);
 
-    if (!open) return null;
+    if (!open && !leaving) return null;
+    const shown = open ? { title, children, footer } : last.current;
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[150] flex items-center justify-center bg-scrim p-6"
+            className={cn('fixed inset-0 z-[150] flex items-center justify-center bg-scrim p-6', open ? 'animate-fade' : 'animate-fade-out pointer-events-none')}
             onMouseDown={(e) => {
-                if (e.target === e.currentTarget) onClose();
+                if (open && e.target === e.currentTarget) onClose();
             }}
         >
             <div
                 ref={ref}
                 role="dialog"
                 aria-modal="true"
-                aria-label={title}
+                aria-label={shown.title}
                 tabIndex={-1}
-                className="w-full max-h-[85vh] flex flex-col rounded-xl bg-overlay border border-line-strong shadow-pop animate-pop"
+                className={cn('w-full max-h-[85vh] flex flex-col rounded-xl bg-overlay border border-line-strong shadow-pop', open ? 'animate-dialog' : 'animate-dialog-out')}
                 style={{ maxWidth: width }}
             >
                 <div className="flex items-center justify-between px-6 pt-5 pb-1 shrink-0">
-                    <h2 className="text-[16px] font-semibold tracking-tight text-fg">{title}</h2>
+                    <h2 className="text-[16px] font-semibold tracking-tight text-fg">{shown.title}</h2>
                     <IconButton label="Close" size="sm" onClick={onClose}>
                         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
                             <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         </svg>
                     </IconButton>
                 </div>
-                <div className="px-6 pt-4 pb-6 overflow-y-auto">{children}</div>
-                {footer && <div className="flex justify-end gap-2 px-6 py-4 border-t border-line bg-surface/50 rounded-b-2xl shrink-0">{footer}</div>}
+                <div className="px-6 pt-4 pb-6 overflow-y-auto">{shown.children}</div>
+                {shown.footer && <div className="flex justify-end gap-2 px-6 py-4 border-t border-line bg-surface/50 rounded-b-2xl shrink-0">{shown.footer}</div>}
             </div>
         </div>,
         document.body
@@ -320,9 +337,57 @@ interface PanelProps extends DialogProps {
  */
 export function Drawer({ open, onClose, title, children, footer, width = 440, hidden, onHide, busy, raised, onEnd }: PanelProps) {
     const ref = useRef<HTMLDivElement>(null);
-    const hideRef = useRef(onHide ?? onClose);
-    hideRef.current = onHide ?? onClose;
     const shown = open && !hidden;
+    const busyAnim = useRef(false);
+    const fromButton = useRef(false);
+    /** Once it has been tucked away, coming back is the grow animation, never the slide-in. */
+    const noSlide = useRef(false);
+    useEffect(() => {
+        if (!open) noSlide.current = false;
+    }, [open]);
+
+    /**
+     * How the panel moves into the round button and back, like a macOS window minimising:
+     * it squashes first, then shrinks and slides into the button's centre.
+     */
+    const genie = (el: HTMLElement) => {
+        const pane = el.parentElement?.parentElement?.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        if (!pane) return null;
+        const dx = pane.right - 16 - 22 - (r.left + r.width / 2);
+        const dy = pane.bottom - (raised ? 64 : 16) - 22 - (r.top + r.height / 2);
+        return [
+            { transform: 'none', opacity: 1, offset: 0 },
+            { transform: `translate(${dx * 0.3}px, ${dy * 0.15}px) scale(0.82, 0.55)`, opacity: 1, offset: 0.45 },
+            { transform: `translate(${dx}px, ${dy}px) scale(0.05)`, opacity: 0.2, offset: 1 },
+        ];
+    };
+    const still = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const minimize = () => {
+        if (!onHide) return onClose();
+        const el = ref.current;
+        const frames = el && !still() ? genie(el) : null;
+        if (!el || !frames || busyAnim.current) return onHide();
+        busyAnim.current = true;
+        const a = el.animate(frames, { duration: 360, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' });
+        a.onfinish = a.oncancel = () => {
+            busyAnim.current = false;
+            onHide();
+        };
+    };
+    const hideRef = useRef(minimize);
+    hideRef.current = minimize;
+
+    // Grows back out of the round button
+    useLayoutEffect(() => {
+        if (!shown || !fromButton.current) return;
+        fromButton.current = false;
+        const el = ref.current;
+        const frames = el && !still() ? genie(el) : null;
+        if (el && frames) el.animate([...frames].reverse().map((f) => ({ ...f, offset: 1 - f.offset })), { duration: 340, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shown]);
 
     useEffect(() => {
         if (!shown) return;
@@ -347,7 +412,11 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
         return (
             <button
                 type="button"
-                onClick={onHide}
+                onClick={() => {
+                    fromButton.current = true;
+                    noSlide.current = true;
+                    onHide?.();
+                }}
                 title={`Show “${title}”`}
                 aria-label={`Show ${title}`}
                 className={cn(
@@ -367,14 +436,16 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
             </button>
         );
 
+    // Centred on the right edge of its pane; the layer itself lets clicks through
     return (
+        <div className="absolute inset-y-0 left-3 right-3 z-30 flex items-center justify-end pointer-events-none" style={{ paddingBlock: 64 }}>
         <section
             ref={ref}
             role="complementary"
             aria-label={title}
             tabIndex={-1}
-            className="absolute top-3 right-3 z-30 flex flex-col max-h-[calc(100%-80px)] rounded-xl bg-overlay border border-line-strong shadow-pop animate-drawer outline-none"
-            style={{ width: `min(${width}px, calc(100% - 24px))` }}
+            className={cn('pointer-events-auto flex flex-col max-h-full rounded-xl bg-overlay border border-line-strong shadow-pop outline-none', !noSlide.current && 'animate-drawer')}
+            style={{ width: `min(${width}px, 100%)` }}
         >
             <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-2 border-b border-line shrink-0">
                 <h2 className="text-[14px] font-semibold tracking-tight text-fg truncate">{title}</h2>
@@ -386,7 +457,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
                             </svg>
                         </IconButton>
                     )}
-                    <IconButton label={onHide ? 'Hide (Esc). The round button brings it back' : 'Close (Esc)'} size="sm" onClick={onHide ?? onClose}>
+                    <IconButton label={onHide ? 'Hide (Esc). The round button brings it back' : 'Close (Esc)'} size="sm" onClick={minimize}>
                         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
                             <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         </svg>
@@ -396,6 +467,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
             <div className="flex-1 min-h-0 px-4 py-3 overflow-y-auto">{children}</div>
             {footer && <div className="flex justify-end flex-wrap gap-2 px-3 py-2.5 border-t border-line bg-surface/50 rounded-b-xl shrink-0">{footer}</div>}
         </section>
+        </div>
     );
 }
 
@@ -613,7 +685,7 @@ export function Select({ value, onChange, options, placeholder = 'Select…', cl
                         role="listbox"
                         onKeyDown={onListKey}
                         className="fixed z-[210] flex flex-col rounded-xl bg-overlay border border-line-strong shadow-pop animate-pop outline-none overflow-hidden"
-                        style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
+                        style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH, transformOrigin: pos.bottom !== undefined ? 'bottom center' : 'top center' }}
                     >
                         {showSearch && (
                             <div className="p-1.5 border-b border-line shrink-0">

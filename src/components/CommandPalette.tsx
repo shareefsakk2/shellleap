@@ -317,7 +317,7 @@ export function CommandPalette({ openSession, split, closeActive }: Props) {
                 aria-modal="true"
                 aria-label="Command palette"
                 onKeyDown={onKeyDown}
-                className="w-full max-w-[560px] rounded-xl bg-overlay border border-line-strong shadow-pop animate-pop flex flex-col overflow-hidden"
+                className="w-full max-w-[560px] rounded-xl bg-overlay border border-line-strong shadow-pop animate-drop flex flex-col overflow-hidden"
             >
                 <div className="flex items-center gap-2.5 h-12 px-4 border-b border-line">
                     <Search size={15} className="text-subtle shrink-0" />

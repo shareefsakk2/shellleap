@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session, nativeTheme } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { setupSSHHandlers } from './services/ssh';
@@ -167,7 +167,8 @@ async function createWindow() {
         height: 800,
         titleBarStyle: 'hidden',
         frame: false,
-        backgroundColor: '#0a0a0b',
+        // First paint matches the OS until the window applies the saved theme
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0b' : '#ffffff',
         show: false, // Don't show until ready
         icon: appIcon,
         webPreferences: {

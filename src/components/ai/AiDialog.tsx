@@ -74,7 +74,7 @@ function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code
                         setTimeout(() => setCopied(false), 1500);
                     }}
                 >
-                    {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+                    {copied ? <Check size={13} className="text-success animate-tick" /> : <Copy size={13} />}
                 </IconButton>
                 {onInsert && (
                     <IconButton
@@ -90,7 +90,7 @@ function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code
                             setTimeout(() => setAdded(false), 1500);
                         }}
                     >
-                        {added ? <Check size={13} className="text-success" /> : <SquareTerminal size={13} />}
+                        {added ? <Check size={13} className="text-success animate-tick" /> : <SquareTerminal size={13} />}
                     </IconButton>
                 )}
             </div>
@@ -193,7 +193,7 @@ function FollowUp({ onAsk, onSecret }: { onAsk?: (q: string) => void; onSecret?:
                     />
                 )}
                 {onSecret && (
-                    <IconButton size="sm" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It never goes to AI.'} onClick={() => setSecret(!secret)}>
+                    <IconButton size="sm" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It never goes to AI.'} onClick={() => (setV(''), setSecret(!secret))}>
                         <KeyRound size={14} className={secret ? 'text-warning' : undefined} />
                     </IconButton>
                 )}
@@ -236,12 +236,16 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
     const requestRef = useRef(request);
     requestRef.current = request;
 
-    const run = async (p: Prepared) => {
+    // Each start() gets its own number: an answer or error from a cancelled or replaced
+    // request (including a follow-up) is dropped instead of overwriting the panel
+    const genRef = useRef(0);
+
+    const run = async (p: Prepared, gen: number) => {
         const forRequest = requestRef.current;
         setStep({ at: 'running', p });
         try {
             const r = await aiCall<RunResult>('ai-run', { id: p.id });
-            if (requestRef.current !== forRequest) {
+            if (requestRef.current !== forRequest || genRef.current !== gen) {
                 if (r.kind === 'edit') aiCall('ai-discard-edit', { editId: r.editId }).catch(() => {});
                 return;
             }
@@ -256,25 +260,27 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
             }
             setStep({ at: 'result', p, r });
         } catch (e) {
+            if (genRef.current !== gen) return;
             idRef.current = null;
             setStep({ at: 'error', message: (e as Error).message, blocked: e instanceof AiError && e.blocked });
         }
     };
 
     const start = (req: AiRequest) => {
-        let live = true;
+        const gen = ++genRef.current;
+        const live = () => genRef.current === gen;
         setStep({ at: 'preparing' });
         setSaved(false);
         aiCall<Prepared>('ai-prepare', req)
             .then((p) => {
-                if (!live) return void aiCall('ai-cancel', { id: p.id }).catch(() => {});
+                if (!live()) return void aiCall('ai-cancel', { id: p.id }).catch(() => {});
                 idRef.current = p.id;
                 if (p.needsPreview) setStep({ at: 'preview', p });
-                else run(p);
+                else run(p, gen);
             })
-            .catch((e) => live && setStep({ at: 'error', message: (e as Error).message, blocked: e instanceof AiError && e.blocked }));
+            .catch((e) => live() && setStep({ at: 'error', message: (e as Error).message, blocked: e instanceof AiError && e.blocked }));
         return () => {
-            live = false;
+            if (live()) genRef.current++;
             // Closed or replaced while waiting: stop the request in the main process
             if (idRef.current) aiCall('ai-cancel', { id: idRef.current }).catch(() => {});
             idRef.current = null;
@@ -291,6 +297,8 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         return () => {
             stopRef.current?.();
             stopRef.current = null;
+            if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(() => {});
+            editRef.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [request]);
@@ -331,14 +339,17 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
     };
 
     const apply = async (p: Prepared, r: Extract<RunResult, { kind: 'edit' }>) => {
+        const gen = genRef.current;
         setStep({ at: 'applying', p, r });
         try {
             await aiCall('ai-apply-edit', { editId: r.editId });
-            editRef.current = null;
+            if (editRef.current === r.editId) editRef.current = null;
+            if (genRef.current !== gen) return;
             onApplied?.();
             onClose();
         } catch (e) {
-            editRef.current = null;
+            if (editRef.current === r.editId) editRef.current = null;
+            if (genRef.current !== gen) return;
             setStep({ at: 'error', message: (e as Error).message, blocked: false });
         }
     };
@@ -404,7 +415,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
                 <Button variant="ghost" onClick={cancel}>
                     Cancel
                 </Button>
-                <Button variant="primary" onClick={() => run(p)} autoFocus>
+                <Button variant="primary" onClick={() => run(p, genRef.current)} autoFocus data-autofocus>
                     Send
                 </Button>
             </>
@@ -441,6 +452,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
                             disabled={!r.command}
                             // A destructive command must be a deliberate click, not a reflex Enter
                             autoFocus={!r.danger}
+                            data-autofocus={r.danger ? undefined : true}
                             onClick={() => {
                                 onInsert(r.command);
                                 onClose();
@@ -452,7 +464,11 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
                 </>
             );
         } else if (r.kind === 'text') {
-            body = <Answer r={r} onInsert={insertKeep} />;
+            body = (
+                <div className="animate-fade">
+                    <Answer r={r} onInsert={insertKeep} />
+                </div>
+            );
             footer = followUp;
         } else {
             const rows = lineDiff(r.original, r.next);
@@ -500,7 +516,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
                         <Answer r={t.r} onInsert={insertKeep} />
                     </div>
                 ))}
-                <div className="flex flex-col gap-3">
+                <div key={turns.length} className="flex flex-col gap-3 animate-rise">
                     {following && <Question q={question!} />}
                     {body}
                 </div>

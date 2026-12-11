@@ -21,7 +21,7 @@ export function AiWhatsNew() {
     const seen = () => configure({ whatsNewSeen: true }).catch(() => {});
 
     return (
-        <div className="fixed right-4 bottom-10 z-50 w-[360px] rounded-xl bg-overlay border border-line-strong shadow-pop p-4 animate-pop" role="status">
+        <div className="fixed right-4 bottom-10 z-50 w-[360px] rounded-xl bg-overlay border border-line-strong shadow-pop p-4 animate-rise" role="status">
             <div className="flex items-start gap-3">
                 <Sparkles size={16} className="text-accent shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
