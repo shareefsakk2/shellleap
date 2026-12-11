@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { setupSSHHandlers } from './services/ssh';
@@ -41,6 +41,53 @@ if (process.platform === 'linux') {
 
 const hostname = 'localhost';
 const port = 3000;
+
+/**
+ * Where the app's own page lives. Only that page may call into the main process,
+ * open in a window, or get permissions; anything else (a link from terminal output,
+ * a dropped file) goes to the system browser or nowhere.
+ */
+const APP_ORIGIN = app.isPackaged ? 'app://local' : `http://${hostname}:${port}`;
+const fromApp = (url: string | undefined) => {
+    try {
+        if (!url) return false;
+        const u = new URL(url);
+        // Not u.origin: for a custom scheme like app:// that is the string "null"
+        return `${u.protocol}//${u.host}` === APP_ORIGIN;
+    } catch {
+        return false;
+    }
+};
+
+// Every IPC handler checks who called it: a page that isn't the app gets nothing
+{
+    const senderOk = (e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => fromApp(e.senderFrame?.url);
+    const handle = ipcMain.handle.bind(ipcMain);
+    ipcMain.handle = ((channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => any) =>
+        handle(channel, (e, ...args) => {
+            if (!senderOk(e)) throw new Error('Refused: not the ShellLeap window');
+            return fn(e, ...args);
+        })) as typeof ipcMain.handle;
+    const on = ipcMain.on.bind(ipcMain);
+    ipcMain.on = ((channel: string, fn: (e: Electron.IpcMainEvent, ...args: any[]) => void) =>
+        on(channel, (e, ...args) => {
+            if (senderOk(e)) fn(e, ...args);
+        })) as typeof ipcMain.on;
+}
+
+app.on('web-contents-created', (_e, contents) => {
+    // Links open in the system browser (http and https only); no new app windows
+    contents.setWindowOpenHandler(({ url }) => {
+        if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+        return { action: 'deny' };
+    });
+    const stay = (ev: Electron.Event, url: string) => {
+        if (!fromApp(url)) ev.preventDefault();
+    };
+    contents.on('will-navigate', stay);
+    contents.on('will-redirect', stay);
+    contents.on('will-attach-webview', (ev) => ev.preventDefault());
+});
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -126,7 +173,7 @@ async function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
             nodeIntegration: false,
             contextIsolation: true,
-            sandbox: false,
+            sandbox: true,
         },
     });
 
@@ -302,6 +349,11 @@ async function askBeforeClosing() {
 }
 
 app.on('ready', () => {
+    // Clipboard for the app's page; every other permission (camera, location...) is refused
+    const allowed = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+    session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => cb(allowed.has(permission) && fromApp(details.requestingUrl || wc.getURL())));
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && fromApp(origin));
+
     // Initialize IPC handlers once app is ready
     setupSSHHandlers();
     setupSFTPHandlers();
