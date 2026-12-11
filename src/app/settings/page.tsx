@@ -2,16 +2,16 @@
 
 import { lockApp } from '@/lib/lock';
 import { useSettingsStore, DEFAULT_TERMINAL_FONT } from '@/stores/settingsStore';
-import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles, Lock } from 'lucide-react';
+import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles, Lock, Info } from 'lucide-react';
 import { AiSettings } from '@/components/ai/AiSettings';
 import { UpdateSettings } from '@/components/UpdateNotice';
 import { useSearchParams } from 'next/navigation';
 import { ExportBackupDialog, ImportBackupDialog } from '@/components/BackupDialogs';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { Button, ConfirmDialog, PageHeader, inputClass, cn, Select, Toggle } from '@/components/ui';
+import { buttonClass, Button, ConfirmDialog, PageHeader, inputClass, cn, Select, Toggle } from '@/components/ui';
 
-type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'ai' | 'security' | 'backup';
+type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'ai' | 'security' | 'backup' | 'about';
 
 const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'terminal', label: 'Terminal', icon: <Terminal size={15} /> },
@@ -22,6 +22,7 @@ const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'ai', label: 'AI and agents', icon: <Sparkles size={15} /> },
     { id: 'security', label: 'Security', icon: <Lock size={15} /> },
     { id: 'backup', label: 'Backup', icon: <Archive size={15} /> },
+    { id: 'about', label: 'About', icon: <Info size={15} /> },
 ];
 
 export default function SettingsPage() {
@@ -246,9 +247,6 @@ export default function SettingsPage() {
                                         <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
                                     </SettingRow>
                                 </Section>
-                                <Section title="Updates">
-                                    <UpdateSettings Row={SettingRow} />
-                                </Section>
                             </div>
                         )}
 
@@ -280,6 +278,35 @@ export default function SettingsPage() {
                                     <Toggle label="Lock with the computer" checked={settings.security.lockWithComputer} onChange={(c) => updateSecuritySettings({ lockWithComputer: c })} />
                                 </SettingRow>
                             </Section>
+                        )}
+
+                        {activeTab === 'about' && (
+                            <div className="flex flex-col gap-10">
+                                <div className="flex items-center gap-4">
+                                    <img src="/logo.svg" alt="" className="w-12 h-12" draggable={false} />
+                                    <div>
+                                        <h2 className="text-[18px] font-semibold text-fg">ShellLeap</h2>
+                                        <p className="text-[13px] text-muted">SSH and SFTP client. Free and open source under GPL-3.0-or-later.</p>
+                                    </div>
+                                </div>
+                                <Section title="Updates">
+                                    <UpdateSettings Row={SettingRow} />
+                                </Section>
+                                <Section title="Links">
+                                    {[
+                                        ['Website', 'shellleap.com', 'https://shellleap.com'],
+                                        ['Release notes', 'What changed in each version', 'https://github.com/shareefsakk2/shellleap/releases'],
+                                        ['Source code', 'github.com/shareefsakk2/shellleap', 'https://github.com/shareefsakk2/shellleap'],
+                                        ['Report a problem', 'Open an issue on GitHub', 'https://github.com/shareefsakk2/shellleap/issues/new'],
+                                    ].map(([label, description, href]) => (
+                                        <SettingRow key={href} label={label} description={description}>
+                                            <a href={href} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm')}>
+                                                Open
+                                            </a>
+                                        </SettingRow>
+                                    ))}
+                                </Section>
+                            </div>
                         )}
 
                         {activeTab === 'backup' && (
