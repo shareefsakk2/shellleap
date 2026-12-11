@@ -1,3 +1,30 @@
+# ShellLeap 1.1.0
+
+ShellLeap 1.1 adds optional AI help, using your own API key or a model on your own computer. It also lets coding agents such as Claude Code use your saved servers, without ever seeing a password or key. AI is off until you turn it on.
+
+## New
+
+- **Ctrl+I in a terminal.** Describe what you want, and the command is typed at your prompt. Nothing runs until you press Enter. The bar stays open, and your text stays visible while the model works. Once the command is inserted, the text is cleared, ready for the next request.
+- **Explain and summarise.** Right-click in a terminal to explain the selected text or summarise recent output. In SFTP, ask about a file.
+- **AI tasks.** In an SSH tab, hand over a task like "find out why nginx won't start". The model runs one command at a time in your tab and shows each one in the task panel. By default only a dangerous command, such as deleting files, formatting a disk or restarting the server, waits for you to click Run it. Under "AI task approval" you can instead approve every command, or choose full auto (this asks for your master password).
+- **Knows the system it's on.** Requests say whether the server runs Linux, macOS, BSD or Windows, detected when you connect. On your own computer, they name the OS and its shell. Commands come out right for the shell you're in.
+- **Agents (MCP).** Pair Claude Code or another MCP client in Settings → AI and agents.
+  - Each agent starts with no access. You choose per host whether it may read, change things or run destructive commands.
+  - Every change asks you first by default. When you pair an agent you can instead choose that only destructive changes ask, or none (full auto). You can change this per agent later; asking less often needs your master password. Each host's access level still limits what an agent may do.
+  - Production hosts stay hidden unless you allow them.
+  - Files that can hold secrets are never read.
+- **Providers.** Anthropic, any OpenAI-compatible server (with an OpenRouter preset), or a model on this computer. Keys are stored encrypted with your master password, and the window never sees them again.
+- **Privacy.** Saved passwords, keys and tokens are replaced with [REDACTED] before anything is sent.
+  - "Local models only" refuses every provider that isn't on this computer.
+  - "Show each request first" lets you read exactly what will be sent before you press Send.
+  - Every request and agent action is written to an encrypted, chained Activity log.
+- **Update notice.** Once a day ShellLeap asks GitHub for the latest release and tells you when there's a newer one. You can turn this off, or check by hand, under Settings → Behavior → Updates.
+
+## Improved
+
+- ShellLeap runs as a single copy. Opening it again brings the open window to the front instead of starting a second one.
+- New page transitions, an updated unlock screen, and a theme that can follow your system.
+
 # ShellLeap 1.0.2
 
 ShellLeap is now open source under the GNU General Public License v3.0 or later. You can use it anywhere, read and change the code, and share it, as long as changed versions you distribute stay open source too.
