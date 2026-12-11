@@ -124,13 +124,14 @@ export function Sidebar() {
             style={{ width }}
         >
             {/* Search: the command palette, for anyone who doesn't know Ctrl+K yet */}
-            <div className={clsx('pt-5', pad)}>
+            {/* Same top and height as the tab strip beside it (7px down, 32px tall), so they read as one row */}
+            <div className={clsx('pt-[7px]', pad)}>
                 <button
                     onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
                     title={showLabels ? undefined : 'Search and connect (Ctrl+Shift+P)'}
                     aria-label="Search and connect"
                     className={clsx(
-                        'w-full flex items-center gap-2.5 h-10 rounded-lg border border-line text-[14px] text-subtle hover:text-fg hover:border-line-strong transition-colors',
+                        'w-full flex items-center gap-2.5 h-8 rounded-lg border border-line text-[14px] text-subtle hover:text-fg hover:border-line-strong transition-colors',
                         showLabels ? 'px-3' : 'justify-center'
                     )}
                 >
