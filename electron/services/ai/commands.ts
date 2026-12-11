@@ -5,32 +5,54 @@
 
 /** Commands that can destroy data or take a server down. Always shown in red, always asked. */
 const DESTRUCTIVE: { re: RegExp; why: string }[] = [
-    { re: /\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s+|--recursive\b|--force\b)/, why: 'deletes files recursively or by force' },
-    { re: /\bfind\b[^\n]*\s-(delete|exec\s+rm)\b/, why: 'deletes files found by find' },
+    { re: /\b(rm|rmdir)\b[^\n;|&]*\s(-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force|--no-preserve-root)\b/, why: 'deletes files recursively or by force' },
+    { re: /\b(shred|srm|wipe)\b/, why: 'destroys file contents' },
+    { re: /\bxargs\b[^\n]*\brm\b/, why: 'deletes a list of files' },
+    { re: /\bfind\b[^\n]*\s-(delete|exec(dir)?\s+(\S*\/)?(rm|shred|truncate))\b/, why: 'deletes files found by find' },
+    { re: /\btruncate\b[^\n]*\s(-s\s*0*0\b|--size[= ]0*0\b|-s0\b)/, why: 'empties files' },
+    { re: /(^|[;&|(]\s*)(:|true)?\s*>\s*[^\s>&|]/, why: 'empties a file' },
+    { re: /\bcat\s+\/dev\/null\s*>|\bcp\s+\/dev\/null\s/, why: 'empties a file' },
     { re: /\b(dd)\b[^\n]*\bof=/, why: 'writes raw data to a file or disk' },
-    { re: /\bmkfs(\.\w+)?\b|\bmke2fs\b|\bwipefs\b|\bfdisk\b|\bparted\b|\bsgdisk\b/, why: 'formats or repartitions a disk' },
-    { re: />\s*\/dev\/(sd|nvme|vd|xvd|hd|mmcblk)/, why: 'writes over a disk device' },
-    { re: /\b(shutdown|reboot|halt|poweroff)\b|\binit\s+[06]\b|\bsystemctl\s+(reboot|poweroff|halt|kexec)\b/, why: 'shuts down or restarts the server' },
-    { re: /\b(drop|truncate)\s+(table|database|schema)\b/i, why: 'deletes a database or table' },
-    { re: /\bdelete\s+from\s+\w+\s*(;|$)/i, why: 'deletes every row in a table' },
-    { re: /\bchmod\s+(-[a-zA-Z]*R[a-zA-Z]*\s+)?0?777\b/, why: 'makes files writable by everyone' },
+    { re: /\bmkfs(\.\w+)?\b|\bmke2fs\b|\bwipefs\b|\bfdisk\b|\bparted\b|\bsgdisk\b|\bblkdiscard\b/, why: 'formats or repartitions a disk' },
+    { re: />\s*\/dev\/(sd|nvme|vd|xvd|hd|mmcblk|disk)/, why: 'writes over a disk device' },
+    { re: /\b(shutdown|reboot|halt|poweroff)\b|\binit\s+[06]\b|\bsystemctl\s+(reboot|poweroff|halt|kexec|rescue|emergency)\b/, why: 'shuts down or restarts the server' },
+    { re: /\b(systemctl|service)\b[^\n]*\b(stop|disable|mask|kill)\b[^\n]*\b(sshd?|ssh\.socket|networking|network-manager|NetworkManager|systemd-networkd|dbus)\b/i, why: 'can cut you off from the server' },
+    { re: /\bservice\s+(sshd?|networking)\s+stop\b|\bifdown\b|\bip\s+link\s+set\b[^\n]*\bdown\b|\bnmcli\b[^\n]*\b(down|off)\b/, why: 'can cut you off from the server' },
+    { re: /\b(drop|truncate)\s+(table|database|schema|user|role)\b/i, why: 'deletes a database, table or user' },
+    { re: /\btruncate\s+(only\s+)?[\w."`]+\s*(,|;|$|cascade|restart)/i, why: 'deletes every row in a table' },
+    { re: /\bdelete\s+from\s+[\w."`]+\s*(;|$)/i, why: 'deletes every row in a table' },
+    { re: /\b(dropdb|dropuser)\b|\bflush(all|db)\b|\bdropDatabase\b/i, why: 'deletes a database' },
+    { re: /\bchmod\s+(-[a-zA-Z]*R[a-zA-Z]*\s+)?0?777\b|\bchmod\s+-[a-zA-Z]*R[a-zA-Z]*\s+0*0{3}\b/, why: 'changes permissions on files broadly' },
     { re: /\bchown\s+-[a-zA-Z]*R/, why: 'changes ownership recursively' },
-    { re: /\biptables\s+(-F|--flush)\b|\bnft\s+flush\b|\bufw\s+(disable|reset)\b/, why: 'removes firewall rules' },
-    { re: /\bgit\s+push\b[^\n]*(\s-f\b|--force)/, why: 'force-pushes over remote history' },
-    { re: /\bgit\s+(reset\s+--hard|clean\s+-[a-zA-Z]*f)/, why: 'throws away uncommitted work' },
-    { re: /\bkill(all)?\s+(-9\s+|-KILL\s+)?(-1|1)\b/, why: 'kills every process or init' },
+    { re: /\biptables\b[^\n]*\s(-F|--flush|-X|--delete-chain|-P\s+\w+\s+(DROP|REJECT))\b|\bnft\s+(flush|delete)\b|\bufw\s+(disable|reset|default\s+deny)\b/i, why: 'changes the firewall in a way that can lock you out' },
+    { re: /\bgit\s+push\b[^\n]*(\s-[a-zA-Z]*f\b|--force|--mirror|--delete|\s-d\b|\s\+\S|\s:\S)/, why: 'rewrites or deletes remote history' },
+    { re: /\bgit\s+(reset\s+--hard|clean\s+-[a-zA-Z]*f|checkout\s+(--\s+)?\.(\s|$)|restore\s+(--\s+)?\.(\s|$)|branch\s+-D|stash\s+(drop|clear))/, why: 'throws away work' },
+    { re: /\bkill(all)?\s+(-9\s+|-KILL\s+|-s\s+\w+\s+)?(-1|1)\b|\bpkill\b|\bkillall\b/, why: 'kills processes by name or all of them' },
     { re: /:\(\)\s*\{\s*:\|:&\s*\};:/, why: 'fork bomb' },
-    { re: /\bcrontab\s+-r\b/, why: 'removes all scheduled jobs' },
-    { re: /\b(userdel|deluser|groupdel)\b/, why: 'deletes a user or group' },
-    { re: /\bdocker\s+(system\s+prune|volume\s+(rm|prune)|rm\s+-f)/, why: 'deletes containers or volumes' },
-    { re: /\bkubectl\s+delete\b/, why: 'deletes Kubernetes resources' },
-    { re: />\s*\/etc\/(passwd|shadow|sudoers|fstab|hosts)\b/, why: 'overwrites a system file' },
-    { re: /\bmv\s+[^\n]*\s\/(?:\s|$)/, why: 'moves files onto the root folder' },
-    { re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/, why: 'runs a script downloaded from the internet' },
+    { re: /\bcrontab\s+(-[a-zA-Z]*r|\/dev\/null|-\s*$)/, why: 'removes scheduled jobs' },
+    { re: /\b(userdel|deluser|groupdel|delgroup)\b|\bpasswd\s+-[a-zA-Z]*[ld]\b|\busermod\b[^\n]*\s-[a-zA-Z]*L/, why: 'deletes or locks a user' },
+    { re: /\bdocker\s+(system\s+prune|volume\s+(rm|prune)|image\s+prune|container\s+prune|rm\s+-[a-zA-Z]*f|rmi\s+-[a-zA-Z]*f)/, why: 'deletes containers, images or volumes' },
+    { re: /\bdocker\s+compose\b[^\n]*\bdown\b[^\n]*(-v\b|--volumes)/, why: 'deletes volumes' },
+    { re: /\bkubectl\s+(delete|drain|cordon|scale\b[^\n]*--replicas[= ]0)\b|\bhelm\s+(uninstall|delete)\b/, why: 'deletes or stops Kubernetes workloads' },
+    { re: />\s*\/etc\/(passwd|shadow|group|gshadow|sudoers|fstab|hosts|resolv\.conf|ssh\/sshd_config)\b/, why: 'overwrites a system file' },
+    { re: /\b(mv|cp)\s+[^\n]*\s\/(?:\s|$)|\bmv\s+[^\n]*\s\/dev\/null\b/, why: 'moves files onto the root folder or into nothing' },
+    { re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da|k|fi)?sh\b|\b(ba)?sh\s+<\s*\(\s*(curl|wget)\b/, why: 'runs a script downloaded from the internet' },
+    { re: /\b(apt(-get)?|yum|dnf|zypper|pacman)\b[^\n]*\s(remove|purge|autoremove|erase|-R\w*)\b/, why: 'removes installed software' },
+    { re: /\bsed\b[^\n]*\s-i[^\n]*\/etc\/(passwd|shadow|sudoers|fstab|ssh\/sshd_config)\b/, why: 'edits a system file in place' },
 ];
 
+/**
+ * Quotes and backslashes don't change what a shell runs: r''m, "rm" and \rm all run rm.
+ * Rules are checked against the command as typed and with those removed.
+ */
+function unquoted(cmd: string): string {
+    return cmd.replace(/\$'([^']*)'/g, '$1').replace(/\\(.)/g, '$1').replace(/['"]/g, '').replace(/\s+/g, ' ');
+}
+
+/** Why a command is dangerous, or null. Checked by pattern: a match means "ask harder", never "allowed". */
 export function destructiveReason(cmd: string): string | null {
-    for (const d of DESTRUCTIVE) if (d.re.test(cmd)) return d.why;
+    const forms = [cmd, unquoted(cmd)];
+    for (const d of DESTRUCTIVE) if (forms.some((f) => d.re.test(f))) return d.why;
     return null;
 }
 

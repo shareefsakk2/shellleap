@@ -47,14 +47,18 @@ const PATTERNS: Pattern[] = [
     { kind: 'url-password', re: /([a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:)([^\s@/'"]+)(@)/gi, group: 2 },
     {
         kind: 'secret-value',
-        re: /\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|auth[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*)(\s*[=:]\s*)(["']?)([^\s"']{3,})\3/gi,
+        re: /\b([A-Za-z0-9_.-]*(?:password|passwd|passphrase|pwd|(?<![A-Za-z])pass(?![A-Za-z])|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|auth[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*)(\s*[=:]\s*)(["']?)([^\s"']{3,})\3/gi,
         group: 4,
     },
     {
         kind: 'secret-value',
-        re: /"([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*)"\s*:\s*"([^"]{3,})"/gi,
+        re: /"([A-Za-z0-9_.-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*|auth|identitytoken)"\s*:\s*"([^"]{3,})"/gi,
         group: 2,
     },
+    // Passwords given as command-line options: --password x, mysql -pX, sshpass -p x
+    { kind: 'secret-value', re: /(--(?:password|passwd|pass|passphrase|token|secret|api-key|apikey|auth-token)\s+)(["']?)([^\s"'-][^\s"']{2,})\2/gi, group: 3 },
+    { kind: 'secret-value', re: /(\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)\b[^\n]*?\s-p)(["']?)([^\s"']{3,})\2/g, group: 3 },
+    { kind: 'secret-value', re: /(\bsshpass\s+-p\s*)(["']?)([^\s"']{3,})\2/g, group: 3 },
 ];
 
 /** Long, mixed-case, random-looking strings: likely keys even when nothing names them. */

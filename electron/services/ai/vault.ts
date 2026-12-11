@@ -111,7 +111,8 @@ export function publicHost(h: VaultHost, groups: PolicyGroup[], hosts: VaultHost
         username: String(h.username ?? ''),
         port: Number(h.port) || 22,
         group: groupPath(h.groupId, groups),
-        via: jump ? String(jump.label) : undefined,
+        // hosts is what this agent may see: a hidden jump host is mentioned, never named
+        via: jump ? String(jump.label) : h.jumpHostId ? 'a host hidden from this agent' : undefined,
         defaultPath: h.defaultPath ? String(h.defaultPath) : undefined,
         forwards: (h.tunnels ?? []).map((t) => ({
             type: t.type,

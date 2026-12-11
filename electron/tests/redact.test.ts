@@ -153,3 +153,20 @@ test('terminal text: a secret the shell wrapped across lines is removed from bot
     assert.doesNotMatch(b.text, /secretpw|defgh/);
     assert.match(b.text, / done\r\n$/);
 });
+
+test('passwords in variables, command options and docker config are removed', () => {
+    const s = new SecretSet([]);
+    const cases: [string, string][] = [
+        ['DB_PASS=hunter2secret', 'hunter2secret'],
+        ['mysql -u root -pS3cretPw app', 'S3cretPw'],
+        ['psql --password s3cretvalue', 's3cretvalue'],
+        ['sshpass -p Wh4tever ssh host', 'Wh4tever'],
+        ['{"auths":{"registry":{"auth":"dXNlcjpwYXNzd29yZA=="}}}', 'dXNlcjpwYXNzd29yZA=='],
+    ];
+    for (const [input, secret] of cases) {
+        const out = redact(input, s).text;
+        assert.ok(!out.includes(secret), `${input} -> ${out}`);
+    }
+    // Words that only contain "pass" are left alone
+    assert.equal(redact('BYPASS_CACHE=yes', s).text, 'BYPASS_CACHE=yes');
+});

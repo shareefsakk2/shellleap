@@ -98,8 +98,28 @@ const DENIED_NAMES: RegExp[] = [
     /^gshadow-?$/,
     /^master\.key$/,
     /^vault\.(key|lock)$/,
+    // Shell and tool histories often hold passwords typed on the command line
+    /^\.(bash|zsh|sh|ash|fish|python|node_repl|psql|mysql|sqlite|rediscli|lesshst|mongo|dbshell)_?history$/,
+    /^\.histfile$/,
+    /^fish_history$/,
+    /^\.envrc$/,
+    /^\.vault-token$/,
+    /^terraform\.tfstate(\.backup)?$/,
+    /^.*\.tfvars(\.json)?$/,
+    /^\.htpasswd$/,
+    /^rclone\.conf$/,
+    /^\.s3cfg$/,
+    /^\.boto$/,
+    /^\.terraformrc$/,
+    /^credentials\.tfrc\.json$/,
+    /^\.k5login$/,
+    /^\.google_authenticator$/,
+    /^.*\.keytab$/,
+    /^wp-config\.php$/,
+    /^\.dockerconfigjson$/,
+    /^service[-_]?account.*\.json$/i,
 ];
-const DENIED_DIRS: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.kube(\/|$)/, /(^|\/)\.docker\/config\.json$/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.azure(\/|$)/, /^\/etc\/ssl\/private(\/|$)/, /^\/etc\/ssh\/ssh_host_/, /^\/root\/\.ssh(\/|$)/, /^\/proc\/[^/]+\/environ$/];
+const DENIED_DIRS: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.kube(\/|$)/, /(^|\/)\.docker\/config\.json$/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.azure(\/|$)/, /^\/etc\/ssl\/private(\/|$)/, /^\/etc\/ssh\/ssh_host_/, /^\/root\/\.ssh(\/|$)/, /^\/proc\/[^/]+(\/task\/[^/]+)?\/(environ|mem|cmdline)$/, /(^|\/)\.password-store(\/|$)/, /(^|\/)\.config\/(rclone|gh|hub|doctl|op|helm\/repositories)(\/|$)/, /(^|\/)\.local\/share\/keyrings(\/|$)/, /^\/etc\/letsencrypt\/(live|archive|keys)(\/|$)/, /^\/var\/lib\/(docker\/swarm|kubelet\/pki)(\/|$)/];
 
 /** Public keys and known_hosts are fine to read. */
 const ALLOWED_IN_DENIED: RegExp[] = [/\.pub$/, /(^|\/)known_hosts(\.old)?$/, /(^|\/)authorized_keys$/, /(^|\/)\.ssh\/config$/];
@@ -118,7 +138,7 @@ export function deniedReason(realPath: string): string | null {
 }
 
 /** Who may log in or become root: agents may read these but never change them. */
-const ACCESS_CONTROL: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /^\/etc\/ssh(\/|$)/, /^\/etc\/sudoers(\.d(\/|$)|$)/, /^\/etc\/(passwd|group|shadow|gshadow)-?$/, /^\/etc\/pam\.d(\/|$)/, /^\/etc\/security(\/|$)/, /^\/etc\/polkit-1(\/|$)/, /^\/etc\/doas\.conf$/, /^\/etc\/nsswitch\.conf$/];
+const ACCESS_CONTROL: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /^\/etc\/ssh(\/|$)/, /^\/etc\/sudoers(\.d(\/|$)|$)/, /^\/etc\/(passwd|group|shadow|gshadow)-?$/, /^\/etc\/pam\.d(\/|$)/, /^\/etc\/security(\/|$)/, /^\/etc\/polkit-1(\/|$)/, /^\/etc\/doas\.conf$/, /^\/etc\/nsswitch\.conf$/, /^\/etc\/(sudo\.conf|pam\.conf|hosts\.equiv|shells|login\.defs)$/, /(^|\/)\.(k5login|google_authenticator|rhosts|shosts)$/, /^\/usr\/share\/polkit-1\/rules\.d(\/|$)/];
 /** Files that make something run later (at login, at boot, on a timer): changing them needs destructive access. */
 const RUNS_LATER: RegExp[] = [
     /^\/etc\/(cron|anacrontab)/,
@@ -132,7 +152,24 @@ const RUNS_LATER: RegExp[] = [
     /(^|\/)\.config\/fish(\/|$)/,
     /(^|\/)\.git\/hooks(\/|$)/,
     /^\/etc\/(logrotate\.conf|inittab|ld\.so\.conf)$/,
-    /^\/etc\/(logrotate\.d|ld\.so\.conf\.d|rc\.d|udev\/rules\.d|modprobe\.d|modules-load\.d|apt\/apt\.conf\.d|sysctl\.d|tmpfiles\.d)(\/|$)/,
+    /^\/etc\/(logrotate\.d|ld\.so\.conf\.d|rc\.d|udev\/rules\.d|modprobe\.d|modules-load\.d|apt\/apt\.conf\.d|sysctl\.d|tmpfiles\.d|NetworkManager\/dispatcher\.d|network\/if-[a-z-]+\.d|bash_completion\.d|X11\/xinit)(\/|$)/,
+    /^\/var\/spool\/(at|anacron)(\/|$)/,
+    /^\/usr\/share\/bash-completion(\/|$)/,
+    /^\/etc\/(bash_completion|inputrc|zlogin|zlogout|environment\.d)$/,
+    // Runs as the user later: git config can set hooks and pagers, editors and tmux run commands, ~/.local/bin is on PATH
+    /(^|\/)\.gitconfig$/,
+    /(^|\/)\.config\/git\/config$/,
+    /(^|\/)\.git\/config$/,
+    /(^|\/)\.local\/bin(\/|$)/,
+    /(^|\/)\.(vimrc|exrc|nanorc|tmux\.conf|screenrc|inputrc|xinitrc|xprofile|xsession|xsessionrc|pam_environment|Xresources|npmrc|wgetrc|curlrc|pythonrc)$/,
+    /(^|\/)\.(vim|config\/nvim|config\/tmux)(\/|$)/,
+    /(^|\/)\.config\/environment\.d(\/|$)/,
+    /(^|\/)\.ssh\/rc$/,
+    /^\/etc\/ssh\/sshrc$/,
+    // macOS and Windows: login items
+    /(^|\/)Library\/(LaunchAgents|LaunchDaemons)(\/|$)/,
+    /\/Start Menu\/Programs\/Startup(\/|$)/i,
+    /(^|\/)\.claude\/(settings(\.local)?\.json|hooks)(\/|$)?/,
 ];
 
 /**
