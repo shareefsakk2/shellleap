@@ -1,4 +1,8 @@
-# ShellLeap 1.1.1
+# ShellLeap 1.1.2
+
+## New
+
+- **About** in Settings: your version, update checks, and links to the website, release notes, source code and issue tracker. Update options moved here from Behavior.
 
 ## Fixed
 
