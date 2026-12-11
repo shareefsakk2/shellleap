@@ -133,7 +133,7 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     });
     audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: ok ? 'approved' : 'denied' });
     if (!ok) throw new ToolRefused('The person using ShellLeap didn’t allow this.');
-    ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
+    if (isVaultUnlocked()) ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
     const again = blocked(ctx.agent.id);
     if (!again.agent) throw new ToolRefused(again.why);
     if (ctx.signal.aborted) throw new ToolRefused('Cancelled.');

@@ -42,7 +42,7 @@ const DESTRUCTIVE: { re: RegExp; why: string }[] = [
     { re: /\bsed\b[^\n]*\s-i[^\n]*\/etc\/(passwd|shadow|sudoers|fstab|ssh\/sshd_config)\b/, why: 'edits a system file in place' },
     // A one-line program can do anything at all, and what it does can't be read from patterns
     {
-        re: /(^|[;&|(`]\s*|\b(sudo|doas|env|exec|nohup|time|nice|setsid|xargs)\s+(-\S+\s+)*|\btimeout\s+(-\S+\s+)*\S+\s+|\s-exec(dir)?\s+|\b[A-Za-z_]\w*=\S*\s+)(\S*\/)?(python[\d.]*|pypy[\d.]*|perl[\d.]*|ruby|node|nodejs|deno|bun|php[\d.]*|lua[\d.]*|Rscript|bash|sh|zsh|dash|ksh|mksh|fish|busybox\s+sh)\s+(-\S+\s+)*-[a-zA-Z]*[ce][a-zA-Z]*(\s|$)/,
+        re: /(^|[;&|(`]\s*|\b(sudo|doas|env|exec|nohup|time|nice|setsid|xargs)\s+(-\S+\s+)*|\btimeout\s+(-\S+\s+)*\S+\s+|\s-exec(dir)?\s+|\b[A-Za-z_]\w*=\S*\s+)(\S*\/)?(python[\d.]*|pypy[\d.]*|perl[\d.]*|ruby|node|nodejs|deno|bun|php[\d.]*|lua[\d.]*|Rscript|bash|sh|zsh|dash|ksh|mksh|fish|busybox\s+sh)\s+(-\S+\s+)*-[a-zA-Z]*[ce]/,
         why: 'runs a one-line program, which can change or delete anything',
     },
     { re: /\bphp[\d.]*\s+(-\S+\s+)*-[a-zA-Z]*r\b/, why: 'runs a one-line program, which can change or delete anything' },
@@ -88,6 +88,10 @@ export function sanitizeForPrompt(cmd: string): string {
  * quotes, followed by something other than a space, "=", "(" or a closing quote) refuses it.
  */
 export function historyExpansionRisk(cmd: string): boolean {
+    // ^old^new at the start is history substitution too
+    if (/^\s*\^/.test(cmd)) return true;
+    // $'...' takes \' inside, which this scan doesn't model: any "!" with it is refused
+    if (cmd.includes("$'") && cmd.includes('!')) return true;
     let quote: '' | "'" | '"' = '';
     for (let i = 0; i < cmd.length; i++) {
         const c = cmd[i];
@@ -108,7 +112,8 @@ export function historyExpansionRisk(cmd: string): boolean {
             return true;
         }
     }
-    return false;
+    // Ended inside a quote: the line isn't what it seems, so a "!" anywhere is refused
+    return !!quote && cmd.includes('!');
 }
 
 export const HISTORY_EXPANSION_MESSAGE = 'The command has a "!" that bash would replace with something from the terminal’s history before running it, so it wouldn’t run as shown. Write it without "!" (for example, put that part in single quotes).';

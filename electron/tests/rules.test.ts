@@ -193,6 +193,7 @@ test('destructive: long-option prefixes, one-line programs and writes into syste
     for (const c of [
         'rm --rec /var/www', 'rm --r /srv', 'rm --fo x', 'rm --no-pres -r /', 'rm --recursive=x /srv',
         `python3 -c "import shutil;shutil.rmtree('/srv')"`, "python -c 'x'", "perl -e 'unlink glob q(*)'", "ruby -e 'x'", "node -e 'x'", "bash -c 'rm x'", "sh -c 'x'", "bash -lc 'x'",
+        `node -e"require('fs').rmSync('/srv',{recursive:true})"`, `python3 -c"__import__('shutil').rmtree('/srv')"`, "perl -e'unlink(glob(q(/srv/*)))'", "bash -c'rm -r x'",
         "sudo python3 -c 'x'", "FOO=1 bash -c 'x'", "/usr/bin/perl -e 'x'", "ls; sh -c 'x'", "find . -exec sh -c 'x' ;", "xargs -0 sh -c 'x'", "php -r 'x'",
         'echo x > /etc/nginx/nginx.conf', 'echo x >> /etc/profile', 'cat a > /usr/local/bin/tool', 'echo x | tee /etc/apt/sources.list', 'printf x >/boot/grub/grub.cfg', 'echo x > /var/lib/dpkg/status',
     ]) assert.ok(destructiveReason(c), c);
@@ -201,7 +202,7 @@ test('destructive: long-option prefixes, one-line programs and writes into syste
 });
 
 test('a "!" bash would expand from history is caught; quoted or harmless ones are not', () => {
-    for (const c of ['echo hi!ls', 'sudo !!', 'echo !$', 'cat !-1', `echo "it's !foo"`, 'echo "a!b"', 'x=!y'])
+    for (const c of ['echo hi!ls', 'sudo !!', 'echo !$', 'cat !-1', `echo "it's !foo"`, 'echo "a!b"', 'x=!y', "echo $'a\\'' !!", '^rm^ls', `echo "unclosed !`])
         assert.ok(historyExpansionRisk(c), c);
     for (const c of ["awk '!seen[$0]++' f", '[ ! -f x ] && echo no', 'test 1 != 2', 'echo hi!', 'echo "hi!"', 'if ! grep x f; then :; fi', 'echo \\!x', 'ls'])
         assert.equal(historyExpansionRisk(c), false, c);

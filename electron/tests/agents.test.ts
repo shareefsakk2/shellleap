@@ -358,6 +358,20 @@ test('typing into a terminal: history expansion and agent forwarding are refused
     assert.match(r.text, /SSH agent/);
 });
 
+test('transfers refuse network paths before touching them', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    for (const local_path of ['//server/share/x', '\\\\server\\share\\x', '\\\\?\\UNC\\server\\x']) {
+        let r = await call('upload', { host: 'staging', local_path, remote_path: '/home/tester/x' });
+        assert.equal(r.isError, true, local_path);
+        assert.match(r.text, /network/);
+        r = await call('download', { host: 'staging', remote_path: '/home/tester/app.log', local_path });
+        assert.equal(r.isError, true, local_path);
+        assert.match(r.text, /network/);
+    }
+    assert.equal(asked, 0);
+});
+
 test('open_forward refuses the local model port', async () => {
     grant('h-stg', { tier: 2 });
     answer = true;

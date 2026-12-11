@@ -3,7 +3,7 @@ import { spawn } from './pool';
 import { StreamRedactor } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { shellQuote } from '../ai/commands';
-import { onVaultLock } from '../storage';
+import { isVaultUnlocked, onVaultLock } from '../storage';
 
 /**
  * stream_log: follow a log file and hand new lines to the agent from a cursor.
@@ -36,11 +36,19 @@ interface Stream {
 
 const streams = new Map<string, Stream>();
 
+/**
+ * Use the current secret list (cached for 2 s): a secret saved since the stream began is
+ * caught too. Locked, the list would be thinner, so the one it had is kept.
+ */
+function refreshSecrets(s: Stream) {
+    if (isVaultUnlocked()) s.redactor.setSecrets(knownSecrets());
+}
+
 function end(s: Stream, why: string) {
     if (s.ended) return;
     s.ended = why;
     clearTimeout(s.timer);
-    try { s.redactor.setSecrets(knownSecrets()); } catch { /* locked: keep the list it had */ }
+    refreshSecrets(s);
     const rest = s.redactor.flush() + '';
     if (rest) add(s, rest, true);
     try { s.stop?.(); } catch { /* gone */ }
@@ -85,7 +93,7 @@ export async function openStream(agentId: string, connId: string, hostId: string
             (chunk) => {
                 if (s.ended) return;
                 s.bytes += Buffer.byteLength(chunk);
-                s.redactor.setSecrets(knownSecrets()); // cached for 2 s; picks up secrets saved since the stream began
+                refreshSecrets(s);
                 const safe = s.redactor.push(chunk);
                 if (safe) add(s, safe);
                 if (s.bytes > MAX_BYTES) end(s, 'reached 4 MB');
@@ -104,7 +112,7 @@ export function readStream(agentId: string, id: string, cursor: number | undefin
     const s = streams.get(id);
     if (!s || s.agentId !== agentId) throw new Error('Unknown stream id');
     if (!s.ended) {
-        s.redactor.setSecrets(knownSecrets());
+        refreshSecrets(s);
         const ready = s.redactor.drain();
         if (ready) add(s, ready);
     }
