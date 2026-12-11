@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { dataDir, isVaultUnlocked, verifyMasterPassword, onVaultLock, onVaultUnlock } from '../storage';
+import { dataDir, isVaultUnlocked, passwordWaitMs, verifyMasterPassword, onVaultLock, onVaultUnlock } from '../storage';
 import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
@@ -50,18 +50,12 @@ function setup(token: string) {
     return { claude, json };
 }
 
-/** Wrong passwords in a row; after a few, each try waits longer, so the page can't guess fast. */
-let misses = 0;
-let waitUntil = 0;
 function requirePassword(password: unknown, what: string) {
-    if (Date.now() < waitUntil) throw new Refused('Too many wrong passwords. Wait a moment and try again.');
+    if (passwordWaitMs() > 0) throw new Refused('Too many wrong passwords. Wait a moment and try again.');
     if (!verifyMasterPassword(String(password || ''))) {
-        misses++;
-        if (misses >= 3) waitUntil = Date.now() + Math.min(60_000, 2_000 * 2 ** (misses - 3));
         audit({ actor: 'person', action: `agents:${what}`, decision: 'denied', reason: 'wrong master password' });
         throw new Refused('That master password is incorrect.');
     }
-    misses = 0;
 }
 
 async function confirm(title: string, message: string, detail: string, allowLabel: string) {

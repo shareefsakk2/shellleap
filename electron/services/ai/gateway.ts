@@ -11,6 +11,7 @@ import { destructiveReason, sanitizeForPrompt } from './commands';
 import { complete, DEFAULT_MODELS, isLocalProvider, providerUrl, ProviderConfig, ProviderError, ProviderKind } from './providers';
 import { audit, readAll } from './audit';
 import { findHost, hostsAndGroups, hostsForLogin, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
+import { ask, visible } from '../agents/approvals';
 
 /**
  * The one place where text leaves ShellLeap for a model. The window asks to *prepare* a
@@ -388,9 +389,21 @@ export function scanLocalFiles(paths: string[]): { path: string; reason: string 
 export function setupAiHandlers() {
     handle('ai-status', () => ({ status: publicStatus() }));
 
-    handle('ai-configure', (patch: Partial<AiConfig>) => {
+    handle('ai-configure', async (patch: Partial<AiConfig>) => {
         if (!isVaultUnlocked()) throw new Blocked('ShellLeap is locked.');
         const cfg = aiConfig();
+        // A saved OpenAI key goes to whatever address is set: moving it is asked in a native window
+        const nextUrl = 'openaiUrl' in patch ? String(patch.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '') : cfg.openaiUrl;
+        if (cfg.keys.openai && nextUrl !== String(cfg.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '')) {
+            const ok = await ask({
+                key: `ai-url:${Date.now()}`,
+                title: 'Change the AI provider address',
+                message: 'Send your saved OpenAI-compatible API key to a new address?',
+                detail: `${visible(safeHost(nextUrl))}\n\nEvery request, with your API key, will go to this address from now on.`,
+                allowLabel: 'Change address',
+            });
+            if (!ok) throw new Blocked('The address wasn’t changed.');
+        }
         const allowed: (keyof AiConfig)[] = ['enabled', 'provider', 'previewLocal', 'hidden', 'whatsNewSeen', 'ctrlIHintOff', 'openaiUrl', 'localUrl'];
         for (const k of allowed) if (k in patch) (cfg as any)[k] = (patch as any)[k];
         if (patch.models) for (const [k, v] of Object.entries(patch.models)) (cfg.models as any)[k] = String(v || '').trim() || undefined;

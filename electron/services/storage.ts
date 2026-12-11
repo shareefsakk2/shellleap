@@ -84,11 +84,24 @@ export function onVaultUnlock(fn: () => void) {
     return () => unlockListeners.delete(fn);
 }
 
+/** Wrong master passwords in a row. After three, each try waits longer (up to a minute). */
+let misses = 0;
+let waitUntil = 0;
+export function passwordWaitMs(): number {
+    return Math.max(0, waitUntil - Date.now());
+}
+function counted(ok: boolean): boolean {
+    if (ok) misses = 0;
+    else if (++misses >= 3) waitUntil = Date.now() + Math.min(60_000, 2_000 * 2 ** (misses - 3));
+    return ok;
+}
+
 export function verifyMasterPassword(password: string): boolean {
     if (!fs.existsSync(VAULT_LOCK_PATH)) return false;
+    if (passwordWaitMs() > 0) return false; // too many wrong tries: refuse without checking
     try {
         const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
-        return encryptionService.validatePassword(validation, password);
+        return counted(encryptionService.validatePassword(validation, password));
     } catch {
         return false;
     }
@@ -185,8 +198,10 @@ export function setupStorageHandlers() {
         } else {
             // Verify existing (Internal/Fallback)
             console.log('[Security] Verification of existing password required.');
+            const wait = passwordWaitMs();
+            if (wait > 0) return { success: false, error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 1000)} seconds.` };
             const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
-            if (encryptionService.validatePassword(validation, password)) {
+            if (counted(encryptionService.validatePassword(validation, password))) {
                 masterPassword = password;
 
                 // Unlocked by hand: remember it for next time, and let the stores read again
