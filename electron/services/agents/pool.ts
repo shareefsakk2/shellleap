@@ -104,7 +104,9 @@ export interface ExecResult {
 
 /** Run one command with no terminal, a time limit and an output cap. */
 export async function exec(agentId: string, hostId: string, command: string, opts: { timeoutMs: number; maxBytes: number; signal?: AbortSignal }): Promise<ExecResult> {
+    if (opts.signal?.aborted) throw new Error('Cancelled');
     const c = await connection(agentId, hostId);
+    if (opts.signal?.aborted) throw new Error('Cancelled');
     c.busy++;
     changed();
     try {
@@ -138,12 +140,18 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                 }, opts.timeoutMs);
                 const onAbort = () => stop();
                 opts.signal?.addEventListener('abort', onAbort);
+                if (opts.signal?.aborted) stop();
                 stream.on('data', take(out));
                 stream.stderr.on('data', take(errOut));
                 stream.on('close', (code: number | null) => {
                     clearTimeout(timer);
                     opts.signal?.removeEventListener('abort', onAbort);
-                    resolve({ stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(errOut).toString('utf8'), code: code ?? null, truncated, timedOut });
+                    // A cut output ends on its last whole line, so it never ends on part of a secret
+                    const text = (b: Buffer[]) => {
+                        const t = Buffer.concat(b).toString('utf8');
+                        return truncated || timedOut ? t.slice(0, t.lastIndexOf('\n') + 1) : t;
+                    };
+                    resolve({ stdout: text(out), stderr: text(errOut), code: code ?? null, truncated, timedOut });
                 });
             });
         });

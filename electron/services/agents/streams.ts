@@ -114,6 +114,12 @@ export function readStream(agentId: string, id: string, cursor: number | undefin
     return out;
 }
 
+/** The host a stream reads from, if it is this agent's. */
+export function streamHost(agentId: string, id: string): string | undefined {
+    const s = streams.get(id);
+    return s && s.agentId === agentId ? s.hostId : undefined;
+}
+
 export function stopStream(agentId: string, id: string) {
     const s = streams.get(id);
     if (!s || s.agentId !== agentId) throw new Error('Unknown stream id');

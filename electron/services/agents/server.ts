@@ -211,6 +211,8 @@ function accept(sock: net.Socket) {
     let buf = '';
     let authed = false;
     const authTimer = setTimeout(() => !authed && drop(c), AUTH_TIMEOUT_MS);
+    // A token that never gets accepted (locked, off, paused) doesn't hold a slot for long
+    setTimeout(() => !c.agentId && drop(c, 'never authorised'), 10 * 60_000).unref();
 
     sock.setEncoding('utf8');
     sock.on('data', (chunk: string) => {

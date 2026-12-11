@@ -31,6 +31,7 @@ interface Ctx {
     agent: AgentRecord;
     connId: string;
     signal: AbortSignal;
+    secrets: ReturnType<typeof knownSecrets>;
     host?: VaultHost;
 }
 
@@ -126,8 +127,8 @@ const TOOLS: Tool[] = [
         readOnly: true,
         input: schema({}),
         run: async (_a, ctx) => {
-            const { hosts, all, groups } = visibleHosts(ctx.agent);
-            return hosts.map((h) => ({ ...publicHost(h, groups, all), access: effectiveTier(ctx.agent, h, groups) >= 1 ? 'read' : 'list', production: isProduction(h, groups) }));
+            const { hosts, groups } = visibleHosts(ctx.agent);
+            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: effectiveTier(ctx.agent, h, groups) >= 1 ? 'read' : 'list', production: isProduction(h, groups) }));
         },
     },
     {
@@ -139,8 +140,8 @@ const TOOLS: Tool[] = [
         readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
-            const { all, groups } = visibleHosts(ctx.agent);
-            return { ...publicHost(ctx.host!, groups, all), access: effectiveTier(ctx.agent, ctx.host!, groups) >= 1 ? 'read' : 'list' };
+            const { groups } = visibleHosts(ctx.agent);
+            return { ...publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts), access: effectiveTier(ctx.agent, ctx.host!, groups) >= 1 ? 'read' : 'list' };
         },
     },
     {
@@ -167,8 +168,8 @@ const TOOLS: Tool[] = [
         readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
-            const { all, groups } = visibleHosts(ctx.agent);
-            return publicHost(ctx.host!, groups, all).forwards;
+            const { groups } = visibleHosts(ctx.agent);
+            return publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts).forwards;
         },
     },
     {
@@ -245,7 +246,18 @@ const TOOLS: Tool[] = [
         hostScoped: true,
         readOnly: true,
         input: schema({ host: HOST, path: str('File path'), max_bytes: int('Read at most this many bytes (default and limit 1 MB)', 1, files.MAX_READ) }, ['host', 'path']),
-        run: (a, ctx) => files.readFile(ctx.agent.id, ctx.host!.id, a.path, a.max_bytes, unblocked(ctx.host)),
+        run: async (a, ctx) => {
+            // Read up to the limit, redact, then cut: a cut must never land inside a secret
+            const r = await files.readFile(ctx.agent.id, ctx.host!.id, a.path, files.MAX_READ, unblocked(ctx.host));
+            const want = a.max_bytes ?? files.MAX_READ;
+            const red = redact(r.text, ctx.secrets).text;
+            if (Buffer.byteLength(red) <= want) return { ...r, text: red };
+            let cut = Buffer.from(red).subarray(0, want).toString('utf8').replace(/\uFFFD$/, '');
+            // Don't end on part of a [REDACTED…] marker
+            const open = cut.lastIndexOf('[REDACTED');
+            if (open !== -1 && !cut.slice(open).includes(']')) cut = cut.slice(0, open);
+            return { ...r, truncated: true, text: cut };
+        },
         detail: (a) => a.path,
     },
     {
@@ -292,7 +304,19 @@ const TOOLS: Tool[] = [
         hostScoped: false,
         readOnly: true,
         input: schema({ stream_id: str('From stream_log'), cursor: int('From the previous read_stream', 0, Number.MAX_SAFE_INTEGER), max_lines: int('Default 200', 1, 2000) }, ['stream_id']),
-        run: async (a, ctx) => streams.readStream(ctx.agent.id, a.stream_id, a.cursor, a.max_lines ?? 200),
+        run: async (a, ctx) => {
+            // Access can drop while a stream runs (production, data policy, grant): stop serving it
+            const hostId = streams.streamHost(ctx.agent.id, a.stream_id);
+            if (hostId) {
+                const { hosts, groups } = hostsAndGroups();
+                const h = hosts.find((x) => x.id === hostId);
+                if (!h || effectiveTier(ctx.agent, h, groups) < 1) {
+                    streams.stopStream(ctx.agent.id, a.stream_id);
+                    throw new ToolRefused('This agent can no longer read from that host, so the stream was stopped.');
+                }
+            }
+            return streams.readStream(ctx.agent.id, a.stream_id, a.cursor, a.max_lines ?? 200);
+        },
     },
     {
         name: 'stop_stream',
@@ -419,6 +443,7 @@ const running = new Map<string, number>();
 
 /** Light argument check against the declared schema: types, required, no extras. */
 function validate(t: Tool, args: Json) {
+    if (args === undefined) args = {};
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new ToolRefused('Arguments must be an object');
     const props = t.input.properties as Json;
     for (const k of Object.keys(args)) if (!(k in props)) throw new ToolRefused(`Unknown argument "${k}"`);
@@ -436,13 +461,34 @@ export interface CallResult {
     isError: boolean;
 }
 
-export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {
-    // Re-read the registry each call: revoke, pause and lock apply at once
-    if (!isVaultUnlocked()) return { text: 'ShellLeap is locked. Ask the person to unlock it.', isError: true };
+/** Why this agent can't make calls right now, or null. Read fresh every time. */
+function blocked(agentId: string): { why: string; agent?: AgentRecord } {
+    if (!isVaultUnlocked()) return { why: 'ShellLeap is locked. Ask the person to unlock it.' };
     const reg = registry();
     const agent = reg.agents.find((a) => a.id === agentId);
-    if (!reg.enabled || !agent || agent.revokedAt) return { text: 'This agent no longer has access to ShellLeap.', isError: true };
-    if (reg.paused) return { text: 'Agent access is paused in ShellLeap (Stop all).', isError: true };
+    if (!reg.enabled || !agent || agent.revokedAt) return { why: 'This agent no longer has access to ShellLeap.' };
+    if (reg.paused) return { why: 'Agent access is paused in ShellLeap (Stop all).' };
+    return { why: '', agent };
+}
+
+/** Redact every string in a result before it becomes JSON, so escaping can't hide a secret. */
+function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count: { n: number }): unknown {
+    if (typeof v === 'string') {
+        const r = redact(v, secrets);
+        count.n += r.total;
+        return r.text;
+    }
+    if (Array.isArray(v)) return v.map((x) => redactDeep(x, secrets, count));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x, secrets, count)]));
+    return v;
+}
+
+export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {
+    // Re-read the registry each call: revoke, pause and lock apply at once
+    args = args ?? {};
+    const first = blocked(agentId);
+    if (!first.agent) return { text: first.why, isError: true };
+    const agent = first.agent;
 
     const t = TOOLS.find((x) => x.name === name);
     if (!t) return { text: `Unknown tool ${String(name).slice(0, 60)}`, isError: true };
@@ -455,30 +501,36 @@ export async function callTool(agentId: string, connId: string, name: string, ar
     if ((running.get(agentId) ?? 0) >= 4) return { text: 'At most 4 calls at once. Wait for one to finish.', isError: true };
 
     const secrets = knownSecrets();
-    const ctx: Ctx = { agent, connId, signal };
+    const ctx: Ctx = { agent, connId, signal, secrets };
     let hostLabel: string | undefined;
-    const detail = () => (t.detail ? redact(t.detail(args).slice(0, 300), secrets).text : undefined);
+    const detail = () => {
+        if (!t.detail) return undefined;
+        try {
+            return redact(String(t.detail(args ?? {}) ?? '').slice(0, 300), secrets).text;
+        } catch {
+            return undefined;
+        }
+    };
     running.set(agentId, (running.get(agentId) ?? 0) + 1);
     try {
-        validate(t, args ?? {});
+        validate(t, args);
         if (t.hostScoped) {
             ctx.host = resolveHost(agent, args.host);
             hostLabel = ctx.host.label;
             if (t.tier >= 1) await requireRead(ctx, ctx.host, t.name);
         }
+        // An approval can wait minutes: check again right before anything runs
+        const again = blocked(agentId);
+        if (!again.agent) throw new ToolRefused(again.why);
+        if (signal.aborted) throw new ToolRefused('Cancelled.');
         const out = await t.run(args, ctx);
         // Locked or stopped while it ran: what came back is not handed over
         if (signal.aborted || !isVaultUnlocked()) throw new ToolRefused('Stopped: ShellLeap was locked or the call was cancelled.');
-        let text = typeof out === 'string' ? out : JSON.stringify(out, null, 1);
-        const red = redact(text, secrets);
-        text = red.text;
-        let truncated = false;
-        if (text.length > MAX_RESULT) {
-            text = text.slice(0, MAX_RESULT);
-            truncated = true;
-        }
-        if (truncated) text += '\n[ShellLeap: result cut at 256 KB]';
-        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: red.total });
+        const count = { n: 0 };
+        const clean = redactDeep(out, secrets, count);
+        let text = typeof clean === 'string' ? clean : JSON.stringify(clean, null, 1);
+        if (text.length > MAX_RESULT) text = text.slice(0, MAX_RESULT) + '\n[ShellLeap: result cut at 256 KB]';
+        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
         return { text, isError: false };
     } catch (e: any) {
         const refused = e instanceof ToolRefused || e instanceof files.PathRefused;

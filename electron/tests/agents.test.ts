@@ -37,6 +37,7 @@ mock('../services/ai/vault', {
     knownSecrets: () => {
         const s = new SecretSet();
         s.add('secretpw');
+        s.add('pa"ss\\wd');
         return s;
     },
     buildTarget: () => ({}),
@@ -47,9 +48,11 @@ mock('../services/ai/audit', { audit: (e: any) => audits.push(e) });
 
 let answer = false;
 let asked = 0;
+let onAsk: () => void = () => {};
 mock('../services/agents/approvals', {
     ask: async () => {
         asked++;
+        onAsk();
         return answer;
     },
     visible: (s: string) => s,
@@ -60,6 +63,8 @@ const FILES: Record<string, string> = {
     '/home/tester/app.log': 'started\nlogin ok password=secretpw\nkey AKIAIOSFODNN7EXAMPLE\n',
     '/home/tester/.ssh/id_rsa': '-----BEGIN OPENSSH PRIVATE KEY-----\nxx\n',
     '/home/tester/.env': 'DB=secretpw\n',
+    '/home/tester/cut.txt': 'aaaa secretpw tail\n',
+    '/home/tester/quote.txt': 'pw is pa"ss\\wd here\n',
 };
 const LINKS: Record<string, string> = { '/home/tester/notes.txt': '/home/tester/.ssh/id_rsa' };
 const abs = (p: string) => (p.startsWith('/') ? p : `/home/tester/${p}`);
@@ -98,6 +103,7 @@ beforeEach(() => {
     unlocked = true;
     answer = false;
     asked = 0;
+    onAsk = () => {};
     audits.length = 0;
     ran.length = 0;
     for (const k of Object.keys(stores)) delete stores[k];
@@ -222,5 +228,40 @@ test('service names are validated before anything runs', async () => {
     grant('h-stg', { tier: 1 });
     const r = await call('service_status', { host: 'staging', service: "nginx'; reboot; '" });
     assert.equal(r.isError, true);
+    assert.deepEqual(ran, []);
+});
+
+test('bad arguments get their real message and an audit row', async () => {
+    grant('h-stg', { tier: 1 });
+    const r = await call('read_file', { host: 'staging' });
+    assert.match(r.text, /Missing "path"/);
+    assert.ok(audits.some((a) => a.action === 'tool:read_file' && a.decision === 'denied'));
+    const n = await call('read_file', { host: 'staging', path: 5 });
+    assert.match(n.text, /must be text/);
+});
+
+test('a short read never ends on part of a secret', async () => {
+    grant('h-stg', { tier: 1 });
+    for (let n = 5; n <= 14; n++) {
+        const r = await call('read_file', { host: 'staging', path: 'cut.txt', max_bytes: n });
+        assert.equal(r.isError, false);
+        const text = JSON.parse(r.text).text as string;
+        assert.ok(!/secr|ecret|retpw|s$|se$|sec$/.test(text.replace('aaaa ', '')), `${n}: ${text}`);
+    }
+});
+
+test('secrets with quotes or backslashes are redacted before JSON escaping', async () => {
+    grant('h-stg', { tier: 1 });
+    const r = await call('read_file', { host: 'staging', path: 'quote.txt' });
+    assert.doesNotMatch(r.text, /pa\\?"ss/);
+    assert.match(r.text, /REDACTED/);
+});
+
+test('nothing runs when access is stopped while the approval was open', async () => {
+    answer = true;
+    onAsk = () => update((r) => (r.paused = true));
+    const r = await call('run_readonly', { host: 'staging', command: 'ls' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /paused/);
     assert.deepEqual(ran, []);
 });

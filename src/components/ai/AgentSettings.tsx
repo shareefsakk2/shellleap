@@ -246,8 +246,10 @@ function AgentCard({
                                           : 'Read is off: this host only sends data to local models'
                                       : g?.approvedAt && g.effective >= 1
                                         ? `Read allowed ${when(g.approvedAt)}`
-                                        : g?.effective === 0
-                                          ? 'Asks you before the first read'
+                                        : g?.tier === 0
+                                          ? 'Listed only: reads are refused'
+                                          : g?.effective === 0
+                                            ? 'Asks you before the first read'
                                           : undefined;
                             return (
                                 <tr key={h.id} className="border-t border-line">

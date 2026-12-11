@@ -35,7 +35,7 @@ export async function checked(agentId: string, hostId: string, path: string, unb
     const s = await sftp(agentId, hostId);
     const real = await resolve(s, path);
     const why = unblocked.includes(real) ? null : deniedReason(real);
-    if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read it unless you unblock this path for the host in ShellLeap.`);
+    if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read files that can hold secrets.`);
     return { s, real };
 }
 
@@ -61,7 +61,7 @@ export async function checkPathArgs(agentId: string, hostId: string, args: strin
             continue;
         }
         const why = unblocked.includes(real) ? null : deniedReason(real);
-        if (why) throw new PathRefused(`Refused: ${why}. Use read_file for files agents may read.`);
+        if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read files that can hold secrets.`);
     }
 }
 
