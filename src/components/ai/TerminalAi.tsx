@@ -23,9 +23,11 @@ interface Props {
     hostId?: string;
     /** Paste text the way typing would (honours broadcast). */
     paste: (text: string) => void;
+    /** Told when the bottom input bar opens or closes, so the pane can keep the prompt clear of it. */
+    onBarChange?: (open: boolean) => void;
 }
 
-export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalAi({ term, sessionId, hostId, paste }, ref) {
+export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalAi({ term, sessionId, hostId, paste, onBarChange }, ref) {
     const router = useRouter();
     const status = useAi((s) => s.status);
     const configure = useAi((s) => s.configure);
@@ -38,9 +40,10 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     const [busy, setBusy] = useState<string | null>(null);
     const [danger, setDanger] = useState<string | null>(null);
 
-    // Esc cancels a Ctrl+I request that is still being written
+    // Esc cancels a Ctrl+I request that is still being written. Only needed when the
+    // input bar is closed; while it is open its own Esc handler cancels and keeps the bar.
     useEffect(() => {
-        if (!busy) return;
+        if (!busy || bar) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
             // Only from this terminal's pane: Escape elsewhere (vim in another tab, a dialog) is left alone
@@ -55,7 +58,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
-    }, [busy]);
+    }, [busy, bar]);
 
     // The warning goes away on its own; the command stays at the prompt
     useEffect(() => {
@@ -66,10 +69,24 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     const [mode, setMode] = useState<'command' | 'task'>('command');
     const [task, setTask] = useState<{ goal: string; key: number } | null>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    // Set when a direct Ctrl+I command was typed at the prompt, so closing its (headless)
+    // run clears the bar for the next request instead of leaving the old text.
+    const insertedRef = useRef(false);
+
+    // Empty the bar and shrink it back to one row (onChange grows it for multi-line requests).
+    const clearAsk = () => {
+        setAsk('');
+        if (inputRef.current) inputRef.current.style.height = 'auto';
+    };
 
     useEffect(() => {
         if (!status) useAi.getState().refresh();
     }, [status]);
+
+    // The pane keeps the prompt above the bar while it is open
+    useEffect(() => {
+        onBarChange?.(bar);
+    }, [bar]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useImperativeHandle(ref, () => ({
         commandBar: () => {
@@ -106,22 +123,35 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         requestAnimationFrame(() => inputRef.current?.focus());
     }
     const closeBar = () => {
+        // Cancel a request still running for this bar before it closes
+        if (dialog?.direct) {
+            setDialog(null);
+            setBusy(null);
+        }
         setBar(false);
-        setAsk('');
+        clearAsk();
         focusTerm();
     };
 
     const submit = () => {
+        // A request is already running for this bar: ignore a second Enter (busy is set
+        // an effect later, so it can't guard this)
+        if (dialog?.direct) return;
         const request = ask.trim();
         if (!request || !term.current) return;
-        setBar(false);
-        setAsk('');
-        if (mode === 'task') setTask({ goal: request, key: Date.now() });
-        else {
-            setDanger(null);
-            setDialog({ title: 'Write a command', direct: true, req: { purpose: 'command', hostId, sessionId, request, text: recentLines(term.current, 15) } });
+        if (mode === 'task') {
+            setBar(false);
+            clearAsk();
+            setTask({ goal: request, key: Date.now() });
+            return;
         }
+        // Keep the bar open with the text showing while the command is written; it is
+        // cleared (not closed) once the command lands at the prompt.
+        setDanger(null);
+        setDialog({ title: 'Write a command', direct: true, req: { purpose: 'command', hostId, sessionId, request, text: recentLines(term.current, 15) } });
     };
+
+    const loading = !!busy && !!dialog?.direct;
 
     const ready = aiReady(status);
 
@@ -176,7 +206,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             inputRef.current?.focus();
                         }}
                         disabled={!!task && mode === 'command'}
-                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, each one approved by you' : 'Switch to writing one command'}
+                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, and asks you before a dangerous one' : 'Switch to writing one command'}
                         className="flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-md text-[12px] text-muted hover:text-fg hover:bg-hover shrink-0"
                     >
                         {mode === 'command' ? <Wand2 size={14} className="text-accent" /> : <Bot size={14} className="text-accent" />}
@@ -186,6 +216,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         ref={inputRef}
                         rows={1}
                         value={ask}
+                        // Stays visible and legible while the command is written: read-only,
+                        // not disabled (disabled greys the text and drops focus to the body)
+                        readOnly={loading}
                         onChange={(e) => {
                             setAsk(e.target.value);
                             const t = e.target;
@@ -195,7 +228,13 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         onKeyDown={(e) => {
                             if (e.key === 'Escape') {
                                 e.stopPropagation();
-                                closeBar();
+                                // Cancel a running request but keep the bar and text to edit and resend
+                                if (loading) {
+                                    setDialog(null);
+                                    setBusy(null);
+                                } else {
+                                    closeBar();
+                                }
                             } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                                 e.preventDefault();
                                 submit();
@@ -205,9 +244,17 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         aria-label={mode === 'command' ? 'Describe the command you want' : 'Describe the task for AI'}
                         className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
-                    <span className="hidden sm:flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
-                        <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
-                    </span>
+                    {loading ? (
+                        <span className="flex items-center h-7 gap-1.5 text-[12px] text-subtle shrink-0" role="status" aria-live="polite">
+                            <Loader2 size={13} className="animate-spin" />
+                            <span className="hidden sm:inline truncate max-w-[180px]">{busy}</span>
+                            <span>Esc to cancel</span>
+                        </span>
+                    ) : (
+                        <span className="hidden sm:flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
+                            <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
+                        </span>
+                    )}
                     <IconButton size="sm" label="Close (Esc)" onClick={closeBar}>
                         <X size={14} />
                     </IconButton>
@@ -279,27 +326,31 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 />
             )}
 
-            {((busy && dialog?.direct) || danger) && (
+            {/* When the bar is open it shows its own spinner; this standalone pill is only for
+                a direct request with no bar (e.g. from the context menu). */}
+            {loading && !bar && (
                 <div
                     role="status"
                     aria-live="polite"
-                    className={`absolute left-3 bottom-3 z-40 max-w-[calc(100%-1.5rem)] flex items-center gap-2 rounded-lg border shadow-pop px-3 py-2 text-[13px] animate-rise ${danger && !(busy && dialog?.direct) ? 'bg-danger-soft border-danger/50 text-danger' : 'bg-overlay border-line-strong text-muted'}`}
+                    className="absolute left-3 bottom-3 z-40 max-w-[calc(100%-1.5rem)] flex items-center gap-2 rounded-lg border border-line-strong bg-overlay text-muted shadow-pop px-3 py-2 text-[13px] animate-rise"
                 >
-                    {busy && dialog?.direct ? (
-                        <>
-                            <Loader2 size={14} className="animate-spin shrink-0" />
-                            <span className="truncate">{busy}</span>
-                            <span className="text-subtle shrink-0">Esc to cancel</span>
-                        </>
-                    ) : (
-                        <>
-                            <AlertTriangle size={14} className="shrink-0" />
-                            <span>This command {danger}. It is at the prompt, not run: read it before you press Enter.</span>
-                            <IconButton size="sm" label="Dismiss" onClick={() => setDanger(null)}>
-                                <X size={13} />
-                            </IconButton>
-                        </>
-                    )}
+                    <Loader2 size={14} className="animate-spin shrink-0" />
+                    <span className="truncate">{busy}</span>
+                    <span className="text-subtle shrink-0">Esc to cancel</span>
+                </div>
+            )}
+            {danger && !loading && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    // Above the bar when it is open, so the two don't stack on each other
+                    className={`absolute left-3 ${bar ? 'bottom-16' : 'bottom-3'} z-40 max-w-[calc(100%-1.5rem)] flex items-center gap-2 rounded-lg border border-danger/50 bg-danger-soft text-danger shadow-pop px-3 py-2 text-[13px] animate-rise`}
+                >
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span>This command {danger}. It is at the prompt, not run: read it before you press Enter.</span>
+                    <IconButton size="sm" label="Dismiss" onClick={() => setDanger(null)}>
+                        <X size={13} />
+                    </IconButton>
                 </div>
             )}
 
@@ -308,11 +359,17 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 title={dialog?.title ?? ''}
                 direct={dialog?.direct ? { onBusy: setBusy, onDanger: (why) => setDanger(why) } : undefined}
                 onClose={() => {
+                    const inserted = insertedRef.current;
+                    insertedRef.current = false;
                     setDialog(null);
                     setBusy(null);
+                    // A direct command just landed: keep the bar open, clear it for the next
+                    // request, and focus the terminal so Enter runs what was inserted.
+                    if (inserted) clearAsk();
                     focusTerm();
                 }}
                 onInsert={(command) => {
+                    insertedRef.current = true;
                     sendInput(sessionId, command);
                     focusTerm();
                 }}

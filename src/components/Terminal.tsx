@@ -51,6 +51,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
     const searchAddonRef = useRef<SearchAddon | null>(null);
     const aiRef = useRef<TerminalAiHandle>(null);
 
+    const [aiBarOpen, setAiBarOpen] = useState(false);
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [suggestionPos, setSuggestionPos] = useState({ x: 0, y: 0 });
     const autosuggestRef = useRef<Autosuggest>(new Autosuggest());
@@ -517,7 +518,9 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
             <div className="relative flex-1 min-h-0">
                 <div
                     ref={containerRef}
-                    className="absolute inset-0 overflow-hidden"
+                    className="absolute inset-x-0 top-0 overflow-hidden"
+                    // Shrink the terminal above the AI bar so the prompt (and any inserted command) stays visible
+                    style={{ bottom: aiBarOpen ? 60 : 0 }}
                     onFocusCapture={onFocus}
                     onContextMenu={(e) => {
                         e.preventDefault();
@@ -530,6 +533,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
                     sessionId={sessionId}
                     hostId={local ? undefined : hostId}
                     paste={(t) => terminalRef.current?.paste(t)}
+                    onBarChange={setAiBarOpen}
                 />
 
                 {suggestions.length > 0 && (

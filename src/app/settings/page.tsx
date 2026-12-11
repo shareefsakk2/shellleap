@@ -231,23 +231,23 @@ export default function SettingsPage() {
                         )}
 
                         {activeTab === 'behavior' && (
-                            <Section title="Behavior">
-                                <SettingRow label="Default connection" description="What Enter and double-click open for a host">
-                                    <Segmented
-                                        value={settings.behavior.defaultConnectionType}
-                                        options={[['ssh', 'SSH'], ['sftp', 'SFTP']]}
-                                        onChange={(v) => updateBehaviorSettings({ defaultConnectionType: v })}
-                                    />
-                                </SettingRow>
-                                <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected">
-                                    <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
-                                </SettingRow>
-                            </Section>
-                        )}
-                        {activeTab === 'behavior' && (
-                            <Section title="Updates">
-                                <UpdateSettings Row={SettingRow} />
-                            </Section>
+                            <div className="flex flex-col gap-10">
+                                <Section title="Behavior">
+                                    <SettingRow label="Default connection" description="What Enter and double-click open for a host">
+                                        <Segmented
+                                            value={settings.behavior.defaultConnectionType}
+                                            options={[['ssh', 'SSH'], ['sftp', 'SFTP']]}
+                                            onChange={(v) => updateBehaviorSettings({ defaultConnectionType: v })}
+                                        />
+                                    </SettingRow>
+                                    <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected">
+                                        <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
+                                    </SettingRow>
+                                </Section>
+                                <Section title="Updates">
+                                    <UpdateSettings Row={SettingRow} />
+                                </Section>
+                            </div>
                         )}
 
                         {activeTab === 'ai' && <AiSettings Row={SettingRow} Section={Section} />}
