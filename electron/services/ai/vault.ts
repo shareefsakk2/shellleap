@@ -70,6 +70,15 @@ export function snippets(): VaultSnippet[] {
     return Array.isArray(s?.snippets) ? s.snippets.map((x: any) => ({ id: x.id, name: x.name, command: x.command, description: x.description })) : [];
 }
 
+/**
+ * Saved hosts that log in to this address, port and user. A tab or SFTP session is judged
+ * by where it actually connected, not by what the window says it is.
+ */
+export function hostsForLogin(t: { address: string; port: number; username: string }): VaultHost[] {
+    const addr = String(t.address).toLowerCase();
+    return hostsAndGroups().hosts.filter((h) => String(h.address).toLowerCase() === addr && (Number(h.port) || 22) === (Number(t.port) || 22) && String(h.username) === String(t.username));
+}
+
 export function findHost(idOrLabel: string): VaultHost | undefined {
     const { hosts } = hostsAndGroups();
     return hosts.find((h) => h.id === idOrLabel) ?? hosts.find((h) => h.label === idOrLabel);

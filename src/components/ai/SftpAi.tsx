@@ -87,7 +87,7 @@ export function useSftpAi({ sessionId, hostId, remotePath, onEdited }: { session
                         label: 'Your question',
                         placeholder: 'Which files take the most space?',
                         dialogTitle: 'About this folder',
-                        build: (request) => ({ purpose: 'folder', hostId, request, text: `Folder: ${remotePath()}\n${listing}` }),
+                        build: (request) => ({ purpose: 'folder', hostId, sessionId, request, text: `Folder: ${remotePath()}\n${listing}` }),
                     });
                 },
             },

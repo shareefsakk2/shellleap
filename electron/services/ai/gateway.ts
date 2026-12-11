@@ -2,13 +2,15 @@ import { ipcMain, dialog, BrowserWindow } from 'electron';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { readStore, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
-import { readRemoteText, writeRemoteText } from '../sftp';
+import { readRemoteText, sftpTarget, writeRemoteText } from '../sftp';
+import { openShells } from '../ssh';
+import { isLocalShell } from '../pty';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy, deniedReason, normalizeLocalUrl } from './policy';
 import { destructiveReason, sanitizeForPrompt } from './commands';
 import { complete, DEFAULT_MODELS, isLocalProvider, providerUrl, ProviderConfig, ProviderError, ProviderKind } from './providers';
 import { audit, readAll } from './audit';
-import { findHost, hostsAndGroups, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
+import { findHost, hostsAndGroups, hostsForLogin, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
 
 /**
  * The one place where text leaves ShellLeap for a model. The window asks to *prepare* a
@@ -150,6 +152,8 @@ interface Prepared {
     id: string;
     purpose: Purpose;
     hostId?: string;
+    /** Every saved host the request's session could be: each one's data setting is checked again at send time. */
+    checkIds: string[];
     hostLabel?: string;
     /** Redacted text that will be sent, exactly as previewed. */
     userText: string;
@@ -208,9 +212,40 @@ function frame(purpose: Purpose, text: string, request?: string, hostLabel?: str
     }
 }
 
+/**
+ * The hosts a request is about. The window names one, but the main process also looks at
+ * where the tab or SFTP session really connected: every saved host with that login counts,
+ * so a quick-connect tab to a "never send" server is still blocked.
+ */
+function hostsOfRequest(args: PrepareArgs): string[] {
+    const ids = new Set<string>();
+    if (args.hostId) ids.add(String(args.hostId));
+    const sessionId = args.file?.sessionId ?? args.sessionId;
+    const sftp = !!args.file || args.purpose === 'folder';
+    const terminal = args.purpose === 'command' || args.purpose === 'explain' || args.purpose === 'summarise';
+    // Terminal text must say which tab it came from: an SSH tab is judged by its login,
+    // and only a local tab may go without a host
+    if ((terminal || sftp) && !sessionId) throw new Blocked('This request doesn’t say which tab it came from.');
+    if (sessionId) {
+        const t = sftp ? sftpTarget(String(sessionId)) : openShells().find((x) => x.id === String(sessionId));
+        if (sftp && !t) throw new Blocked('This SFTP session isn’t connected.');
+        if (terminal && !t && !isLocalShell(String(sessionId))) throw new Blocked('That terminal tab isn’t open.');
+        if (t) for (const h of hostsForLogin(t)) ids.add(h.id);
+    }
+    return [...ids];
+}
+
+/** Gate every candidate; the first one names the host in the request. */
+function gateAll(ids: string[]) {
+    const results = ids.map((id) => gate(id));
+    return results[0] ?? gate(undefined);
+}
+
 export interface PrepareArgs {
     purpose: Purpose;
     hostId?: string;
+    /** The terminal tab the text came from (SSH or local). */
+    sessionId?: string;
     /** Selection, scrollback, listing. */
     text?: string;
     /** What the user typed: "find big log files", "raise worker_connections to 4096". */
@@ -222,7 +257,8 @@ export interface PrepareArgs {
 async function prepare(args: PrepareArgs) {
     const purpose = args.purpose;
     if (!LIMITS[purpose]) throw new Blocked('Unknown request');
-    const { cfg, provider, local, host } = gate(args.hostId);
+    const checkIds = hostsOfRequest(args);
+    const { cfg, provider, local, host } = gateAll(checkIds);
     const secrets = knownSecrets();
     let raw = String(args.text ?? '');
     let file: Prepared['file'];
@@ -247,6 +283,7 @@ async function prepare(args: PrepareArgs) {
         id: randomUUID(),
         purpose,
         hostId: host?.id,
+        checkIds,
         hostLabel: host?.label,
         userText,
         redactions: red.total + (request && request !== args.request ? 1 : 0),
@@ -271,7 +308,7 @@ async function run(id: string, actor = 'You') {
     const p = prepared.get(id);
     if (!p || p.expires < Date.now()) throw new Blocked('This request expired. Try again.');
     prepared.delete(id);
-    const { provider, local } = gate(p.hostId);
+    const { provider, local } = gateAll(p.checkIds);
     const ctl = new AbortController();
     running.set(id, ctl);
     const lim = LIMITS[p.purpose];

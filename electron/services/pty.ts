@@ -32,6 +32,11 @@ function loadPty() {
     return ptyModule;
 }
 
+/** True for an open local terminal tab. */
+export function isLocalShell(id: string): boolean {
+    return sessions.has(id);
+}
+
 export function defaultShell(): { file: string; args: string[] } {
     if (process.platform === 'win32') {
         const ps = `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;

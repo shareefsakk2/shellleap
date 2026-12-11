@@ -24,6 +24,8 @@ interface SftpSession {
     /** Settles when the session is torn down, so operations stuck on a dead link can give up. */
     lost: Promise<void>;
     markLost: () => void;
+    /** Where it connected: AI requests are judged by this, not by what the window says. */
+    target?: { address: string; port: number; username: string };
 }
 
 function newSession(sftp: Client, jumps: SSHClient[]): SftpSession {
@@ -117,6 +119,12 @@ const friendlyError = (err: any) => describeError(err);
  * For the AI gateway: read a remote text file from an open SFTP tab. The path is
  * resolved to its real path first, so the denied-file check can't be bypassed by a link.
  */
+/** The login an SFTP session connected to, if it's open. */
+export function sftpTarget(id: string): { address: string; port: number; username: string } | undefined {
+    const s = sftpSessions.get(id);
+    return s?.alive ? s.target : undefined;
+}
+
 export async function readRemoteText(id: string, remotePath: string, maxBytes: number, check: (realPath: string) => string | null) {
     const session = liveSession(id);
     if (!session) throw new Error('This SFTP tab is not connected');
@@ -360,6 +368,7 @@ export function setupSFTPHandlers() {
             }
 
             session.alive = true;
+            session.target = { address: String(target.host ?? ''), port: Number(target.port) || 22, username: String(target.username ?? '') };
             const previous = sftpSessions.get(id);
             if (previous && previous !== session) await teardown(id, previous);
             sftpSessions.set(id, session);

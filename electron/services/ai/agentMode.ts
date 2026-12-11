@@ -8,7 +8,7 @@ import { dataPolicy } from './policy';
 import { destructiveReason, sanitizeForPrompt } from './commands';
 import { complete, ProviderError, Turn } from './providers';
 import { audit } from './audit';
-import { hostsAndGroups, knownSecrets, VaultHost } from './vault';
+import { hostsAndGroups, hostsForLogin, knownSecrets, VaultHost } from './vault';
 import { gate, Blocked } from './gateway';
 
 /**
@@ -54,11 +54,9 @@ const STRICT = { never: 2, local: 1, allow: 0 } as const;
 function hostOfShell(sessionId: string): { label: string; host?: VaultHost } {
     const sh = openShells().find((x) => x.id === sessionId);
     if (!sh) throw new Blocked('Agent mode works in SSH tabs. This tab isn’t connected to a server.');
-    const { hosts, groups } = hostsAndGroups();
+    const { groups } = hostsAndGroups();
     // Several saved hosts can point at the same login: the strictest data setting wins
-    const match = hosts
-        .filter((h) => String(h.address) === sh.address && (Number(h.port) || 22) === sh.port && String(h.username) === sh.username)
-        .sort((a, b) => STRICT[dataPolicy(b, groups)] - STRICT[dataPolicy(a, groups)]);
+    const match = hostsForLogin(sh).sort((a, b) => STRICT[dataPolicy(b, groups)] - STRICT[dataPolicy(a, groups)]);
     return { label: match[0]?.label ?? sh.label ?? sh.address, host: match[0] };
 }
 

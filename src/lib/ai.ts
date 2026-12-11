@@ -91,6 +91,8 @@ export interface AiRequest {
     purpose: Purpose;
     /** Saved host id; leave out for a local shell. */
     hostId?: string;
+    /** The terminal tab or SFTP session the text came from; the main process checks where it connected. */
+    sessionId?: string;
     text?: string;
     request?: string;
     file?: { sessionId: string; path: string };

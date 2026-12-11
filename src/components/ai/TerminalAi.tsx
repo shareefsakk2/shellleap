@@ -83,7 +83,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         setBar(false);
         setAsk('');
         if (mode === 'task') setTask({ goal: request, key: Date.now() });
-        else setDialog({ title: 'Write a command', req: { purpose: 'command', hostId, request, text: recentLines(term.current, 15) } });
+        else setDialog({ title: 'Write a command', req: { purpose: 'command', hostId, sessionId, request, text: recentLines(term.current, 15) } });
     };
 
     const ready = aiReady(status);
@@ -111,12 +111,12 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     label: 'Explain selection',
                     icon: <Sparkles size={14} />,
                     disabled: !menu.selection.trim(),
-                    onSelect: () => setDialog({ title: 'Explain selection', req: { purpose: 'explain', hostId, text: menu.selection } }),
+                    onSelect: () => setDialog({ title: 'Explain selection', req: { purpose: 'explain', hostId, sessionId, text: menu.selection } }),
                 },
                 {
                     label: 'Summarise recent output',
                     icon: <FileText size={14} />,
-                    onSelect: () => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, text: recentLines(term.current, 400) } }),
+                    onSelect: () => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) } }),
                 },
                 { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => (setMode('command'), setBar(true), requestAnimationFrame(() => inputRef.current?.focus())) },
                 {
