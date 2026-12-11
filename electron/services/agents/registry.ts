@@ -37,6 +37,7 @@ export interface AgentRecord {
  * What one agent may do on one server, as the person chooses it:
  * off (can't see it), read (never changes anything), ask (changes ask first), full (changes don't ask).
  */
+/** 'unset': not decided yet; the agent's first call naming the server asks the person. */
 export type AccessLevel = 'off' | 'read' | 'ask' | 'full';
 export const ACCESS_LEVELS: AccessLevel[] = ['off', 'read', 'ask', 'full'];
 export const isAccessLevel = (v: unknown): v is AccessLevel => typeof v === 'string' && (ACCESS_LEVELS as string[]).includes(v);

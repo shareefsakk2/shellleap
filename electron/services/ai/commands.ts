@@ -11,7 +11,7 @@ const DESTRUCTIVE: { re: RegExp; why: string }[] = [
     { re: /\bxargs\b[^\n]*\brm\b/, why: 'deletes a list of files' },
     { re: /\bfind\b[^\n]*\s-(delete|exec(dir)?\s+(\S*\/)?(rm|shred|truncate))\b/, why: 'deletes files found by find' },
     { re: /\btruncate\b[^\n]*\s(-s\s*0*0\b|--size[= ]0*0\b|-s0\b)/, why: 'empties files' },
-    { re: /(^|[;&|(]\s*)(:|true)?\s*>\s*[^\s>&|]/, why: 'empties a file' },
+    { re: /(^|[;&|(]\s*)(:|true)?\s*>\s*(?!\/dev\/null(\s|$))[^\s>&|]/, why: 'empties a file' },
     { re: /\bcat\s+\/dev\/null\s*>|\bcp\s+\/dev\/null\s/, why: 'empties a file' },
     { re: /\b(dd)\b[^\n]*\bof=/, why: 'writes raw data to a file or disk' },
     { re: /\bmkfs(\.\w+)?\b|\bmke2fs\b|\bwipefs\b|\bfdisk\b|\bparted\b|\bsgdisk\b|\bblkdiscard\b/, why: 'formats or repartitions a disk' },
@@ -69,35 +69,83 @@ export function destructiveReason(cmd: string): string | null {
 const OBSCURE = /\$\(|`|\beval\b|\bbase64\s+(-d|--decode)\b|\bxxd\s+-r\b|\\x[0-9a-f]{2}|\bsource\b|(^|[;&|(]\s*)\.\s+\S/i;
 export const isObscure = (cmd: string) => OBSCURE.test(cmd);
 
-/** Changes that are not destructive but still worth a yes when an AI task proposes them. */
+/** Clearer reasons for common changes, shown in the approval window. */
 const CHANGES: { re: RegExp; why: string }[] = [
     { re: /\btee\s+(-\S+\s+)*(?!\/dev\/null\b)[^\s|;&]/, why: 'writes to a file' },
-    { re: /\|\s*(sudo\s+(-\S+\s+)*)?(\S*\/)?((ba|z|da|k|mk|fi)?sh|python[\d.]*|perl[\d.]*|ruby|node|php[\d.]*|lua[\d.]*|xargs|env|exec)\b/, why: 'passes text to a program that runs it' },
+    { re: /\|\s*(sudo\s+(-\S+\s+)*)?(\S*\/)?((ba|z|da|k|mk|fi)?sh|python[\d.]*|perl[\d.]*|ruby|node|php[\d.]*|lua[\d.]*)\b/, why: 'passes text to a program that runs it' },
     { re: /\b(sed|perl)\b[^\n;|&]*\s(-[a-zA-Z]*i|--in-place)/, why: 'edits a file in place' },
     { re: /\b(systemctl|service)\b[^\n;|&]*\s(stop|start|restart|reload|disable|enable|mask|unmask|kill|isolate|daemon-reload|set-default)\b/, why: 'changes a running service' },
-    { re: /(^|[;&|(]\s*|\bsudo\s+(-\S+\s+)*)(rm|mv|kill|pkill|chmod|chown|chgrp|crontab|useradd|usermod|groupadd|passwd|mount|umount|swapoff)\b/, why: 'changes files, processes or users' },
 ];
 
 /** Quoted strings can't redirect anything: drop them before looking for ">" */
 const withoutQuoted = (cmd: string) => cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
 
+/** Split at unquoted |, ||, &&, ; and newlines. Null for a lone & (background) or an unclosed quote. */
+function pipelineParts(cmd: string): string[] | null {
+    const parts: string[] = [];
+    let cur = '';
+    let q: string | null = null;
+    for (let i = 0; i < cmd.length; i++) {
+        const c = cmd[i];
+        if (q) {
+            if (c === '\\' && q === '"') (cur += c + (cmd[i + 1] ?? '')), i++;
+            else {
+                if (c === q) q = null;
+                cur += c;
+            }
+            continue;
+        }
+        if (c === "'" || c === '"') (q = c), (cur += c);
+        else if (c === '\\') (cur += c + (cmd[i + 1] ?? '')), i++;
+        else if (c === '|' || c === ';' || c === '\n') {
+            if (cmd[i + 1] === '|') i++;
+            parts.push(cur), (cur = '');
+        } else if (c === '&') {
+            if (cmd[i + 1] !== '&') return null;
+            i++, parts.push(cur), (cur = '');
+        } else cur += c;
+    }
+    if (q) return null;
+    parts.push(cur);
+    return parts;
+}
+
 /**
- * Why an AI task must ask before running this command, or null. Destructive commands,
- * commands whose effect can't be read from their text, and common changes all ask.
+ * True when every part of a pipeline is on the read-only list with allowed options.
+ * Output may go to /dev/null or the other stream; a glob is allowed only in a path
+ * (it expands to names that start with "/" or "./", so never to an option).
+ */
+export function readsOnly(cmd: string): boolean {
+    const s = cmd.replace(/(^|\s)(\d?|&)>\s*\/dev\/null(?=\s|$)/g, '$1').replace(/(^|\s)\d?>&[12](?=\s|$)/g, '$1');
+    if (/[<>`]|\$\(/.test(withoutQuoted(s))) return false;
+    const parts = pipelineParts(s);
+    if (!parts) return false;
+    return parts.every((p) => {
+        const w = p.trim().replace(/(^|\s)(\.?\/[^\s'"]*)/g, (_m, a: string, b: string) => a + b.replace(/[*?]/g, 'x'));
+        if (!w) return false;
+        try {
+            checkReadonly(w);
+            return true;
+        } catch {
+            return false;
+        }
+    });
+}
+
+/**
+ * Why an AI task must ask before running this command, or null. Only commands the
+ * read-only rules accept run without asking; anything else may change something.
  */
 export function needsApproval(cmd: string): string | null {
     const danger = destructiveReason(cmd);
     if (danger) return danger;
     if (isObscure(cmd)) return 'hides what it runs';
+    if (readsOnly(cmd)) return null;
     const plain = withoutQuoted(cmd);
+    if (/>/.test(plain.replace(/(^|\s)(\d?|&)>\s*\/dev\/null(?=\s|$)/g, '').replace(/\d?>&[12]/g, ''))) return 'writes to a file';
     const forms = [plain, unquoted(plain)];
-    for (const m of plain.matchAll(/>>?\|?\s*(&[\d-]|[^\s;&|<>()]+)?/g)) {
-        const target = m[1] ?? '';
-        if (target.startsWith('&') || /^\/dev\/(null|stdout|stderr)$/.test(target)) continue;
-        return 'writes to a file';
-    }
     for (const c of CHANGES) if (forms.some((f) => c.re.test(f))) return c.why;
-    return null;
+    return 'may change something: it isn’t on ShellLeap’s list of read-only commands';
 }
 
 /** Single-quote one argument for a POSIX shell. */

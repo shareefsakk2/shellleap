@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { aiCall } from './ai';
 
 /** What an agent may do on one server. */
-export type AccessLevel = 'off' | 'read' | 'ask' | 'full';
+/** 'unset': not decided yet; the agent's first request naming the server asks you. */
+export type AccessLevel = 'unset' | 'off' | 'read' | 'ask' | 'full';
 
 export interface AgentInfo {
     id: string;

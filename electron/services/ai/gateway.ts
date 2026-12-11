@@ -35,13 +35,21 @@ export interface AiConfig {
     previewLocal: boolean;
     /** Show what will be sent, and wait for Send, before every request. Off by default. */
     preview: boolean;
-    /** AI tasks: which commands wait for a yes. Default 'dangerous'; 'never' needs the master password. */
-    taskApproval: 'every' | 'dangerous' | 'never';
+    /** Old global AI task setting, no longer used: see taskAccess. */
+    taskApproval?: string;
+    /**
+     * What AI tasks may do, per saved server id. A server not listed is asked about the
+     * first time a task runs there. 'full' needs the master password.
+     */
+    taskAccess: Record<string, TaskLevel>;
     /** "Hide AI everywhere": no hints, no menu items, no What's new card. */
     hidden: boolean;
     whatsNewSeen: boolean;
     ctrlIHintOff: boolean;
 }
+
+export type TaskLevel = 'off' | 'read' | 'ask' | 'full';
+const TASK_LEVELS: TaskLevel[] = ['off', 'read', 'ask', 'full'];
 
 const DEFAULTS: AiConfig = {
     enabled: false,
@@ -53,7 +61,7 @@ const DEFAULTS: AiConfig = {
     localOnly: false,
     previewLocal: false,
     preview: false,
-    taskApproval: 'dangerous',
+    taskAccess: {},
     hidden: false,
     whatsNewSeen: false,
     ctrlIHintOff: false,
@@ -61,7 +69,14 @@ const DEFAULTS: AiConfig = {
 
 export function aiConfig(): AiConfig {
     const saved = readStore(STORE);
-    return { ...DEFAULTS, ...(saved || {}), models: { ...(saved?.models || {}) }, keys: { ...(saved?.keys || {}) } };
+    return { ...DEFAULTS, ...(saved || {}), models: { ...(saved?.models || {}) }, keys: { ...(saved?.keys || {}) }, taskAccess: { ...(saved?.taskAccess || {}) } };
+}
+
+/** Save what AI tasks may do on one server (used by the first-run question in a task). */
+export function setTaskLevel(hostId: string, level: TaskLevel) {
+    const cfg = aiConfig();
+    cfg.taskAccess[hostId] = level;
+    saveConfig(cfg);
 }
 
 function saveConfig(cfg: AiConfig) {
@@ -107,7 +122,7 @@ function publicStatus() {
         hasKey: { anthropic: !!cfg.keys.anthropic, openai: !!cfg.keys.openai, local: !!cfg.keys.local },
         localOnly: cfg.localOnly,
         preview: cfg.preview,
-        taskApproval: cfg.taskApproval,
+        taskAccess: cfg.taskAccess,
         hidden: cfg.hidden,
         whatsNewSeen: cfg.whatsNewSeen,
         ctrlIHintOff: cfg.ctrlIHintOff,
@@ -569,14 +584,17 @@ export function setupAiHandlers() {
         return { status: publicStatus() };
     });
 
-    // Fewer approval windows weakens protection: "never" asks for the master password
-    handle('ai-set-task-approval', ({ mode, password }: { mode: AiConfig['taskApproval']; password?: string }) => {
-        if (!['every', 'dangerous', 'never'].includes(mode)) throw new Blocked('Unknown setting');
+    // What AI tasks may do on one server. Full control asks for the master password; 'unset' asks again next time
+    handle('ai-set-task-access', ({ hostId, level, password }: { hostId: string; level: TaskLevel | 'unset'; password?: string }) => {
+        if (level !== 'unset' && !TASK_LEVELS.includes(level)) throw new Blocked('Unknown setting');
+        const host = hostsAndGroups().hosts.find((h) => h.id === hostId);
+        if (!host) throw new Blocked('That server is no longer saved.');
         const cfg = aiConfig();
-        if (mode === 'never' && cfg.taskApproval !== 'never' && !verifyMasterPassword(String(password || ''))) throw new Blocked('That master password is incorrect.');
-        cfg.taskApproval = mode;
+        if (level === 'full' && cfg.taskAccess[host.id] !== 'full' && !verifyMasterPassword(String(password || ''))) throw new Blocked('That master password is incorrect.');
+        if (level === 'unset') delete cfg.taskAccess[host.id];
+        else cfg.taskAccess[host.id] = level;
         saveConfig(cfg);
-        audit({ actor: 'You', action: 'settings:task-approval', decision: 'info', detail: mode });
+        audit({ actor: 'You', action: 'settings:task-access', host: host.label, decision: 'info', detail: level });
         return { status: publicStatus() };
     });
 

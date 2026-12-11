@@ -22,7 +22,8 @@ export interface AiStatus {
     hasKey?: Record<ProviderKind, boolean>;
     localOnly?: boolean;
     preview?: boolean;
-    taskApproval?: 'every' | 'dangerous' | 'never';
+    /** What AI tasks may do per saved server id; missing means ask on first use. */
+    taskAccess?: Record<string, 'off' | 'read' | 'ask' | 'full'>;
     hidden?: boolean;
     whatsNewSeen?: boolean;
     ctrlIHintOff?: boolean;

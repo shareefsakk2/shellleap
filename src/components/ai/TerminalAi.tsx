@@ -40,8 +40,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     const [busy, setBusy] = useState<string | null>(null);
     const [danger, setDanger] = useState<string | null>(null);
 
-    // Esc cancels a Ctrl+I request that is still being written. Only needed when the
-    // input bar is closed; while it is open its own Esc handler cancels and keeps the bar.
+    // Esc cancels a Ctrl+I request that is still being written, from the terminal or the bar.
     useEffect(() => {
         // Escape cancels a running request, also while the Ctrl+I bar is open (the bar keeps its text)
         if (!busy) return;
@@ -207,7 +206,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             inputRef.current?.focus();
                         }}
                         disabled={!!task && mode === 'command'}
-                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, and asks you before a dangerous one' : 'Switch to writing one command'}
+                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, and asks you before changes' : 'Switch to writing one command'}
                         className="flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-md text-[12px] text-muted hover:text-fg hover:bg-hover shrink-0"
                     >
                         {mode === 'command' ? <Wand2 size={14} className="text-accent" /> : <Bot size={14} className="text-accent" />}

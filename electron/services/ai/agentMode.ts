@@ -2,20 +2,20 @@ import { ipcMain, WebContents } from 'electron';
 import { randomUUID } from 'crypto';
 import { onVaultLock } from '../storage';
 import { openShells, shellBuffer, shellWrite, tapShell, shellOs } from '../ssh';
-import { ask, fitsOnScreen, visible } from '../agents/approvals';
+import { ask, choose, fitsOnScreen, visible } from '../agents/approvals';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy } from './policy';
 import { destructiveReason, needsApproval, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE, sanitizeForPrompt } from './commands';
 import { complete, ProviderError, Turn } from './providers';
 import { audit } from './audit';
 import { hostsAndGroups, hostsForLogin, knownSecrets, VaultHost } from './vault';
-import { gate, Blocked, aiConfig } from './gateway';
+import { gate, Blocked, aiConfig, setTaskLevel, TaskLevel } from './gateway';
 
 /**
  * Agent mode in a terminal tab: the person gives a task, the model proposes one command
- * at a time, it runs in their tab (a dangerous one first waits for a yes in a native window,
- * unless the person chose to approve every command or none), and the redacted output goes back to the model for the next
- * step. The loop lives here, in the main process, so the page can watch and stop it but never run a command itself.
+ * at a time, it runs in their tab, and the redacted output goes back to the model for the next
+ * step. What may run without a yes is set per server (Off, Read only, Ask before changes, Full
+ * control); the first task on a saved server asks which. The loop lives here, in the main process, so the page can watch and stop it but never run a command itself.
  */
 
 const MAX_STEPS = 12;
@@ -139,6 +139,35 @@ function parse(reply: string): { run?: string; done?: string } {
     return { done: reply.trim() };
 }
 
+const LEVEL_NAME: Record<TaskLevel, string> = { off: 'Off', read: 'Read only', ask: 'Ask before changes', full: 'Full control' };
+
+/**
+ * What AI tasks may do on this server. Read fresh at every step, so a change in Settings
+ * applies at once. A saved server not decided yet is asked about once and remembered;
+ * a server that isn't saved gets "Ask before changes" each time.
+ */
+function taskLevel(host?: VaultHost): TaskLevel | undefined {
+    return host ? aiConfig().taskAccess[host.id] : 'ask';
+}
+
+async function firstLevel(r: Run, host: VaultHost, label: string): Promise<TaskLevel | null> {
+    const answer = await choose({
+        title: 'AI tasks on this server',
+        message: `How much may AI tasks do on ${label}?`,
+        detail:
+            'Read only: commands that only read run on their own; the task stops before any change.\n\n' +
+            'Ask before changes: reading runs on its own; every change waits for you to click Run, in red if it can’t be undone.\n\n' +
+            'Your answer is saved for this server. You can change it, or choose Full control, in Settings → AI.',
+        buttons: ['Cancel', 'Read only', 'Ask before changes'],
+        signal: r.ctl.signal,
+    });
+    if (answer <= 0) return null;
+    const level: TaskLevel = answer === 1 ? 'read' : 'ask';
+    setTaskLevel(host.id, level);
+    audit({ actor: 'You', action: 'settings:task-access', host: label, decision: 'info', detail: level });
+    return level;
+}
+
 async function loop(r: Run, goal: string) {
     const { label, host } = hostOfShell(r.sessionId);
     const { provider } = gate(host?.id);
@@ -146,6 +175,9 @@ async function loop(r: Run, goal: string) {
     const shownGoal = redact(goal.slice(0, 2000), knownSecrets()).text;
 
     audit({ actor: 'You', action: 'ai-agent:start', host: label, detail: `${provider.kind} ${provider.model}: ${shownGoal.slice(0, 200)}`, decision: 'allowed' });
+
+    if (!taskLevel(host) && host && !(await firstLevel(r, host, label))) return emit(r, { type: 'end', reason: 'Not started.' });
+    if (taskLevel(host) === 'off') return emit(r, { type: 'end', reason: `AI tasks are off for ${label}. You can change this in Settings → AI.` });
 
     const history: Turn[] = [{ role: 'user', content: `Server: ${label}\nTask: ${shownGoal}` }];
     for (let step = 1; step <= MAX_STEPS; step++) {
@@ -164,11 +196,15 @@ async function loop(r: Run, goal: string) {
         // Bash would rewrite a "!" from the tab's history: the command wouldn't run as approved
         if (historyExpansionRisk(command)) return emit(r, { type: 'end', reason: `The model proposed a command with "!" in it: ${HISTORY_EXPANSION_MESSAGE} Stopped.` });
         const danger = destructiveReason(command);
-        // Default: a destructive command, one that hides what it runs, or a change waits for a yes.
-        // The person may choose every command, or none
+        // Only commands the read-only rules accept run on their own, unless the person gave Full control
         const why = needsApproval(command);
-        const mode = aiConfig().taskApproval;
-        const needsYes = mode === 'every' || (mode !== 'never' && !!why);
+        const level = taskLevel(host) ?? 'off';
+        if (level === 'off') return emit(r, { type: 'end', reason: `AI tasks were turned off for ${label}. Stopped.` });
+        if (level === 'read' && why) {
+            audit({ actor: 'AI task', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: 'denied', reason: 'Read only' });
+            return emit(r, { type: 'end', reason: `The next command ${why}. AI tasks may only read on ${label} (${LEVEL_NAME.read}), so the task stopped. You can change this in Settings → AI.` });
+        }
+        const needsYes = level === 'ask' && !!why;
         emit(r, { type: 'propose', step, command, danger, ask: needsYes });
         if (needsYes) {
             const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : why ? `\n\nThis ${why}.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
@@ -185,7 +221,7 @@ async function loop(r: Run, goal: string) {
             audit({ actor: 'You', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: allowed ? 'approved' : 'denied' });
             if (!allowed) return emit(r, { type: 'end', reason: r.ctl.signal.aborted ? 'Stopped.' : 'You denied the command, so the task stopped.' });
         } else {
-            audit({ actor: 'AI task', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: 'allowed' });
+            audit({ actor: 'AI task', action: 'ai-agent:command', host: label, detail: (why ? 'no window (Full control): ' : '') + redact(command, knownSecrets()).text.slice(0, 300), decision: 'allowed' });
         }
         gate(host?.id);
 

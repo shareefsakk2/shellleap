@@ -274,7 +274,7 @@ export function agentShells(ctx: Ctx) {
             // one with the least access counts.
             const all = hostsForLogin(sh);
             if (!all.length || all.some((h) => !hosts.some((v) => v.id === h.id))) return null;
-            const match = hosts.filter((h) => all.some((x) => x.id === h.id)).sort((a, b) => effectiveTier(ctx.agent, a, groups) - effectiveTier(ctx.agent, b, groups));
+            const match = hosts.filter((h) => all.some((x) => x.id === h.id)).sort((a, b) => effectiveTier(ctx.agent, a, groups) - effectiveTier(ctx.agent, b, groups) || Number(!!ctx.agent.grants[a.id]?.auto) - Number(!!ctx.agent.grants[b.id]?.auto));
             return { id: sh.id, host: match[0] };
         })
         .filter((x): x is NonNullable<typeof x> => !!x);

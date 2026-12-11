@@ -136,4 +136,36 @@ export function ask(q: Question): Promise<boolean> {
     return p;
 }
 
+/**
+ * One question with several answers, in the same queue as approvals. Resolves to the
+ * index of the button clicked (closing it counts as the first), or -1 for a timeout, a
+ * cancelled call or no window.
+ */
+export function choose(q: { title: string; message: string; detail: string; buttons: string[]; signal?: AbortSignal }): Promise<number> {
+    const run = async () => {
+        const gap = lastClosed + GAP_MS - Date.now();
+        if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+        const win = mainWindow();
+        if (!win || q.signal?.aborted) return -1;
+        if (win.isMinimized()) win.restore();
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+        const onAbort = () => ctl.abort();
+        q.signal?.addEventListener('abort', onAbort);
+        try {
+            const res = await dialog.showMessageBox(win, { type: 'question', title: q.title, message: visible(q.message), detail: visible(q.detail), buttons: q.buttons, defaultId: 0, cancelId: 0, noLink: true, signal: ctl.signal });
+            return q.signal?.aborted || ctl.signal.aborted ? -1 : res.response;
+        } catch {
+            return -1;
+        } finally {
+            clearTimeout(timer);
+            lastClosed = Date.now();
+            q.signal?.removeEventListener('abort', onAbort);
+        }
+    };
+    const p = queue.then(run, run);
+    queue = p.catch(() => undefined);
+    return p;
+}
+
 onVaultLock(() => forgetApprovals());

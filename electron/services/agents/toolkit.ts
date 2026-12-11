@@ -53,7 +53,8 @@ export const HOST = str('Host id or exact name, from list_hosts');
 export function effectiveTier(agent: AgentRecord, host: VaultHost, groups: PolicyGroup[]): GrantTier {
     const grant = agent.grants[host.id];
     if (isProduction(host, groups) && !grant?.productionAllowed) return -1;
-    const tier = grant && grant.tier >= 1 ? grant.tier : -1;
+    // Older "change" grants (2) count as Ask before changes, which also covers destructive changes
+    const tier: GrantTier = !grant || grant.tier < 1 ? -1 : grant.tier >= 2 ? 3 : 1;
     if (tier >= 1 && dataPolicy(host, groups) !== 'allow') return 0;
     return tier;
 }
@@ -122,7 +123,12 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     // A window taller than the screen hides its end and its buttons: what isn't seen isn't approved
     if (!fitsOnScreen(c.message, `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`))
         throw new ToolRefused('This is too long to show the person in one approval window. Split it up; for a long script, write it to a file with write_file and run the file.');
-    // "Full control" on this host: no window. The access level is still checked
+    // Access may have changed while files were being read: use the agent's record as it is now
+    const now = blocked(ctx.agent.id);
+    if (!now.agent) throw new ToolRefused(now.why);
+    ctx.agent = now.agent;
+    requireTier(ctx.agent, host, c.need);
+    // "Full control" on this host: no window
     if (ctx.agent.grants[host.id]?.auto) {
         audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (Full control): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
         requireTier(ctx.agent, host, c.need);

@@ -69,8 +69,9 @@ const LEVEL_NAME: Record<AccessLevel, string> = { off: 'Off', read: 'Read only',
 const LEVEL_RANK: Record<AccessLevel, number> = { off: 0, read: 1, ask: 2, full: 3 };
 
 /** The level a stored grant stands for. Older grants (list only, change, destructive) map to the nearest one. */
-function levelOf(grant: HostGrant | undefined): AccessLevel {
-    if (!grant || grant.tier < 1) return 'off';
+function levelOf(grant: HostGrant | undefined): AccessLevel | 'unset' {
+    if (!grant) return 'unset';
+    if (grant.tier < 1) return 'off';
     if (grant.tier === 1) return 'read';
     return grant.auto ? 'full' : 'ask';
 }
@@ -112,7 +113,7 @@ function status() {
             createdAt: a.createdAt,
             lastUsedAt: a.lastUsedAt,
             revokedAt: a.revokedAt,
-            access: Object.fromEntries(hosts.map((h) => [h.id, effectiveTier(a, h, groups) >= 1 ? levelOf(a.grants[h.id]) : 'off'])),
+            access: Object.fromEntries(hosts.map((h) => [h.id, !a.grants[h.id] ? 'unset' : effectiveTier(a, h, groups) >= 1 ? levelOf(a.grants[h.id]) : 'off'])),
         })),
         hosts: hosts.map((h) => ({ id: h.id, label: h.label, address: h.address, production: isProduction(h, groups), policy: dataPolicy(h, groups) })),
         connected: connectedAgents(),
@@ -182,14 +183,18 @@ export function setupAgentHandlers() {
         const lines: string[] = [];
         for (const h of hosts) {
             const level = (access ?? {})[h.id];
-            if (level === undefined || level === 'off') continue;
+            if (level === undefined || level === 'unset') continue;
             if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
+            if (level === 'off') {
+                grants[h.id] = { tier: -1 };
+                continue;
+            }
             if (dataPolicy(h, groups) !== 'allow') throw new Refused(`${h.label} is set not to send data to cloud AI, so agents can’t use it.`);
             const prod = isProduction(h, groups);
             grants[h.id] = grantFor(level, prod);
             lines.push(`${h.label}${prod ? ' (production)' : ''}: ${LEVEL_NAME[level]}`);
         }
-        if (lines.length) await confirm('Pair an agent', `Give “${label}” this access?`, lines.join('\n') + '\n\nEvery other server stays Off. You can change this any time on the agent’s card.', 'Pair');
+        if (lines.length) await confirm('Pair an agent', `Give “${label}” this access?`, lines.join('\n') + '\n\nFor any other server, the agent’s first request asks you. You can change this any time on the agent’s card.', 'Pair');
         const { agent, token } = addAgent(label, grants);
         audit({ actor: 'person', action: 'agents:pair', detail: `${agent.name}${lines.length ? ` (${lines.join(', ')})` : ''}`, decision: 'allowed' });
         return { agentId: agent.id, token, setup: setup(token) };
@@ -217,14 +222,28 @@ export function setupAgentHandlers() {
     handle('agents-set-grant', async ({ agentId, hostId, level, password }) => {
         const a = findAgent(agentId);
         if (a.revokedAt) throw new Refused('This agent’s access was revoked. Pair it again to give it access.');
+        if (level === 'unset') {
+            // "Ask me first": forget the choice; the agent's next request naming this server asks
+            update((r) => {
+                const x = r.agents.find((y) => y.id === a.id);
+                if (x) delete x.grants[String(hostId)];
+            });
+            forgetApprovals(`act:${a.id}:${hostId}:`);
+            streams.endWhere((s) => s.agentId === a.id && s.hostId === hostId, 'access to the server was reduced');
+            closeForwardsWhere((f) => f.agentId === a.id && f.hostId === hostId);
+            audit({ actor: 'person', action: 'agents:grant', detail: `${a.name}: ask first`, decision: 'allowed' });
+            return;
+        }
         if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
         const { hosts, groups } = hostsAndGroups();
         const host = hosts.find((h) => h.id === hostId);
         if (!host) throw new Refused('That server is no longer saved.');
         const prod = isProduction(host, groups);
         const curGrant = a.grants[host.id];
-        const cur: AccessLevel = effectiveTier(a, host, groups) >= 1 ? levelOf(curGrant) : 'off';
-        if (level === cur) return;
+        // What the agent can use now (a hidden server counts as Off), and what is stored
+        const cur: AccessLevel = effectiveTier(a, host, groups) >= 1 ? (levelOf(curGrant) as AccessLevel) : 'off';
+        const stored = levelOf(curGrant);
+        if (level === stored && (level !== 'ask' || curGrant!.tier >= 3)) return;
 
         if (level !== 'off' && dataPolicy(host, groups) !== 'allow') throw new Refused(`${host.label} is set not to send data to cloud AI, so agents can’t use it.`);
         if (LEVEL_RANK[level] > LEVEL_RANK[cur] && (prod || level === 'full')) requirePassword(password, prod ? 'production' : 'full-control');
@@ -240,8 +259,7 @@ export function setupAgentHandlers() {
         update((r) => {
             const x = r.agents.find((y) => y.id === a.id);
             if (!x) return;
-            if (level === 'off') delete x.grants[host.id];
-            else x.grants[host.id] = grantFor(level, prod);
+            x.grants[host.id] = level === 'off' ? { tier: -1 } : grantFor(level, prod);
         });
         forgetApprovals(`act:${a.id}:${host.id}:`);
         if (LEVEL_RANK[level] < LEVEL_RANK[cur]) {

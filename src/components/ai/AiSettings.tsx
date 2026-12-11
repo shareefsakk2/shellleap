@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { Check, Loader2, ShieldCheck } from 'lucide-react';
-import { Button, Dialog, Select, Toggle, inputClass, cn } from '../ui';
+import { Button, Dialog, Toggle, inputClass, cn } from '../ui';
 import { aiCall, AiStatus, ProviderKind, useAi } from '@/lib/ai';
 import { ActivityLog } from './ActivityLog';
-import { AgentSettings } from './AgentSettings';
+import { AgentSettings, TaskLevels } from './AgentSettings';
 
 const PROVIDERS: { id: ProviderKind; label: string; hint: string }[] = [
     { id: 'anthropic', label: 'Anthropic', hint: 'Claude models through your own Anthropic API key.' },
@@ -30,7 +30,6 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
     const [url, setUrl] = useState('');
     const [test, setTest] = useState<{ busy: boolean; text?: string; ok?: boolean }>({ busy: false });
     const [askPassword, setAskPassword] = useState(false);
-    const [askFullAuto, setAskFullAuto] = useState(false);
     const [logOpen, setLogOpen] = useState(false);
 
     useEffect(() => {
@@ -224,27 +223,18 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 <Row label="Show each request first" description="See exactly what will be sent, and where, and press Send yourself. Off by default; the Activity log records every request either way.">
                     <Toggle label="Show each request first" checked={!!status.preview} onChange={(c) => save(() => configure({ preview: c }))} />
                 </Row>
-                <Row
-                    label="AI task approval"
-                    description="Which commands an AI task (Ctrl+I, then Task) waits for you to approve. Dangerous ones delete or overwrite files, change services or users, or hide what they run. Each command’s output goes to your AI provider so it can choose the next step. Full auto asks for your master password."
-                >
-                    <Select
-                        size="sm"
-                        aria-label="AI task approval"
-                        className="w-48"
-                        value={status.taskApproval ?? 'dangerous'}
-                        options={[
-                            { value: 'every', label: 'Every command' },
-                            { value: 'dangerous', label: 'Dangerous only' },
-                            { value: 'never', label: 'Full auto' },
-                        ]}
-                        onChange={(v) =>
-                            v === 'never'
-                                ? setAskFullAuto(true)
-                                : save(async () => setStatus((await aiCall<{ status: AiStatus }>('ai-set-task-approval', { mode: v })).status))
-                        }
+                <div>
+                    <div className="px-5 pt-4 pb-2">
+                        <h3 className="text-[14px] font-medium text-fg">AI tasks</h3>
+                        <p className="text-[13px] text-subtle mt-0.5">
+                            What an AI task (Ctrl+I, then Task) may do on each server. The first task on a server asks you, and your answer is saved here. Each command’s output goes to your AI provider so it can choose the next step.
+                        </p>
+                    </div>
+                    <TaskLevels
+                        levels={status.taskAccess ?? {}}
+                        onSet={async (hostId, level, password) => setStatus((await aiCall<{ status: AiStatus }>('ai-set-task-access', { hostId, level, password })).status)}
                     />
-                </Row>
+                </div>
                 <Row label="Activity log" description="Every model request and agent action, encrypted and chained so edits show up.">
                     <div className="flex gap-2">
                         <Button size="sm" variant="ghost" onClick={() => save(() => aiCall('ai-audit-export'))}>
@@ -264,18 +254,6 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                     const r = await aiCall<{ status: AiStatus }>('ai-set-local-only', { on: false, password });
                     setStatus(r.status);
                     setAskPassword(false);
-                }}
-            />
-            <PasswordDialog
-                open={askFullAuto}
-                onClose={() => setAskFullAuto(false)}
-                title="Run AI tasks in full auto?"
-                message="AI tasks will run every command without asking, including ones that delete files or restart the server. Enter your master password to confirm."
-                confirmLabel="Full auto"
-                onSubmit={async (password) => {
-                    const r = await aiCall<{ status: AiStatus }>('ai-set-task-approval', { mode: 'never', password });
-                    setStatus(r.status);
-                    setAskFullAuto(false);
                 }}
             />
             <ActivityLog open={logOpen} onClose={() => setLogOpen(false)} />

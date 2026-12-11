@@ -16,7 +16,8 @@ function accessOf(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): str
     if (tier === 1) return 'read only';
     return agent.grants[h.id]?.auto ? 'full control (changes run without asking)' : 'ask before changes';
 }
-import { ask } from './approvals';
+import { ask, choose } from './approvals';
+import { grantFor, update } from './registry';
 import * as files from './files';
 import { exec } from './pool';
 import * as streams from './streams';
@@ -54,7 +55,7 @@ const TOOLS: Tool[] = [
     {
         name: 'list_hosts',
         title: 'List hosts',
-        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "read only", "ask before changes" or "full control", as the person set it.',
+        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "read only", "ask before changes" or "full control", as the person set it. A saved server the person hasn’t decided on isn’t listed: name it in a call (as the person named it to you) and ShellLeap asks them once.',
         tier: 0,
         hostScoped: false,
         input: schema({}),
@@ -398,6 +399,49 @@ function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count:
     return v;
 }
 
+const offering = new Map<string, Promise<boolean>>();
+
+/**
+ * A saved server the person hasn't decided on for this agent, named in a call: ask them
+ * once in a native window and save the answer. Production servers and servers that don't
+ * send data to cloud AI are never offered; they're set in Settings. True when allowed.
+ */
+async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
+    if (typeof ref !== 'string' || !ref.trim()) return false;
+    const { hosts, groups } = hostsAndGroups();
+    const found = hosts.filter((h) => h.id === ref || h.label === ref);
+    if (found.length !== 1) return false;
+    const h = found[0];
+    if (ctx.agent.grants[h.id] || isProduction(h, groups) || dataPolicy(h, groups) !== 'allow') return false;
+    const key = `${ctx.agent.id}:${h.id}`;
+    // Several calls naming the same server share one question
+    let p = offering.get(key);
+    if (!p) {
+        p = (async () => {
+            const answer = await choose({
+                title: 'An agent wants to use a server',
+                message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
+                detail:
+                    'Keep off: it can’t see or use this server.\n\n' +
+                    'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
+                    'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
+                    'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
+                buttons: ['Keep off', 'Read only', 'Ask before changes'],
+            });
+            if (answer < 0) return false;
+            const level = (['off', 'read', 'ask'] as const)[answer] ?? 'off';
+            update((r) => {
+                const x = r.agents.find((y) => y.id === ctx.agent.id);
+                if (x && !x.grants[h.id]) x.grants[h.id] = level === 'off' ? { tier: -1 } : grantFor(level, false);
+            });
+            audit({ actor: 'person', action: 'agents:grant', host: h.label, detail: `${ctx.agent.name}: ${{ off: 'Off', read: 'Read only', ask: 'Ask before changes' }[level]} (asked on first use)`, decision: 'allowed' });
+            return level !== 'off';
+        })().finally(() => offering.delete(key));
+        offering.set(key, p);
+    }
+    return p;
+}
+
 export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {
     // Re-read the registry each call: revoke, pause and lock apply at once
     args = args ?? {};
@@ -430,11 +474,19 @@ export async function callTool(agentId: string, connId: string, name: string, ar
     try {
         validate(t, args);
         if (t.hostScoped) {
-            ctx.host = resolveHost(agent, args.host);
+            try {
+                ctx.host = resolveHost(ctx.agent, args.host);
+            } catch (e) {
+                if (!(e instanceof ToolRefused) || !(await offerHost(ctx, args.host))) throw e;
+                const again = blocked(agentId);
+                if (!again.agent) throw new ToolRefused(again.why);
+                ctx.agent = again.agent;
+                ctx.host = resolveHost(ctx.agent, args.host);
+            }
             hostLabel = ctx.host.label;
             if (t.tier === 1) await requireRead(ctx, ctx.host, t.name);
-            // Change tools never raise access by asking; the person sets it in Settings
-            if (t.tier >= 2) requireTier(agent, ctx.host, Math.max(t.tier, t.needs?.(args) ?? 0));
+            // Change tools never raise access past what was set: the person sets it in Settings
+            if (t.tier >= 2) requireTier(ctx.agent, ctx.host, Math.max(t.tier, t.needs?.(args) ?? 0));
         }
         // An approval can wait minutes: check again right before anything runs
         const again = blocked(agentId);

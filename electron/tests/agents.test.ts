@@ -49,6 +49,9 @@ mock('../services/ai/audit', { audit: (e: any) => audits.push(e) });
 
 let answer = false;
 let asked = 0;
+/** The first-use question: index of the button the person clicks, or -1 for no answer. */
+let pick = -1;
+let chosen = 0;
 let onAsk: () => void = () => {};
 const asks: any[] = [];
 mock('../services/agents/approvals', {
@@ -60,6 +63,7 @@ mock('../services/agents/approvals', {
     },
     visible: (s: string) => s,
     forgetApprovals: () => {},
+    choose: async () => (chosen++, pick),
     // A 768px-high laptop screen
     dialogLineBudget: () => 24,
     fitsOnScreen: (m: string, d: string) => require('../services/agents/diff').screenLines(m) + require('../services/agents/diff').screenLines(d) <= 24,
@@ -139,6 +143,8 @@ beforeEach(() => {
     unlocked = true;
     answer = false;
     asked = 0;
+    pick = -1;
+    chosen = 0;
     onAsk = () => {};
     audits.length = 0;
     ran.length = 0;
@@ -188,17 +194,34 @@ test('production hosts are hidden until allowed, and still need the data policy'
     assert.equal((await call('read_file', { host: 'h-prod', path: 'app.log' })).isError, false);
 });
 
-test('servers start Off: unseen and unreadable, and nothing asks', async () => {
+test('an undecided server is hidden; naming it asks once and the answer is saved', async () => {
     update((r) => delete r.agents.find((a) => a.id === agentId)!.grants['h-stg']);
-    answer = true;
     assert.deepEqual(JSON.parse((await call('list_hosts')).text), []);
-    const r = await call('read_file', { host: 'staging', path: 'app.log' });
+    // No answer (timeout, no window): refused, nothing saved
+    let r = await call('read_file', { host: 'staging', path: 'app.log' });
     assert.equal(r.isError, true);
-    assert.match(r.text, /No host/);
-    assert.equal(asked, 0);
-    grant('h-stg', { tier: 1 });
-    assert.equal((await call('read_file', { host: 'staging', path: 'app.log' })).isError, false);
+    assert.equal(chosen, 1);
+    assert.equal(registry().agents.find((a) => a.id === agentId)!.grants['h-stg'], undefined);
+    // "Keep off" is saved, so the agent can't ask again
+    pick = 0;
+    r = await call('read_file', { host: 'staging', path: 'app.log' });
+    assert.equal(r.isError, true);
+    assert.equal(registry().agents.find((a) => a.id === agentId)!.grants['h-stg'].tier, -1);
+    r = await call('read_file', { host: 'staging', path: 'app.log' });
+    assert.equal(chosen, 2, 'not asked again after Keep off');
+    // "Read only"
+    update((r) => delete r.agents.find((a) => a.id === agentId)!.grants['h-stg']);
+    pick = 1;
+    r = await call('read_file', { host: 'staging', path: 'app.log' });
+    assert.equal(r.isError, false, r.text);
     assert.equal(asked, 0, 'Read only never asks');
+    assert.match((await call('run_command', { host: 'staging', command: 'touch x' })).text, /read only/);
+    // Production and "never send" servers are never offered
+    pick = 2;
+    const before = chosen;
+    assert.equal((await call('read_file', { host: 'web-prod-01', path: 'app.log' })).isError, true);
+    assert.equal((await call('read_file', { host: 'vault-box', path: 'app.log' })).isError, true);
+    assert.equal(chosen, before);
 });
 
 test('an explicit list-only grant refuses reads without asking', async () => {
@@ -340,7 +363,9 @@ test('run_command asks with the exact command; Deny runs nothing, Allow runs it 
     for (const command of ["python3 -c 'import shutil'", 'rm --rec /var/www', 'echo x > /etc/nginx/nginx.conf']) {
         asks.length = 0;
         await call('run_command', { host: 'staging', command });
-        assert.equal(asks.length, 0, `${command}: needs destructive access, so nothing is asked at tier 2`);
+        assert.equal(asks.length, 1, `${command}: asked`);
+        assert.equal(asks[0].danger, true, `${command}: shown in red`);
+        assert.equal(asks[0].remember, undefined, `${command}: never remembered`);
     }
 });
 
@@ -383,8 +408,8 @@ test('open_forward refuses the local model port', async () => {
     assert.equal(asked, 0);
 });
 
-test('destructive commands need tier 3, are red and never remembered', async () => {
-    grant('h-stg', { tier: 2 });
+test('destructive commands are refused on Read only; with changes allowed they are red and never remembered', async () => {
+    grant('h-stg', { tier: 1 });
     answer = true;
     let r = await call('run_command', { host: 'staging', command: 'rm -rf /var/www/old' });
     assert.equal(r.isError, true);
@@ -447,8 +472,8 @@ test('write_file: shows a redacted diff, refuses [REDACTED] and secret files', a
     assert.equal(FILES['/home/tester/new.txt'], 'hello\n');
 });
 
-test('delete needs tier 3, and a link to a secret is refused', async () => {
-    grant('h-stg', { tier: 2 });
+test('delete is refused on Read only, and a link to a secret is refused', async () => {
+    grant('h-stg', { tier: 1 });
     answer = true;
     let r = await call('delete', { host: 'staging', path: 'cut.txt' });
     assert.equal(r.isError, true);
@@ -484,8 +509,12 @@ test('terminals: reading needs Read only and is redacted; typing asks every time
     assert.equal(asks[0].remember, undefined);
     r = await call('send_to_terminal', { session_id: 'tab-1', text: 'ls\nrm -rf /', enter: true });
     assert.equal(r.isError, true);
+    answer = false;
+    asks.length = 0;
     r = await call('send_to_terminal', { session_id: 'tab-1', text: 'rm -rf /srv/app', enter: false });
-    assert.equal(r.isError, true, 'destructive needs tier 3, Enter or not');
+    assert.equal(r.isError, true, 'denied');
+    assert.equal(asks[0]?.danger, true, 'destructive typing is asked in red, Enter or not');
+    answer = true;
     for (const text of ['', ' ', 'ls\t']) assert.equal((await call('send_to_terminal', { session_id: 'tab-1', text, enter: true })).isError, true);
     assert.equal(typed.length, 1);
     // A hidden production host with the same login hides the tab
@@ -496,12 +525,12 @@ test('terminals: reading needs Read only and is redacted; typing asks every time
     hosts.pop();
 });
 
-test('files that make something run later need tier 3; login files are never changed', async () => {
-    grant('h-stg', { tier: 2 });
+test('files that make something run later are refused on Read only; login files are never changed', async () => {
+    grant('h-stg', { tier: 1 });
     answer = true;
     let r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });
     assert.equal(r.isError, true);
-    assert.match(r.text, /destructive/);
+    assert.match(r.text, /read only/);
     assert.equal(asked, 0);
     grant('h-stg', { tier: 3 });
     r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });

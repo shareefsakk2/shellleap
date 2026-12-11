@@ -10,13 +10,13 @@ type RowC = React.FC<{ label: string; description?: string; children: React.Reac
 type SectionC = React.FC<{ title: string; description?: string; children: React.ReactNode }>;
 
 const LEVELS: { value: AccessLevel; label: string; about: string }[] = [
+    { value: 'unset', label: 'Ask me first', about: 'Hidden until the agent asks for it; then you choose. Production servers are never offered.' },
     { value: 'off', label: 'Off', about: 'Can’t see this server.' },
     { value: 'read', label: 'Read only', about: 'Reads files, logs and status. Never changes anything.' },
     { value: 'ask', label: 'Ask before changes', about: 'Reads freely. Every change opens a window for you to allow or deny.' },
     { value: 'full', label: 'Full control', about: 'Reads and changes anything without asking, deletes included.' },
 ];
-const LEVEL_OPTIONS = LEVELS.map(({ value, label }) => ({ value, label }));
-const RANK: Record<AccessLevel, number> = { off: 0, read: 1, ask: 2, full: 3 };
+const RANK: Record<AccessLevel, number> = { unset: 0, off: 0, read: 1, ask: 2, full: 3 };
 const aboutLevel = (l: AccessLevel) => LEVELS.find((x) => x.value === l)!.about;
 
 /** A server whose AI data setting keeps its data on this computer can’t be used by agents. */
@@ -192,7 +192,7 @@ function AgentCard({
     };
 
     const setLevel = (h: AgentHost, level: AccessLevel) => {
-        const cur = agent.access[h.id] ?? 'off';
+        const cur = agent.access[h.id] ?? 'unset';
         if (level === cur) return;
         const go = (password?: string) => act('agents-set-grant', { agentId: agent.id, hostId: h.id, level, password });
         if (RANK[level] > RANK[cur] && (h.production || level === 'full')) {
@@ -233,19 +233,41 @@ function AgentCard({
 }
 
 /** One row per server: its name, what the chosen level means, and the level picker. */
-function ServerLevels({ hosts, levels, label, onChange }: { hosts: AgentHost[]; levels: Record<string, AccessLevel>; label: string; onChange: (h: AgentHost, l: AccessLevel) => void }) {
+type LevelChoice = { value: string; label: string; about: string };
+
+function ServerLevels({
+    hosts,
+    levels,
+    label,
+    onChange,
+    choices = LEVELS,
+    fallback = 'unset',
+    heading = 'What it may do',
+    blocks = true,
+}: {
+    hosts: AgentHost[];
+    levels: Record<string, string>;
+    label: string;
+    onChange: (h: AgentHost, l: AccessLevel) => void;
+    choices?: LevelChoice[];
+    fallback?: string;
+    heading?: string;
+    /** Servers that never send data to cloud AI can't be chosen. */
+    blocks?: boolean;
+}) {
+    const options = choices.map(({ value, label }) => ({ value, label }));
     return (
         <table className="w-full text-[13px]">
             <thead>
                 <tr className="text-left text-muted">
                     <th className="px-5 py-2 font-normal">Server</th>
-                    <th className="px-5 py-2 font-normal w-52">What it may do</th>
+                    <th className="px-5 py-2 font-normal w-52">{heading}</th>
                 </tr>
             </thead>
             <tbody>
                 {hosts.map((h) => {
-                    const level = levels[h.id] ?? 'off';
-                    const blocked = blockedNote(h);
+                    const level = levels[h.id] ?? fallback;
+                    const blocked = blocks ? blockedNote(h) : '';
                     return (
                         <tr key={h.id} className="border-t border-line">
                             <td className="px-5 py-2.5">
@@ -253,7 +275,7 @@ function ServerLevels({ hosts, levels, label, onChange }: { hosts: AgentHost[]; 
                                     <span className="text-fg">{h.label}</span>
                                     {h.production && <span className="rounded bg-danger/10 px-1.5 text-[11px] text-danger">production</span>}
                                 </div>
-                                <div className={cn('text-[12px]', blocked ? 'text-warning' : level === 'full' ? 'text-danger' : 'text-muted')}>{blocked || aboutLevel(level)}</div>
+                                <div className={cn('text-[12px]', blocked ? 'text-warning' : level === 'full' ? 'text-danger' : 'text-muted')}>{blocked || choices.find((c) => c.value === level)?.about}</div>
                             </td>
                             <td className="px-5 py-2.5">
                                 <Select
@@ -261,7 +283,7 @@ function ServerLevels({ hosts, levels, label, onChange }: { hosts: AgentHost[]; 
                                     aria-label={`${label} on ${h.label}`}
                                     value={level}
                                     disabled={!!blocked}
-                                    options={LEVEL_OPTIONS}
+                                    options={options}
                                     onChange={(v) => onChange(h, v as AccessLevel)}
                                 />
                             </td>
@@ -330,7 +352,7 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
                         <div className="rounded-lg border border-line">
                             <ServerLevels hosts={hosts} levels={access} label={name || 'Agent'} onChange={(h, l) => setAccess((a) => ({ ...a, [h.id]: l }))} />
                         </div>
-                        <span className="text-[12px]">Servers you add later start Off. You can change any of this later on the agent’s card.</span>
+                        <span className="text-[12px]">Servers left on Ask me first, and servers you add later, ask you the first time the agent needs them. You can change any of this later on the agent’s card.</span>
                     </div>
                 )}
                 <label className="flex flex-col gap-1.5 text-[13px] text-muted">
@@ -390,5 +412,55 @@ function TokenDialog({ result, onClose }: { result: PairResult | null; onClose: 
                 </div>
             )}
         </Dialog>
+    );
+}
+
+const TASK_LEVELS: LevelChoice[] = [
+    { value: 'unset', label: 'Ask me first', about: 'The first AI task here asks you which level to use.' },
+    { value: 'off', label: 'Off', about: 'AI tasks can’t run on this server.' },
+    { value: 'read', label: 'Read only', about: 'Reading commands run on their own. The task stops before any change.' },
+    { value: 'ask', label: 'Ask before changes', about: 'Reading runs on its own. Every change waits for you to click Run.' },
+    { value: 'full', label: 'Full control', about: 'Every command runs without asking, deletes included.' },
+];
+
+/** Settings → AI: what AI tasks may do on each saved server. */
+export function TaskLevels({ levels, onSet }: { levels: Record<string, string>; onSet: (hostId: string, level: string, password?: string) => Promise<unknown> }) {
+    const status = useAgents((s) => s.status);
+    const [error, setError] = useState('');
+    const [askPw, setAskPw] = useState<{ host: AgentHost } | null>(null);
+    useEffect(() => {
+        subscribeAgents();
+        useAgents.getState().refresh();
+    }, []);
+    const hosts = status?.hosts ?? [];
+    if (!hosts.length) return <p className="px-5 py-4 text-[13px] text-muted">No saved servers yet.</p>;
+    return (
+        <>
+            <ServerLevels
+                hosts={hosts}
+                levels={levels}
+                label="AI tasks"
+                heading="AI tasks may"
+                choices={TASK_LEVELS}
+                fallback="unset"
+                onChange={(h, l) => {
+                    setError('');
+                    if (l === ('full' as AccessLevel) && levels[h.id] !== 'full') return setAskPw({ host: h });
+                    onSet(h.id, l).catch((e) => setError((e as Error).message));
+                }}
+            />
+            {error && <p className="px-5 py-3 text-[13px] text-danger">{error}</p>}
+            <PasswordDialog
+                open={!!askPw}
+                title={`Full control for AI tasks on ${askPw?.host.label}?`}
+                message={`${askPw?.host.production ? `${askPw?.host.label} is a production server. ` : ''}AI tasks will run every command there without asking, deletes included. Enter your master password to confirm.`}
+                confirmLabel="Full control"
+                onClose={() => setAskPw(null)}
+                onSubmit={async (pw) => {
+                    await onSet(askPw!.host.id, 'full', pw);
+                    setAskPw(null);
+                }}
+            />
+        </>
     );
 }
