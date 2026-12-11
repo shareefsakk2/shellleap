@@ -45,6 +45,15 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [provider, status?.unlocked]);
 
+    // The model also saves a moment after typing stops, so leaving the window mid-word
+    // can't store half a name
+    useEffect(() => {
+        if (!status?.unlocked || model === (status.models?.[provider] ?? '')) return;
+        const t = setTimeout(() => configure({ models: { ...(status.models || {}), [provider]: model } }).catch((e) => setError((e as Error).message)), 800);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [model]);
+
     if (!status) return null;
     if (!status.unlocked) return <Section title="AI and agents">{<p className="px-5 py-4 text-[14px] text-muted">Unlock ShellLeap to change these settings.</p>}</Section>;
 
@@ -175,7 +184,8 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                         placeholder={DEFAULT_MODEL[provider]}
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
-                        onBlur={() => save(() => configure({ models: { ...(status.models || {}), [provider]: model } }))}
+                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                        onBlur={() => model !== (status.models?.[provider] ?? '') && save(() => configure({ models: { ...(status.models || {}), [provider]: model } }))}
                     />
                 </Row>
                 <Row label="Test the connection" description={test.text ?? `Sends a two-word message to ${status.destination}.`}>

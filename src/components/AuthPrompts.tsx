@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { ShieldAlert, ShieldQuestion, KeyRound } from 'lucide-react';
 import { Button, Dialog, Field, Input } from './ui';
 
@@ -36,6 +37,11 @@ export function AuthPrompts() {
     const [answers, setAnswers] = useState<string[]>([]);
     const firstInput = useRef<HTMLInputElement>(null);
     const current = queue[0];
+    // On Hosts, Settings and the other pages a login question waits behind a small notice
+    // instead of covering the page; Answer opens it right there
+    const onSessions = usePathname() === '/';
+    const [answerHere, setAnswerHere] = useState<string | null>(null);
+    const showing = !!current && (onSessions || answerHere === current.requestId);
 
     useEffect(() => {
         if (!window.electron) return;
@@ -54,9 +60,22 @@ export function AuthPrompts() {
             setAnswers(current.prompts.map(() => ''));
             setTimeout(() => firstInput.current?.focus(), 50);
         }
-    }, [current?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [current?.requestId, showing]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!current) return null;
+
+    if (!showing) {
+        const what = current.kind === 'hostkey' ? `${current.host} needs you to check its server key` : `${current.host} is waiting for ${current.username ? current.username + '’s ' : 'a '}login`;
+        return (
+            <div role="status" className="fixed right-4 bottom-10 z-50 flex items-center gap-3 rounded-lg bg-overlay border border-line-strong shadow-pop pl-3 pr-1.5 py-1.5 text-[13px] text-fg animate-slide-right">
+                {current.kind === 'hostkey' ? <ShieldQuestion size={15} className="text-warning shrink-0" /> : <KeyRound size={15} className="text-accent shrink-0" />}
+                <span>{what}</span>
+                <Button size="sm" variant="primary" onClick={() => setAnswerHere(current.requestId)}>
+                    Answer
+                </Button>
+            </div>
+        );
+    }
 
     const done = (answer: any) => {
         reply(current.requestId, answer);
