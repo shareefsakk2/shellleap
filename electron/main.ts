@@ -93,8 +93,13 @@ app.on('web-contents-created', (_e, contents) => {
 let mainWindow: BrowserWindow | null = null;
 
 async function createWindow() {
-    // Handle the custom protocol in production
-    if (app.isPackaged) {
+    // A new window (macOS re-opens one after the last closed) starts without a pending quit
+    forceClose = false;
+    closeAsked = false;
+    promptShown = false;
+    rendererHung = false;
+    // Handle the custom protocol in production (registered once: a second handle() throws)
+    if (app.isPackaged && !protocol.isProtocolHandled('app')) {
         protocol.handle('app', async (request) => {
             const url = new URL(request.url);
             let relativePath = url.pathname;
@@ -197,7 +202,9 @@ async function createWindow() {
     win.webContents.once('did-finish-load', () => setTimeout(showAtStart, 1000));
     setTimeout(showAtStart, 5000);
 
-    // Window Control IPCs
+    // Window Control IPCs. Registered again for each new window, so drop the old ones first
+    // (a second handle() for a channel throws)
+    for (const ch of ['window-minimize', 'window-maximize', 'window-close', 'window-show', 'get-app-version', 'pick-path', 'get-home-dir']) ipcMain.removeHandler(ch);
     ipcMain.handle('window-minimize', () => mainWindow?.minimize());
     ipcMain.handle('window-maximize', () => {
         if (mainWindow?.isMaximized()) {
