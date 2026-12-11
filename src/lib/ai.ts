@@ -67,9 +67,9 @@ export const useAi = create<AiState>((set) => ({
 }));
 
 /** AI is on and has what it needs to answer. */
-export const aiReady = (s: AiStatus | null) => !!s?.unlocked && !!s.enabled && !!s.configured && !s.hidden;
+export const aiReady = (s: AiStatus | null) => !!s?.unlocked && !!s.enabled && !!s.configured;
 /** Show "set up AI" hints: AI is off and the person hasn't hidden it. */
-export const aiDiscoverable = (s: AiStatus | null) => !!s?.unlocked && !s.enabled && !s.hidden;
+export const aiDiscoverable = (s: AiStatus | null) => !!s?.unlocked && !s.enabled;
 
 export interface Prepared {
     id: string;

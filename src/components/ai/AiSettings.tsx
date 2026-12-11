@@ -81,7 +81,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 description="Off until you turn it on. You bring your own API key or run a model on this computer. Every request is checked for saved passwords, keys and tokens first, and they are replaced before anything is sent."
             >
                 <Row label="Use AI" description="Type what you want at a terminal prompt and press Ctrl+I to turn it into a command. Explain output, and work on files in SFTP.">
-                    <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure(c ? { enabled: true, hidden: false } : { enabled: false }))} />
+                    <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure({ enabled: c }))} />
                 </Row>
                 <Row label="Provider" description={PROVIDERS.find((p) => p.id === provider)?.hint}>
                     <div className="inline-flex p-1 gap-0.5 rounded-lg bg-field border border-line-strong" role="radiogroup" aria-label="Provider">
@@ -222,9 +222,6 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 </Row>
                 <Row label="Show each request first" description="See exactly what will be sent, and where, and press Send yourself. Off by default; the Activity log records every request either way.">
                     <Toggle label="Show each request first" checked={!!status.preview} onChange={(c) => save(() => configure({ preview: c }))} />
-                </Row>
-                <Row label="Hide AI everywhere" description="No AI menu items, hints or What’s new card. Agents still need their own pairing.">
-                    <Toggle label="Hide AI everywhere" checked={!!status.hidden} onChange={(c) => save(() => configure({ hidden: c }))} />
                 </Row>
                 <Row label="Activity log" description="Every model request and agent action, encrypted and chained so edits show up.">
                     <div className="flex gap-2">

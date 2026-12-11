@@ -230,7 +230,7 @@ export function CommandPalette({ openSession, split, closeActive }: Props) {
         act('import', 'Import hosts from ~/.ssh/config', <FileDown size={14} className="text-muted" />, () => router.push('/hosts?action=import'), 'ssh config');
         const ai = useAi.getState().status;
         if (aiDiscoverable(ai)) act('ai-setup', 'Set up AI…', <Sparkles size={14} className="text-muted" />, () => router.push('/settings?tab=ai'), 'ai claude anthropic openai ollama model key');
-        else if (ai?.enabled && !ai.hidden) act('ai-settings', 'AI settings', <Sparkles size={14} className="text-muted" />, () => router.push('/settings?tab=ai'), 'ai model key privacy activity log');
+        else if (ai?.enabled) act('ai-settings', 'AI settings', <Sparkles size={14} className="text-muted" />, () => router.push('/settings?tab=ai'), 'ai model key privacy activity log');
         act('lock', 'Lock ShellLeap', <Lock size={14} className="text-muted" />, async () => {
             await window.electron.invoke('security-lock');
             window.location.reload();

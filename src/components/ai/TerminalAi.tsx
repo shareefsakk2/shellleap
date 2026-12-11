@@ -124,7 +124,6 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     };
 
     const ready = aiReady(status);
-    const discover = aiDiscoverable(status);
 
     const items: MenuEntry[] = [];
     if (menu) {
@@ -163,8 +162,6 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     onSelect: () => (setMode('task'), setBar(true), requestAnimationFrame(() => inputRef.current?.focus())),
                 }
             );
-        } else if (discover) {
-            items.push('separator', { label: 'Set up AI…', icon: <Sparkles size={14} />, onSelect: () => router.push('/settings?tab=ai') });
         }
     }
 
@@ -266,7 +263,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
             )}
 
             {/* Always-there way in: opens the Ctrl+I input. A hidden answer panel shows its own button here instead */}
-            {ready && !status?.hidden && !dialog && !bar && !task && !hint && <AiBubble label="Ask AI (Ctrl+I)" onClick={writeFromPrompt} />}
+            {ready && !dialog && !bar && !task && !hint && <AiBubble label="Ask AI (Ctrl+I)" onClick={writeFromPrompt} />}
 
             {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
 

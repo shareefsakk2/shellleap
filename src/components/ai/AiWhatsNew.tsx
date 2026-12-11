@@ -16,7 +16,7 @@ export function AiWhatsNew() {
         if (!status) useAi.getState().refresh();
     }, [status]);
 
-    if (!status?.unlocked || status.whatsNewSeen || status.hidden || status.enabled) return null;
+    if (!status?.unlocked || status.whatsNewSeen || status.enabled) return null;
 
     const seen = () => configure({ whatsNewSeen: true }).catch(() => {});
 
@@ -27,7 +27,7 @@ export function AiWhatsNew() {
                 <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-fg">New: AI help, with your own key</p>
                     <p className="text-[13px] text-muted mt-1">
-                        Type what you want at a terminal prompt and press Ctrl+I: it becomes the command, ready for you to check and run. It also explains errors and edits config files in SFTP with a diff to review. Use an Anthropic, OpenAI or OpenRouter key, or a model on this computer. It stays off until you set it up.
+                        Press Ctrl+I in a terminal and describe what you want: AI writes the command at your prompt, ready for you to check and run. It also explains errors and edits config files in SFTP with a diff to review. Use an Anthropic, OpenAI or OpenRouter key, or a model on this computer. It stays off until you set it up.
                     </p>
                 </div>
                 <IconButton size="sm" label="Dismiss" className="-mt-1 -mr-1" onClick={seen}>
@@ -35,8 +35,8 @@ export function AiWhatsNew() {
                 </IconButton>
             </div>
             <div className="flex justify-end gap-2 mt-3">
-                <Button size="sm" variant="ghost" onClick={() => configure({ whatsNewSeen: true, hidden: true }).catch(() => {})}>
-                    Hide AI
+                <Button size="sm" variant="ghost" onClick={seen}>
+                    Not now
                 </Button>
                 <Button
                     size="sm"
