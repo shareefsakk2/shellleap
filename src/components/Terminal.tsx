@@ -18,6 +18,7 @@ import { ChevronUp, ChevronDown, X, RotateCw } from 'lucide-react';
 import { Button, IconButton } from './ui';
 import { buildShellConfig } from '@/lib/connectConfig';
 import { isLocalSession, sendInput, inputTargets } from '@/lib/terminalInput';
+import { RETRY_DELAYS } from '@/lib/reconnect';
 import clsx from 'clsx';
 import { TerminalAi, TerminalAiHandle } from './ai/TerminalAi';
 
@@ -36,9 +37,6 @@ interface TerminalProps {
 type XtermInternals = {
     _core: { _renderService: { dimensions: { css?: { cell?: { width: number; height: number } }; actualCellWidth: number; actualCellHeight: number } } };
 };
-
-/** Auto-reconnect backoff after an unexpected drop (ms). */
-const RETRY_DELAYS = [2000, 4000, 8000, 15000, 30000];
 
 const DIM = '\x1b[90m';
 const RED = '\x1b[31m';

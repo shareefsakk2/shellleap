@@ -4,6 +4,7 @@ import Client from 'ssh2-sftp-client';
 import { Client as SSHClient, type SFTPWrapper } from 'ssh2';
 import { Target, timingFrom, openChain, hopConfig, attachKeyboard, Deadline, describeError, ConnectContext } from './connect';
 import { promptsFor, cancelPrompts } from './prompts';
+import { delay } from './delay';
 import { readdir, stat, mkdir, writeFile, unlink } from 'fs/promises';
 import { createReadStream, createWriteStream } from 'fs';
 import { Transform, Readable, Writable } from 'stream';
@@ -63,7 +64,7 @@ function closeWatchers(id: string) {
 async function closeClient(sftp?: Client) {
     if (!sftp) return;
     try {
-        await Promise.race([sftp.end(), new Promise((r) => setTimeout(r, 3000))]);
+        await Promise.race([sftp.end(), delay(3000)]);
     } catch { /* already closed */ }
     try { internals(sftp).client?.destroy(); } catch { /* already gone */ }
 }

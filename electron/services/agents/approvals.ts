@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, screen } from 'electron';
 import { screenLines } from './diff';
 import { onVaultLock } from '../storage';
+import { delay } from '../delay';
 
 /**
  * Questions for the person, asked with a native dialog owned by the main process. The
@@ -94,7 +95,7 @@ export function ask(q: Question): Promise<boolean> {
         // Backstop: a window taller than the screen hides its end and its buttons
         if (!fitsOnScreen(q.message, q.detail)) return false;
         const gap = lastClosed + GAP_MS - Date.now();
-        if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+        if (gap > 0) await delay(gap);
         const win = mainWindow();
         if (!win) return false;
         if (win.isMinimized()) win.restore();
@@ -144,7 +145,7 @@ export function ask(q: Question): Promise<boolean> {
 export function choose(q: { title: string; message: string; detail: string; buttons: string[]; signal?: AbortSignal }): Promise<number> {
     const run = async () => {
         const gap = lastClosed + GAP_MS - Date.now();
-        if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+        if (gap > 0) await delay(gap);
         const win = mainWindow();
         if (!win || q.signal?.aborted) return -1;
         if (win.isMinimized()) win.restore();

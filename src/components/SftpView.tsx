@@ -10,6 +10,7 @@ import { FileText, Folder, ArrowUp, RefreshCw, Upload, Download, Edit2, Trash2, 
 import { useSftpAi } from './ai/SftpAi';
 import { Button, Dialog, ConfirmDialog, IconButton, Menu, MenuEntry, Input, Field, Toggle, inputClass, cn, Select } from './ui';
 import { buildTarget } from '@/lib/connectConfig';
+import { RETRY_DELAYS } from '@/lib/reconnect';
 
 interface FileEntry {
     name: string;
@@ -26,9 +27,6 @@ interface SftpViewProps {
     /** Whether this tab is the visible one. Auto-connect waits for the first activation. */
     active?: boolean;
 }
-
-/** Auto-reconnect backoff after an unexpected drop (ms), same as the terminal. */
-const RETRY_DELAYS = [2000, 4000, 8000, 15000, 30000];
 
 interface MenuState {
     visible: boolean;

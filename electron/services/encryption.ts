@@ -61,7 +61,7 @@ export class EncryptionService {
         return decrypted;
     }
 
-    // Helper to check if a password is correct by trying to decrypt a known string
+    /** True when `password` decrypts the validation marker. */
     validatePassword(encryptedValidation: EncryptedData, password: string): boolean {
         try {
             const decrypted = this.decrypt(encryptedValidation, password);
