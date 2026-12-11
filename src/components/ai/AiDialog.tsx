@@ -64,7 +64,7 @@ function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code
     return (
         <div className={cn('rounded-lg border', part.danger ? 'border-danger/50 bg-danger-soft' : 'border-line bg-field')}>
             <div className="flex items-start gap-0.5 pl-3 pr-1 py-1">
-                <pre className={cn('flex-1 min-w-0 py-1 text-[12.5px] leading-relaxed font-mono whitespace-pre-wrap break-all select-text', part.danger ? 'text-danger' : 'text-fg')}>{part.s}</pre>
+                <pre className={cn('flex-1 min-w-0 py-1 text-[12.5px] leading-relaxed font-mono whitespace-pre-wrap break-words select-text', part.danger ? 'text-danger' : 'text-fg')}>{part.s}</pre>
                 <IconButton
                     size="sm"
                     label={copied ? 'Copied' : 'Copy'}
@@ -105,11 +105,24 @@ function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code
 }
 
 /** An answer as plain text, with its command blocks pulled out. Nothing is parsed as markup. */
+/** `word` in an answer is shown as code, without the backticks. Plain text only, never HTML. */
+function inlineCode(text: string): React.ReactNode[] {
+    return text.split(/`([^`\n]+)`/g).map((piece, i) =>
+        i % 2 ? (
+            <code key={i} className="font-mono text-[12.5px] px-1 py-px rounded bg-field border border-line">
+                {piece}
+            </code>
+        ) : (
+            piece
+        )
+    );
+}
+
 function Answer({ r, onInsert }: { r: TextResult; onInsert?: (command: string) => void }) {
     const parts: AnswerPart[] = r.parts ?? [{ t: 'text', s: r.text }];
     return (
         <div className="flex flex-col gap-3 text-[14px] leading-relaxed text-fg">
-            {parts.map((x, i) => (x.t === 'text' ? <p key={i} className="whitespace-pre-wrap break-words select-text">{x.s}</p> : <CommandBlock key={i} part={x} onInsert={onInsert} />))}
+            {parts.map((x, i) => (x.t === 'text' ? <p key={i} className="whitespace-pre-wrap break-words select-text">{inlineCode(x.s)}</p> : <CommandBlock key={i} part={x} onInsert={onInsert} />))}
         </div>
     );
 }

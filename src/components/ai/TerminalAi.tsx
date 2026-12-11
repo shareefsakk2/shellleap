@@ -4,7 +4,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState, forwardRef } f
 import { useRouter } from 'next/navigation';
 import type { Terminal as XTerm } from '@xterm/xterm';
 import { AlertTriangle, Bot, ClipboardPaste, Copy, FileText, Loader2, Sparkles, Wand2, X } from 'lucide-react';
-import { Button, IconButton, Kbd, Menu, MenuEntry } from '../ui';
+import { AiBubble, Button, IconButton, Kbd, Menu, MenuEntry } from '../ui';
 import { AiDialog } from './AiDialog';
 import { AgentTask } from './AgentTask';
 import { aiCall, AiRequest, aiDiscoverable, aiReady, recentLines, useAi } from '@/lib/ai';
@@ -171,7 +171,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     return (
         <>
             {bar && (
-                <div className="absolute left-3 right-3 bottom-3 z-40 flex items-end gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-rise">
+                <div className="absolute left-3 right-3 bottom-3 z-40 flex items-start gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-rise">
                     <button
                         type="button"
                         onClick={() => {
@@ -208,7 +208,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         aria-label={mode === 'command' ? 'Describe the command you want' : 'Describe the task for AI'}
                         className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
-                    <span className="hidden sm:flex items-center gap-1 text-[12px] text-subtle shrink-0">
+                    <span className="hidden sm:flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
                         <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
                     </span>
                     <IconButton size="sm" label="Close (Esc)" onClick={closeBar}>
@@ -264,6 +264,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     </div>
                 </div>
             )}
+
+            {/* Always-there way in: opens the Ctrl+I input. A hidden answer panel shows its own button here instead */}
+            {ready && !status?.hidden && !dialog && !bar && !task && !hint && <AiBubble label="Ask AI (Ctrl+I)" onClick={writeFromPrompt} />}
 
             {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
 

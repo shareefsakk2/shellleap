@@ -335,6 +335,32 @@ interface PanelProps extends DialogProps {
  * modal and not a portal: it belongs to its tab, and the terminal stays usable around it.
  * Hiding it leaves a round button in the corner that brings it back.
  */
+/** The round AI button in the bottom-right of a terminal pane. */
+export function AiBubble({ label, onClick, busy, raised }: { label: string; onClick: () => void; busy?: boolean; raised?: boolean }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            title={label}
+            aria-label={label}
+            className={cn(
+                'absolute right-4 z-30 w-11 h-11 rounded-full flex items-center justify-center bg-accent text-accent-fg shadow-pop hover:brightness-110 active:scale-[0.94] transition-transform animate-pop',
+                raised ? 'bottom-16' : 'bottom-4'
+            )}
+        >
+            {busy ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" className="animate-spin" aria-hidden>
+                    <path d="M21 12a9 9 0 1 1-6.2-8.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+            ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="currentColor" />
+                </svg>
+            )}
+        </button>
+    );
+}
+
 export function Drawer({ open, onClose, title, children, footer, width = 440, hidden, onHide, busy, raised, onEnd }: PanelProps) {
     const ref = useRef<HTMLDivElement>(null);
     const shown = open && !hidden;
@@ -410,30 +436,16 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
 
     if (hidden)
         return (
-            <button
-                type="button"
+            <AiBubble
+                label={`Show “${title}”`}
+                busy={busy}
+                raised={raised}
                 onClick={() => {
                     fromButton.current = true;
                     noSlide.current = true;
                     onHide?.();
                 }}
-                title={`Show “${title}”`}
-                aria-label={`Show ${title}`}
-                className={cn(
-                    'absolute right-4 z-30 w-11 h-11 rounded-full flex items-center justify-center bg-accent text-accent-fg shadow-pop hover:brightness-110 animate-pop',
-                    raised ? 'bottom-16' : 'bottom-4'
-                )}
-            >
-                {busy ? (
-                    <svg width="18" height="18" viewBox="0 0 24 24" className="animate-spin" aria-hidden>
-                        <path d="M21 12a9 9 0 1 1-6.2-8.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                ) : (
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
-                        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="currentColor" />
-                    </svg>
-                )}
-            </button>
+            />
         );
 
     // Centred on the right edge of its pane; the layer itself lets clicks through

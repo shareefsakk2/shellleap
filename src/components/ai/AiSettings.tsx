@@ -69,7 +69,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
         <div className="flex flex-col gap-10">
             <Section
                 title="AI and agents"
-                description="Off until you turn it on. You bring your own API key or run a model on this computer. Every request is checked for saved passwords, keys and tokens first, and you see what will be sent before it goes to a cloud model."
+                description="Off until you turn it on. You bring your own API key or run a model on this computer. Every request is checked for saved passwords, keys and tokens first, and they are replaced before anything is sent."
             >
                 <Row label="Use AI" description="Type what you want at a terminal prompt and press Ctrl+I to turn it into a command. Explain output, and work on files in SFTP.">
                     <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure(c ? { enabled: true, hidden: false } : { enabled: false }))} />
@@ -165,7 +165,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                     label="Model"
                     description={
                         provider === 'openai' && /openrouter\.ai/.test(url)
-                            ? 'An OpenRouter model id, such as anthropic/claude-opus-5-5 or openai/gpt-5.'
+                            ? 'An OpenRouter model id, such as anthropic/claude-haiku-5.5 or mistralai/mistral-nemo.'
                             : `Leave empty for ${DEFAULT_MODEL[provider]}.`
                     }
                 >
@@ -210,8 +210,8 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                         }
                     />
                 </Row>
-                <Row label="Preview for local models too" description="Cloud requests always show what will be sent. Turn this on to see it for local models as well.">
-                    <Toggle label="Preview for local models too" checked={!!status.previewLocal} onChange={(c) => save(() => configure({ previewLocal: c }))} />
+                <Row label="Show each request first" description="See exactly what will be sent, and where, and press Send yourself. Off by default; the Activity log records every request either way.">
+                    <Toggle label="Show each request first" checked={!!status.preview} onChange={(c) => save(() => configure({ preview: c }))} />
                 </Row>
                 <Row label="Hide AI everywhere" description="No AI menu items, hints or What’s new card. Agents still need their own pairing.">
                     <Toggle label="Hide AI everywhere" checked={!!status.hidden} onChange={(c) => save(() => configure({ hidden: c }))} />

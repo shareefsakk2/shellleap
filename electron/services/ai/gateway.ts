@@ -30,8 +30,10 @@ export interface AiConfig {
     keys: { anthropic?: string; openai?: string; local?: string };
     /** Refuse every provider that isn't on this computer. */
     localOnly: boolean;
-    /** Show what will be sent even for a local model. Always on for cloud providers. */
+    /** Old setting (preview for local models), no longer used. */
     previewLocal: boolean;
+    /** Show what will be sent, and wait for Send, before every request. Off by default. */
+    preview: boolean;
     /** "Hide AI everywhere": no hints, no menu items, no What's new card. */
     hidden: boolean;
     whatsNewSeen: boolean;
@@ -47,6 +49,7 @@ const DEFAULTS: AiConfig = {
     keys: {},
     localOnly: false,
     previewLocal: false,
+    preview: false,
     hidden: false,
     whatsNewSeen: false,
     ctrlIHintOff: false,
@@ -96,7 +99,7 @@ function publicStatus() {
         localUrl: cfg.localUrl,
         hasKey: { anthropic: !!cfg.keys.anthropic, openai: !!cfg.keys.openai, local: !!cfg.keys.local },
         localOnly: cfg.localOnly,
-        previewLocal: cfg.previewLocal,
+        preview: cfg.preview,
         hidden: cfg.hidden,
         whatsNewSeen: cfg.whatsNewSeen,
         ctrlIHintOff: cfg.ctrlIHintOff,
@@ -320,7 +323,7 @@ function prepareFollowUp(f: { threadId: string; question: string }) {
         destination: destinationOf(provider, local),
         local,
         model: provider.model,
-        needsPreview: !local || cfg.previewLocal,
+        needsPreview: cfg.preview,
         followUp: true,
     };
 }
@@ -372,7 +375,7 @@ async function prepare(args: PrepareArgs) {
         destination: destinationOf(provider, local),
         local,
         model: provider.model,
-        needsPreview: !local || cfg.previewLocal,
+        needsPreview: cfg.preview,
     };
 }
 
@@ -482,7 +485,7 @@ export function setupAiHandlers() {
             });
             if (!ok) throw new Blocked('The address wasn’t changed.');
         }
-        const allowed: (keyof AiConfig)[] = ['enabled', 'provider', 'previewLocal', 'hidden', 'whatsNewSeen', 'ctrlIHintOff', 'openaiUrl', 'localUrl'];
+        const allowed: (keyof AiConfig)[] = ['enabled', 'provider', 'preview', 'hidden', 'whatsNewSeen', 'ctrlIHintOff', 'openaiUrl', 'localUrl'];
         for (const k of allowed) if (k in patch) (cfg as any)[k] = (patch as any)[k];
         if (patch.models) for (const [k, v] of Object.entries(patch.models)) (cfg.models as any)[k] = String(v || '').trim() || undefined;
         if (!['anthropic', 'openai', 'local'].includes(cfg.provider)) cfg.provider = 'anthropic';

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session, nativeTheme } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session, nativeTheme, Menu } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { setupSSHHandlers } from './services/ssh';
@@ -176,8 +176,11 @@ async function createWindow() {
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true,
+            // No developer tools in a released build, from any shortcut or menu
+            devTools: !app.isPackaged,
         },
     });
+
 
     // Show once the first frame is ready. ready-to-show is not reliable on Wayland
     // (a window that was never mapped may never paint its first frame), so the
@@ -351,6 +354,9 @@ async function askBeforeClosing() {
 }
 
 app.on('ready', () => {
+    // No default menu: it binds Ctrl+R / Ctrl+Shift+R to reload and Ctrl+Shift+I to developer
+    // tools. macOS keeps the App, Edit and Window menus, which copy, paste and quit need there.
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     // Clipboard for the app's page; every other permission (camera, location...) is refused
     const allowed = new Set(['clipboard-read', 'clipboard-sanitized-write']);
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => cb(allowed.has(permission) && fromApp(details.requestingUrl || wc.getURL())));

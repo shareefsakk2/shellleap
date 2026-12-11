@@ -184,13 +184,16 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
                     <Sidebar />
                     <main className={clsx('flex-1 min-w-0 flex flex-col overflow-hidden relative bg-canvas rounded-xl border border-line', sidebarPosition === 'right' ? 'ml-2' : 'mr-2')}>
                         {/* Persistent session layer: never unmounted, so connections survive navigation */}
-                        <div className={clsx('absolute inset-0 z-0 flex flex-col', isHome ? 'visible' : 'invisible pointer-events-none')}>
+                        <div className={clsx('absolute inset-0 z-0 flex flex-col', isHome ? 'visible animate-fade' : 'invisible pointer-events-none')}>
                             <SessionWorkspace visible={isHome} />
                         </div>
 
                         {/* Page layer (Hosts, Keychain, Settings) */}
                         <div className={clsx('absolute inset-0 flex flex-col', isHome ? 'z-10 pointer-events-none' : 'z-20 bg-canvas')}>
-                            <Suspense fallback={null}>{children}</Suspense>
+                            {/* Keyed by route so each page switch plays a short entrance */}
+                            <div key={pathname} className={clsx('flex-1 min-h-0 flex flex-col', !isHome && 'animate-page')}>
+                                <Suspense fallback={null}>{children}</Suspense>
+                            </div>
                         </div>
                     </main>
                 </div>

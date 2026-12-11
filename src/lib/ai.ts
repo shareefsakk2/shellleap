@@ -21,7 +21,7 @@ export interface AiStatus {
     localUrl?: string;
     hasKey?: Record<ProviderKind, boolean>;
     localOnly?: boolean;
-    previewLocal?: boolean;
+    preview?: boolean;
     hidden?: boolean;
     whatsNewSeen?: boolean;
     ctrlIHintOff?: boolean;
