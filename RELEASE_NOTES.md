@@ -1,3 +1,10 @@
+# ShellLeap 1.1.1
+
+## Fixed
+
+- Icons in buttons now sit level with their labels.
+- The search box on the Hosts page is the same height as the buttons beside it, and its / shortcut hint sits at the right edge.
+
 # ShellLeap 1.1.0
 
 ShellLeap 1.1 adds optional AI help, using your own API key or a model on your own computer. It also lets coding agents such as Claude Code use your saved servers, without ever seeing a password or key. AI is off until you turn it on.
