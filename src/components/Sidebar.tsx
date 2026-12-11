@@ -15,7 +15,7 @@ import { ConfirmDialog } from './ui';
 import { StatusDot } from './StatusDot';
 import clsx from 'clsx';
 
-const DEFAULT_WIDTH = 220;
+const DEFAULT_WIDTH = 240;
 /** Dragging narrower than this collapses the sidebar to the icon rail. */
 const COLLAPSE_AT = SIDEBAR_MIN - 60;
 
@@ -104,12 +104,14 @@ export function Sidebar() {
     const itemClass = (active: boolean) =>
         clsx(
             'relative flex items-center gap-3 h-10 rounded-lg text-[15px] transition-colors',
-            showLabels ? 'px-3' : 'justify-center',
+            showLabels ? 'px-3.5' : 'justify-center',
             active ? 'bg-raised text-fg font-medium shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg hover:bg-raised/60'
         );
     /** A short bar on the inner edge marks the page you are on. */
     const marker = (active: boolean) =>
-        active && <span aria-hidden className={clsx('absolute top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent', onRight ? '-right-2' : '-left-2')} />;
+        active && <span aria-hidden className={clsx('absolute top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent', onRight ? (showLabels ? '-right-3' : '-right-1.5') : showLabels ? '-left-3' : '-left-1.5')} />;
+    /** Roomier sides with labels; the icon rail (52px) keeps its 40px buttons centred. */
+    const pad = showLabels ? 'px-3' : 'px-1.5';
     const iconButton = 'h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-raised/60 transition-colors';
     const kbd = 'rounded border border-line px-1.5 py-px text-[11px] leading-4 text-subtle font-sans';
 
@@ -122,23 +124,23 @@ export function Sidebar() {
             style={{ width }}
         >
             {/* Search: the command palette, for anyone who doesn't know Ctrl+K yet */}
-            <div className="px-2 pt-4">
+            <div className={clsx('pt-5', pad)}>
                 <button
                     onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-                    title={showLabels ? undefined : 'Search and connect (Ctrl+K)'}
+                    title={showLabels ? undefined : 'Search and connect (Ctrl+Shift+P)'}
                     aria-label="Search and connect"
                     className={clsx(
-                        'w-full flex items-center gap-2.5 h-9 rounded-lg border border-line text-[14px] text-subtle hover:text-fg hover:border-line-strong transition-colors',
+                        'w-full flex items-center gap-2.5 h-10 rounded-lg border border-line text-[14px] text-subtle hover:text-fg hover:border-line-strong transition-colors',
                         showLabels ? 'px-3' : 'justify-center'
                     )}
                 >
                     <Search size={15} className="shrink-0" />
                     {showLabels && <span className="flex-1 text-left truncate">Search</span>}
-                    {showLabels && <kbd className={kbd}>Ctrl K</kbd>}
+                    {showLabels && <kbd className={kbd}>Ctrl Shift P</kbd>}
                 </button>
             </div>
 
-            <nav className="flex flex-col gap-0.5 px-2 pt-3 pb-2" aria-label="Main">
+            <nav className={clsx('flex flex-col gap-1 pt-4 pb-3', pad)} aria-label="Main">
                 {nav.map(({ href, label, icon: Icon, badge }) => {
                     const active = isActive(href);
                     return (
@@ -155,11 +157,11 @@ export function Sidebar() {
             {/* Open sessions, so any tab is one click away from any page */}
             {showLabels && sessions.length > 0 && (
                 <div className="flex-1 min-h-0 flex flex-col mt-1 border-t border-line">
-                    <div className="flex items-center px-5 pt-3 pb-1.5 text-xs font-medium text-subtle">
+                    <div className="flex items-center px-6 pt-4 pb-2 text-xs font-medium text-subtle">
                         <span className="flex-1">Open sessions</span>
                         <span className="tabular-nums">{sessions.length}</span>
                     </div>
-                    <div className="flex-1 overflow-y-auto px-2 pb-2 flex flex-col gap-0.5">
+                    <div className="flex-1 overflow-y-auto px-3 pb-3 flex flex-col gap-1">
                         {sessions.map((s) => {
                             const active = isActive('/') && s.id === activeSessionId;
                             const host = hosts.find((h) => h.id === s.hostId);
@@ -174,7 +176,7 @@ export function Sidebar() {
                                     }}
                                     title={`${s.type === 'ssh' ? 'SSH' : s.type === 'sftp' ? 'SFTP' : 'Local terminal'}${where ? ` on ${where}` : ''}`}
                                     className={clsx(
-                                        'w-full flex items-center gap-3 py-1.5 px-3 rounded-lg text-left transition-colors',
+                                        'w-full flex items-center gap-3 py-2 px-3.5 rounded-lg text-left transition-colors',
                                         active ? 'bg-raised text-fg shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg hover:bg-raised/60'
                                     )}
                                 >
@@ -195,7 +197,7 @@ export function Sidebar() {
                 </div>
             )}
 
-            <div className={clsx('mt-auto p-2 flex gap-1 border-t border-line', showLabels ? 'items-center' : 'flex-col items-center')}>
+            <div className={clsx('mt-auto py-3 flex gap-1 border-t border-line', pad, showLabels ? 'items-center' : 'flex-col items-center')}>
                 <Link href="/settings/" className={clsx(itemClass(isActive('/settings/')), showLabels ? 'flex-1' : 'w-10')} title={showLabels ? undefined : 'Settings'}>
                     {marker(isActive('/settings/'))}
                     <Settings size={18} className="shrink-0" />

@@ -94,7 +94,7 @@ const defaultSettings: AppSettings = {
     appearance: {
         theme: 'system',
         sidebarPosition: 'left',
-        sidebarWidth: 220,
+        sidebarWidth: 240,
         sidebarCollapsed: false,
     },
     behavior: {
