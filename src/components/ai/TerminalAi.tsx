@@ -166,7 +166,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 icon: <ClipboardPaste size={14} />,
                 shortcut: 'Ctrl+Shift+V',
                 onSelect: async () => {
-                    const t = await navigator.clipboard.readText().catch(() => '');
+                    const t = await navigator.clipboard.readText().catch(() => ''); // clipboard unavailable: nothing to paste
                     if (t) paste(t);
                     focusTerm();
                 },
@@ -291,7 +291,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             variant="ghost"
                             onClick={() => {
                                 setHint(false);
-                                configure({ ctrlIHintOff: true }).catch(() => {});
+                                configure({ ctrlIHintOff: true }).catch((e) => console.warn('[AI] Could not save the hint setting:', (e as Error)?.message));
                                 focusTerm();
                             }}
                         >
@@ -379,7 +379,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 raised={bar}
                 // Straight to the shell; the main process only adds it to the redactor
                 onSecret={(value, enter) => {
-                    aiCall('ai-remember-secret', { value }).catch(() => {});
+                    // Never log the value itself
+                    aiCall('ai-remember-secret', { value }).catch((e) => console.warn('[AI] Could not add the typed secret to the redactor:', (e as Error)?.message));
                     sendInput(sessionId, value + (enter ? '\r' : ''));
                     if (enter) focusTerm();
                 }}

@@ -151,7 +151,7 @@ async function secretKinds(buf: Buffer, ctx: Ctx): Promise<string[]> {
 }
 
 async function statOf(s: SFTPWrapper, real: string): Promise<Stats | null> {
-    return p<Stats>((cb) => s.lstat(real, cb)).catch(() => null);
+    return p<Stats>((cb) => s.lstat(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
 }
 
 /**
@@ -185,16 +185,16 @@ async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, keep?: { 
             off += n;
         }
     } catch (e) {
-        await p<void>((cb) => s.close(handle, cb)).catch(() => undefined);
-        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined);
+        await p<void>((cb) => s.close(handle, cb)).catch(() => undefined); // cleanup: the write error is what matters
+        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the write error is what matters
         throw sftpError(e, tmp);
     }
-    await p<void>((cb) => s.close(handle, cb)).catch(() => undefined);
-    if (mode !== undefined) await p<void>((cb) => s.chmod(tmp, mode, cb)).catch(() => undefined);
+    await p<void>((cb) => s.close(handle, cb)).catch((e) => console.warn('[Agents] Closing the temporary file failed:', tmp, e?.message));
+    if (mode !== undefined) await p<void>((cb) => s.chmod(tmp, mode, cb)).catch((e) => console.warn('[Agents] Could not keep the file mode:', real, e?.message));
     // Keep the owner when the login may (root, or the owner itself); otherwise the file becomes the login's
-    if (keep?.uid !== undefined && keep.gid !== undefined) await p<void>((cb) => s.chown(tmp, keep.uid!, keep.gid!, cb)).catch(() => undefined);
+    if (keep?.uid !== undefined && keep.gid !== undefined) await p<void>((cb) => s.chown(tmp, keep.uid!, keep.gid!, cb)).catch(() => undefined); // expected to fail unless root or the owner
     await renameOver(s, tmp, real).catch(async (e) => {
-        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined);
+        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the rename error is what matters
         throw sftpError(e, real);
     });
 }
@@ -372,8 +372,8 @@ export const CHANGE_TOOLS: Tool[] = [
             await sameTarget(ctx, a.path, { real, exists });
             if (exists) {
                 // Someone else may have saved it meanwhile: don't overwrite what the diff didn't show
-                const now = await files.readRange(s, real, 0, MAX_WRITE + 1).catch(() => null);
-                if (!now || now.toString('utf8') !== old) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was written; read it again and retry.`);
+                const now = await files.readRange(s, real, 0, MAX_WRITE + 1).catch((e) => Promise.reject(sftpError(e, real)));
+                if (now.toString('utf8') !== old) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was written; read it again and retry.`);
             }
             await replaceFile(s, real, Buffer.from(content, 'utf8'), keep);
             return { path: real, changed: true, created: !exists, bytes: Buffer.byteLength(content) };
@@ -694,7 +694,7 @@ export const CHANGE_TOOLS: Tool[] = [
             const plan: { p: string; dir: boolean }[] = [];
             if (st.isDirectory()) {
                 if (!a.recursive) {
-                    const list = await p<any[]>((cb) => s.readdir(target, cb)).catch(() => []);
+                    const list = await p<any[]>((cb) => s.readdir(target, cb)).catch((e) => Promise.reject(sftpError(e, target)));
                     if (list.length) throw new ToolRefused(`${target} isn’t empty. Pass recursive: true to delete it with its contents.`);
                     plan.push({ p: target, dir: true });
                 } else {

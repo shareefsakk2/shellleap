@@ -101,7 +101,7 @@ async function withSession(id: string, op: (session: SftpSession) => Promise<any
     if (!session) return NO_SESSION;
     const running = op(session);
     // If the link dies mid-operation the library may never settle the call
-    running.catch(() => {});
+    running.catch(() => {}); /* handled by the race below; this only stops an unhandled rejection */
     try {
         return await Promise.race([
             running,
@@ -249,7 +249,7 @@ async function runTransfer(opts: {
         if (!transfer.signal.aborted) throw err;
         // Let the handle close first, or the file could be re-created after we delete it
         await closed(writer);
-        if (session.alive) await removePartial().catch(() => {});
+        if (session.alive) await removePartial().catch(() => {}); /* best effort: the file may never have been created */
         return CANCELLED;
     }
 }
@@ -505,7 +505,7 @@ export function setupSFTPHandlers() {
                 });
             });
             // Don't leave a half-written file behind (a cancel has already removed it)
-            if (!result.success && !result.cancelled && created) await unlink(localPath).catch(() => {});
+            if (!result.success && !result.cancelled && created) await unlink(localPath).catch(() => {}); /* best effort: the transfer error is what gets reported */
             finishTransfer(result, send, total);
             return result;
         } finally {

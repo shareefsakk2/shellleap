@@ -42,6 +42,6 @@ let subscribed = false;
 export function subscribeUpdates() {
     if (subscribed || typeof window === 'undefined' || !window.electron) return;
     subscribed = true;
-    useUpdates.getState().refresh().catch(() => {});
+    useUpdates.getState().refresh().catch(() => {}); /* the update-state event below fills it in */
     window.electron.on('update-state', (_e: any, state: UpdateState) => useUpdates.setState({ state }));
 }

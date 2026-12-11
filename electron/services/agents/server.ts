@@ -163,7 +163,8 @@ async function handleMessage(c: Conn, msg: any) {
             try {
                 const r = await callTool(c.agentId!, c.id, name, params?.arguments ?? {}, ctl.signal);
                 if (!c.cancelled.has(id)) reply(c, id, { content: [{ type: 'text', text: r.text }], isError: r.isError });
-            } catch {
+            } catch (e) {
+                console.warn('[Agents] Tool failed:', name, (e as Error)?.message);
                 if (!c.cancelled.has(id)) reply(c, id, { content: [{ type: 'text', text: 'ShellLeap could not run that tool.' }], isError: true });
             } finally {
                 c.cancelled.delete(id);
@@ -242,7 +243,7 @@ function accept(sock: net.Socket) {
                 fail(c, null, -32700, 'Parse error');
                 continue;
             }
-            handleMessage(c, msg).catch(() => undefined);
+            handleMessage(c, msg).catch((e) => console.warn('[Agents] Request failed:', (e as Error)?.message));
         }
     });
     sock.on('close', () => drop(c));

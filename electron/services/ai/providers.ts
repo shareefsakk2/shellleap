@@ -119,7 +119,7 @@ async function openaiCompatible(cfg: ProviderConfig, req: CompleteRequest): Prom
         if (e?.name === 'AbortError') throw new ProviderError('Cancelled');
         throw new ProviderError(`Could not reach ${new URL(url).host}${/redirect/i.test(String(e?.cause?.message || e?.message)) ? ' (it tried to redirect, which is not allowed)' : ''}.`);
     }
-    const body: any = await res.json().catch(() => null);
+    const body: any = await res.json().catch(() => null); // not JSON: the status text below explains it
     if (!res.ok) {
         const msg = body?.error?.message || body?.message || res.statusText;
         if (res.status === 401 || res.status === 403) throw new ProviderError(`The server rejected the API key (${res.status}).`);

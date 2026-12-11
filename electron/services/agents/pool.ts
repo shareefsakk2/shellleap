@@ -200,6 +200,7 @@ export async function sftp(agentId: string, hostId: string): Promise<SFTPWrapper
     c.lastUsed = Date.now();
     if (!c.sftp) {
         c.sftp = new Promise((resolve, reject) => c.client.sftp((err, s) => (err ? reject(new Error(`SFTP is not available on this server: ${err.message}`)) : resolve(s))));
+        // The caller gets the rejection; clearing the cache lets the next call try again
         c.sftp.catch(() => (c.sftp = undefined));
     }
     return c.sftp;

@@ -172,7 +172,7 @@ export function deriveVaultKey(salt: Buffer): Buffer | null {
 }
 
 function clearLockedFlag() {
-    try { fs.rmSync(LOCKED_FLAG_PATH, { force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(LOCKED_FLAG_PATH, { force: true }); } catch { /* best effort: a stale flag only means asking for the password */ }
 }
 
 /**
@@ -239,7 +239,7 @@ export function setupStorageHandlers() {
 
             masterPassword = password;
             clearLockedFlag();
-            unlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+            unlockListeners.forEach((fn) => { try { fn(); } catch (e) { console.error('[Security] unlock listener:', e); } });
             return { success: true };
         } else {
             // Verify existing (Internal/Fallback)
@@ -254,7 +254,7 @@ export function setupStorageHandlers() {
                 // Unlocked by hand: remember it for next time, and let the stores read again
                 remember(password);
                 unreadable.clear();
-                unlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+                unlockListeners.forEach((fn) => { try { fn(); } catch (e) { console.error('[Security] unlock listener:', e); } });
 
                 return { success: true };
             }

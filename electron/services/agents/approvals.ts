@@ -132,7 +132,7 @@ export function ask(q: Question): Promise<boolean> {
     };
     // One dialog at a time
     const p = queue.then(run, run);
-    queue = p.catch(() => undefined);
+    queue = p.catch(() => undefined); // the caller gets the rejection from p; the queue just moves on
     return p;
 }
 
@@ -164,7 +164,7 @@ export function choose(q: { title: string; message: string; detail: string; butt
         }
     };
     const p = queue.then(run, run);
-    queue = p.catch(() => undefined);
+    queue = p.catch(() => undefined); // the caller gets the rejection from p; the queue just moves on
     return p;
 }
 

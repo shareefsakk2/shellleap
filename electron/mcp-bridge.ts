@@ -28,7 +28,7 @@ function offline(reason: string) {
                     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32002, message: reason } }) + '\n');
                 }
             } catch {
-                /* ignore */
+                /* not a JSON-RPC line: nothing to answer */
             }
         }
         if (buf.length > 1024 * 1024) buf = '';

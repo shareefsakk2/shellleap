@@ -18,7 +18,7 @@ export function AiWhatsNew() {
 
     if (!status?.unlocked || status.whatsNewSeen || status.enabled) return null;
 
-    const seen = () => configure({ whatsNewSeen: true }).catch(() => {});
+    const seen = () => configure({ whatsNewSeen: true }).catch((e) => console.warn('[AI] Could not save that the notice was seen:', (e as Error)?.message));
 
     return (
         <div className="fixed right-4 bottom-10 z-50 w-[360px] rounded-xl bg-overlay border border-line-strong shadow-pop p-4 animate-rise" role="status">

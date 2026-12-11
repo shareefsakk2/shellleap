@@ -62,7 +62,7 @@ export function StatusBar() {
     const agentNames = [...new Set(agentConns.map((c) => c.name))];
 
     useEffect(() => {
-        window.electron?.invoke('get-app-version').then((v: string) => setAppVersion(v)).catch(() => {});
+        window.electron?.invoke('get-app-version').then((v: string) => setAppVersion(v)).catch(() => {}); /* optional: the version just stays hidden */
     }, []);
 
     // Tick the connection timer only while something is connected
@@ -142,7 +142,7 @@ export function StatusBar() {
                     <span className="flex items-center gap-2 text-fg" title={`Connected: ${agentNames.join(', ')}${agents?.streams ? `\n${agents.streams} log ${agents.streams === 1 ? 'stream' : 'streams'} open` : ''}`}>
                         <Bot size={12} className="text-success" />
                         {agentNames.length === 1 ? `${agentNames[0]} connected` : `${agentNames.length} agents connected`}
-                        <button className="rounded px-1.5 text-danger hover:bg-danger/10" onClick={() => actAgents('agents-stop-all').catch(() => {})}>
+                        <button className="rounded px-1.5 text-danger hover:bg-danger/10" onClick={() => actAgents('agents-stop-all').catch((e) => console.warn('[Agents] Stop all failed:', (e as Error)?.message))}>
                             Stop all
                         </button>
                     </span>

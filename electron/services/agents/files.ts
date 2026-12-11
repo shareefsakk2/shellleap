@@ -86,7 +86,7 @@ export async function checkedEntry(agentId: string, hostId: string, path: string
     const check = (x: string) => changeRisk(x, unblocked.includes(x));
     const r = check(real);
     if (!r.refuse && st.isSymbolicLink()) {
-        const target = await p<string>((cb) => s.realpath(real, cb)).catch(() => null);
+        const target = await p<string>((cb) => s.realpath(real, cb)).catch(() => null); // dangling link: only the link itself is checked
         if (target) r.refuse = check(target).refuse;
     }
     if (r.refuse) throw new PathRefused(`Refused: ${r.refuse}.`);

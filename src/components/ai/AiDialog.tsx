@@ -231,6 +231,9 @@ function FollowUp({ onAsk, onSecret }: { onAsk?: (q: string) => void; onSecret?:
     );
 }
 
+/** Cleanup after the panel moved on has no one to show an error to: log why it failed. */
+const warnFailed = (what: string) => (e: unknown) => console.warn(`[AI] Could not ${what}:`, (e as Error)?.message);
+
 export function AiDialog({ request, title, onClose, onInsert, onApplied, direct, onSecret, onHide, raised }: Props) {
     const [step, setStep] = useState<Step>({ at: 'preparing' });
     const [saved, setSaved] = useState(false);
@@ -259,7 +262,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         try {
             const r = await aiCall<RunResult>('ai-run', { id: p.id });
             if (requestRef.current !== forRequest || genRef.current !== gen) {
-                if (r.kind === 'edit') aiCall('ai-discard-edit', { editId: r.editId }).catch(() => {});
+                if (r.kind === 'edit') aiCall('ai-discard-edit', { editId: r.editId }).catch(warnFailed('discard the edit'));
                 return;
             }
             idRef.current = null;
@@ -286,7 +289,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         setSaved(false);
         aiCall<Prepared>('ai-prepare', req)
             .then((p) => {
-                if (!live()) return void aiCall('ai-cancel', { id: p.id }).catch(() => {});
+                if (!live()) return void aiCall('ai-cancel', { id: p.id }).catch(warnFailed('cancel the request'));
                 idRef.current = p.id;
                 if (p.needsPreview) setStep({ at: 'preview', p });
                 else run(p, gen);
@@ -295,7 +298,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         return () => {
             if (live()) genRef.current++;
             // Closed or replaced while waiting: stop the request in the main process
-            if (idRef.current) aiCall('ai-cancel', { id: idRef.current }).catch(() => {});
+            if (idRef.current) aiCall('ai-cancel', { id: idRef.current }).catch(warnFailed('cancel the request'));
             idRef.current = null;
         };
     };
@@ -313,7 +316,7 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         return () => {
             stopRef.current?.();
             stopRef.current = null;
-            if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(() => {});
+            if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(warnFailed('discard the edit'));
             editRef.current = null;
         };
     }, [request]);
@@ -346,8 +349,8 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
 
 
     const close = () => {
-        if (idRef.current) aiCall('ai-cancel', { id: idRef.current }).catch(() => {});
-        if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(() => {});
+        if (idRef.current) aiCall('ai-cancel', { id: idRef.current }).catch(warnFailed('cancel the request'));
+        if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(warnFailed('discard the edit'));
         idRef.current = null;
         editRef.current = null;
         onClose();
