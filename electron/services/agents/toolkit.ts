@@ -4,7 +4,7 @@ import { hostsAndGroups, knownSecrets, VaultHost } from '../ai/vault';
 import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
-import { AgentRecord, registry, GrantTier } from './registry';
+import { AgentRecord, registry, GrantTier, approvalOf } from './registry';
 import { ask, fitsOnScreen, visible } from './approvals';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
@@ -120,6 +120,13 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     // A window taller than the screen hides its end and its buttons: what isn't seen isn't approved
     if (!fitsOnScreen(c.message, `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`))
         throw new ToolRefused('This is too long to show the person in one approval window. Split it up; for a long script, write it to a file with write_file and run the file.');
+    // The person chose fewer windows: the access level for this host still decides what may run
+    const mode = approvalOf(ctx.agent);
+    if (mode === 'never' || (mode === 'destructive' && !c.danger)) {
+        audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (setting): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
+        requireTier(ctx.agent, host, c.need);
+        return;
+    }
     const hash = crypto.createHash('sha256').update(c.what).digest('hex').slice(0, 32);
     const ok = await ask({
         key: `act:${ctx.agent.id}:${host.id}:${hash}`,

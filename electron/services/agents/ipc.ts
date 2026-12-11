@@ -5,7 +5,7 @@ import { dataDir, isVaultUnlocked, passwordWaitMs, verifyMasterPassword, onVault
 import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
-import { addAgent, registry, update, GrantTier, AgentRecord } from './registry';
+import { addAgent, registry, update, GrantTier, AgentRecord, APPROVAL_STRICTNESS, ChangeApproval, approvalOf, isApproval } from './registry';
 import { ask, forgetApprovals } from './approvals';
 import { effectiveTier } from './tools';
 import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
@@ -93,6 +93,7 @@ function status() {
             lastUsedAt: a.lastUsedAt,
             revokedAt: a.revokedAt,
             defaultTier: a.defaultTier,
+            approval: approvalOf(a),
             grants: Object.fromEntries(hosts.map((h) => [h.id, { ...(a.grants[h.id] ?? {}), effective: effectiveTier(a, h, groups) }])),
         })),
         hosts: hosts.map((h) => ({ id: h.id, label: h.label, address: h.address, production: isProduction(h, groups), policy: dataPolicy(h, groups) })),
@@ -151,14 +152,29 @@ export function setupAgentHandlers() {
         audit({ actor: 'person', action: on ? 'agents:enable' : 'agents:disable', decision: 'allowed' });
     });
 
-    handle('agents-pair', ({ name, password }) => {
+    // Fewer approval windows weakens protection, so loosening asks for the master password
+    handle('agents-set-approval', ({ agentId, mode, password }) => {
+        if (!isApproval(mode)) throw new Refused('Unknown setting');
+        const a = registry().agents.find((x) => x.id === agentId && !x.revokedAt);
+        if (!a) throw new Refused('No such agent');
+        if (APPROVAL_STRICTNESS[mode as ChangeApproval] < APPROVAL_STRICTNESS[approvalOf(a)]) requirePassword(password, 'approval');
+        update((r) => {
+            const x = r.agents.find((y) => y.id === agentId);
+            if (x) x.approval = mode;
+        });
+        forgetApprovals(`act:${agentId}:`);
+        audit({ actor: 'person', action: 'agents:approval', detail: `${a.name}: ${mode}`, decision: 'allowed' });
+    });
+
+    handle('agents-pair', ({ name, password, approval }) => {
         requirePassword(password, 'pair');
+        const mode: ChangeApproval = isApproval(approval) ? approval : 'every';
         if (!registry().enabled) throw new Refused('Turn on agent access first.');
         const label = String(name || '').trim();
         if (!label) throw new Refused('Give the agent a name, like “Claude Code on laptop”.');
         if (registry().agents.some((a) => !a.revokedAt && a.name.toLowerCase() === label.toLowerCase())) throw new Refused('An agent with that name is already paired.');
-        const { agent, token } = addAgent(label);
-        audit({ actor: 'person', action: 'agents:pair', detail: agent.name, decision: 'allowed' });
+        const { agent, token } = addAgent(label, mode);
+        audit({ actor: 'person', action: 'agents:pair', detail: `${agent.name} (approval: ${mode})`, decision: 'allowed' });
         return { agentId: agent.id, token, setup: setup(token) };
     });
 
@@ -202,7 +218,7 @@ export function setupAgentHandlers() {
             const words: Record<number, [string, string, string]> = {
                 0: ['see', `It will see ${host.label} in its host list (name, address, user and port). It can’t read anything on the server.`, 'Allow'],
                 1: ['read from', `It will be able to list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} without asking you first. It can’t change anything.`, 'Allow reading'],
-                2: ['make changes on', `It can ask to run commands, edit files, transfer files, open port forwards and type in your ${host.label} terminals. You approve each change in a window like this one. Reading needs no approval.`, 'Allow changes'],
+                2: ['make changes on', `It can ask to run commands, edit files, transfer files, open port forwards and type in your ${host.label} terminals. Changes ask you in a window like this one, unless you chose otherwise for this agent in Settings. Reading needs no approval.`, 'Allow changes'],
                 3: ['delete and run destructive commands on', `It can ask to delete files and run commands that can’t be undone on ${host.label}. Each one is shown to you in red and asked every time. Reading needs no approval.`, 'Allow destructive'],
             };
             const [verb, detail, label] = words[Math.max(0, want)];

@@ -3,7 +3,7 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { readStore, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
 import { readRemoteText, sftpTarget, writeRemoteText } from '../sftp';
-import { openShells } from '../ssh';
+import { openShells, shellOs } from '../ssh';
 import { isLocalShell } from '../pty';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy, deniedReason, normalizeLocalUrl } from './policy';
@@ -35,6 +35,8 @@ export interface AiConfig {
     previewLocal: boolean;
     /** Show what will be sent, and wait for Send, before every request. Off by default. */
     preview: boolean;
+    /** AI tasks: which commands wait for a yes. Default 'dangerous'; 'never' needs the master password. */
+    taskApproval: 'every' | 'dangerous' | 'never';
     /** "Hide AI everywhere": no hints, no menu items, no What's new card. */
     hidden: boolean;
     whatsNewSeen: boolean;
@@ -51,6 +53,7 @@ const DEFAULTS: AiConfig = {
     localOnly: false,
     previewLocal: false,
     preview: false,
+    taskApproval: 'dangerous',
     hidden: false,
     whatsNewSeen: false,
     ctrlIHintOff: false,
@@ -104,6 +107,7 @@ function publicStatus() {
         hasKey: { anthropic: !!cfg.keys.anthropic, openai: !!cfg.keys.openai, local: !!cfg.keys.local },
         localOnly: cfg.localOnly,
         preview: cfg.preview,
+        taskApproval: cfg.taskApproval,
         hidden: cfg.hidden,
         whatsNewSeen: cfg.whatsNewSeen,
         ctrlIHintOff: cfg.ctrlIHintOff,
@@ -236,8 +240,22 @@ export function gate(hostId: string | undefined) {
 /** The last n characters, starting at a line, so nothing is cut mid-way (a [REDACTED] marker included). */
 const clipLines = (s: string, n: number) => (s.length > n ? s.slice(s.indexOf('\n', s.length - n) + 1 || s.length - n) : s);
 
-function frame(purpose: Purpose, text: string, request?: string, hostLabel?: string): string {
-    const where = hostLabel ? `Server: ${hostLabel}\n` : 'Shell on the user’s own computer\n';
+/** The OS and shell of the local computer, so a command for a local shell uses the right dialect. */
+export function localOsHint(): string {
+    switch (process.platform) {
+        case 'win32':
+            return 'Windows — PowerShell';
+        case 'darwin':
+            return 'macOS — zsh';
+        case 'linux':
+            return 'Linux — bash';
+        default:
+            return process.platform;
+    }
+}
+
+function frame(purpose: Purpose, text: string, request?: string, place?: string): string {
+    const where = (place ?? 'Shell on the user’s own computer') + '\n';
     switch (purpose) {
         case 'command':
             return `${where}Request: ${request ?? ''}${text ? `\n<context>\n${text}\n</context>` : ''}`;
@@ -374,7 +392,13 @@ async function prepare(args: PrepareArgs) {
         throw new Blocked('This file contains secrets, so ShellLeap won’t send it for editing. Edit it by hand, or remove the secrets first.');
     }
     const request = args.request ? redact(String(args.request).slice(0, 2000), secrets).text : undefined;
-    const userText = frame(purpose, red.text, request, host?.label);
+    // Tell the model the OS/shell it's targeting, so the command is in the right dialect. For a
+    // remote host the OS is detected on connect (undefined until then); for a local shell it's ours.
+    const sessionId = String(args.sessionId ?? args.file?.sessionId ?? '');
+    const place = host
+        ? `Server: ${host.label}${shellOs(sessionId) ? ` (${shellOs(sessionId)})` : ''}`
+        : `Shell on the user’s own computer (${localOsHint()})`;
+    const userText = frame(purpose, red.text, request, place);
     const p: Prepared = {
         id: randomUUID(),
         purpose,
@@ -542,6 +566,17 @@ export function setupAiHandlers() {
         cfg.localOnly = !!on;
         saveConfig(cfg);
         audit({ actor: 'You', action: 'settings:local-only', decision: 'info', detail: on ? 'on' : 'off' });
+        return { status: publicStatus() };
+    });
+
+    // Fewer approval windows weakens protection: "never" asks for the master password
+    handle('ai-set-task-approval', ({ mode, password }: { mode: AiConfig['taskApproval']; password?: string }) => {
+        if (!['every', 'dangerous', 'never'].includes(mode)) throw new Blocked('Unknown setting');
+        const cfg = aiConfig();
+        if (mode === 'never' && cfg.taskApproval !== 'never' && !verifyMasterPassword(String(password || ''))) throw new Blocked('That master password is incorrect.');
+        cfg.taskApproval = mode;
+        saveConfig(cfg);
+        audit({ actor: 'You', action: 'settings:task-approval', decision: 'info', detail: mode });
         return { status: publicStatus() };
     });
 

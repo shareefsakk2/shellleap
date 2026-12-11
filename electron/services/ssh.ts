@@ -37,6 +37,8 @@ interface SshSession {
     closed?: boolean;
     /** Where it is connected, as the main process saw it (for agent terminal tools). */
     target?: { address: string; port: number; username: string; label?: string; agentForward?: boolean };
+    /** The remote OS, detected once after the shell opens (for OS-correct AI commands). */
+    os?: string;
 }
 
 const sessions = new Map<string, SshSession>();
@@ -52,6 +54,48 @@ const BUFFER_LIMIT = 2 * 1024 * 1024;
 /** The person's open shell tabs, for agent terminal tools. */
 export function openShells(): { id: string; address: string; port: number; username: string; label?: string; agentForward?: boolean }[] {
     return [...sessions.entries()].filter(([, s]) => s.stream && !s.closed && s.target).map(([id, s]) => ({ id, ...s.target! }));
+}
+
+/** The detected remote OS of an open shell (e.g. "Linux", "macOS", "Windows"), when known. */
+export function shellOs(id: string): string | undefined {
+    return sessions.get(id)?.os;
+}
+
+/**
+ * Work out the remote OS once, so AI-written commands use the right shell dialect. Runs on a
+ * separate exec channel (not the interactive shell), best effort: if nothing answers, the OS
+ * stays unknown and the model falls back to inferring it from the terminal output.
+ */
+function detectRemoteOs(session: SshSession, id: string) {
+    const run = (cmd: string) =>
+        new Promise<string>((resolve) => {
+            let out = '';
+            try {
+                session.conn.exec(cmd, (err, stream) => {
+                    if (err || !stream) return resolve('');
+                    stream.on('data', (d: Buffer) => (out += d.toString()));
+                    stream.stderr?.on('data', () => {});
+                    stream.on('close', () => resolve(out));
+                    stream.on('error', () => resolve(''));
+                });
+            } catch {
+                resolve('');
+            }
+        });
+    void (async () => {
+        const u = (await run('uname -s')).trim();
+        let os: string | undefined;
+        if (/linux/i.test(u)) os = 'Linux';
+        else if (/darwin/i.test(u)) os = 'macOS';
+        else if (/bsd/i.test(u)) os = u.replace(/\s+.*$/, ''); // FreeBSD / OpenBSD / NetBSD
+        else if (/sunos/i.test(u)) os = 'Solaris';
+        else if (/aix/i.test(u)) os = 'AIX';
+        else if (!u) {
+            // No uname: likely Windows. cmd expands %OS% to "Windows_NT"; a POSIX shell prints it literally.
+            if (/windows_nt/i.test((await run('echo %OS%')).trim())) os = 'Windows';
+        }
+        if (os && sessions.get(id) === session && !session.closed) session.os = os;
+    })();
 }
 
 export function shellBuffer(id: string): string | null {
@@ -286,6 +330,7 @@ export function setupSSHHandlers() {
                 conn!.shell(window, shellOpts, (err, stream) => {
                     if (err) return reject(err);
                     session.stream = stream;
+                    if (!session.os) detectRemoteOs(session, id);
                     const pipe = new OutputPipe(`ssh-data-${id}`, sender, stream, BUFFER_LIMIT);
                     pipe.log = session.log;
                     session.pipe = pipe;

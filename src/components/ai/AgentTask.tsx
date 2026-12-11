@@ -6,7 +6,8 @@ import { Button, IconButton, cn } from '../ui';
 
 /**
  * Shows an AI task running in this tab. The loop runs in the main process: this panel
- * only watches it and can stop it. Each command is approved in a native window.
+ * only watches it and can stop it. A dangerous command (or every one, if the setting is on)
+ * is approved in a native window first.
  */
 
 interface Step {
@@ -19,7 +20,7 @@ interface Step {
 
 type Event =
     | { runId: string; type: 'thinking' | 'running'; step: number }
-    | { runId: string; type: 'propose'; step: number; command: string; danger: string | null }
+    | { runId: string; type: 'propose'; step: number; command: string; danger: string | null; ask?: boolean }
     | { runId: string; type: 'output'; step: number; text: string }
     | { runId: string; type: 'done'; text: string }
     | { runId: string; type: 'end'; reason: string };
@@ -37,7 +38,8 @@ export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goa
             if (ev.runId !== idRef.current) return;
             if (ev.type === 'done' || ev.type === 'end') {
                 setResult({ text: ev.type === 'done' ? ev.text : ev.reason, done: ev.type === 'done' });
-                setSteps((s) => s.filter((x) => x.command));
+                // A step still waiting or running when the task ends is over too: drop its status line
+                setSteps((s) => s.filter((x) => x.command).map((x) => (x.state === 'done' ? x : { ...x, state: 'done' as const })));
                 return;
             }
             setSteps((s) => {
@@ -45,7 +47,7 @@ export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goa
                 const cur = s.find((x) => x.n === ev.step) ?? { n: ev.step, state: 'thinking' as const };
                 const next: Step =
                     ev.type === 'propose'
-                        ? { ...cur, command: ev.command, danger: ev.danger, state: 'asking' }
+                        ? { ...cur, command: ev.command, danger: ev.danger, state: ev.ask === false ? 'running' : 'asking' }
                         : ev.type === 'output'
                           ? { ...cur, output: ev.text, state: 'done' }
                           : { ...cur, state: ev.type };

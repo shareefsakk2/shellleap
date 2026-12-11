@@ -220,21 +220,22 @@
 
       <section class="topic wrap" aria-labelledby="agent-mode-title">
         <div class="text">
-          <h2 id="agent-mode-title">Hand over a task, approve each step</h2>
-          <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command. ShellLeap shows it to you in a window, and it runs in your tab only if you click Run. Its output, with secrets taken out, goes back to the model for the next step.</p>
+          <h2 id="agent-mode-title">Hand over a task, approve the risky steps</h2>
+          <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command at a time and it runs in your tab, shown in the task panel as it goes. Its output, with secrets taken out, goes back to the model for the next step.</p>
           <ul class="points">
-            <li>Deny stops the task, and so does Stop, at any point.</li>
-            <li>Commands that delete files, format disks or restart the server are shown with a warning of what they do.</li>
+            <li>A command that deletes files, formats a disk or restarts the server waits for you: it runs only if you click Run it, and Deny stops the task.</li>
+            <li>Prefer to approve every command, or none at all? Pick “Every command” or “Full auto” under AI task approval in Settings.</li>
+            <li>Stop ends the task at any point.</li>
             <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
           </ul>
         </div>
-        <figure class="mock" aria-label="Illustration: a ShellLeap window titled AI wants to run a command. It asks: Run this in your web-01 terminal? The command is systemctl status nginx --no-pager. Below: Step 2 of up to 12. Deny stops the task. The buttons are Deny and Run.">
+        <figure class="mock" aria-label="Illustration: a ShellLeap window titled AI wants to run a destructive command. It asks: Run this in your web-01 terminal? The command is rm -rf /var/cache/nginx. Below: This deletes files recursively or by force. It can’t be undone. Step 3 of up to 12. Deny stops the task. The buttons are Deny and Run it.">
           <div class="mock-dialog" aria-hidden="true">
-            <p class="mock-dialog-title">AI wants to run a command</p>
+            <p class="mock-dialog-title">AI wants to run a destructive command</p>
             <p class="mock-dialog-msg">Run this in your web-01 terminal?</p>
-            <code class="mock-cmd">systemctl status nginx --no-pager</code>
-            <p class="mock-dialog-detail">Step 2 of up to 12. Deny stops the task.</p>
-            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Run</span></div>
+            <code class="mock-cmd">rm -rf /var/cache/nginx</code>
+            <p class="mock-dialog-detail">This deletes files recursively or by force. It can’t be undone. Step 3 of up to 12. Deny stops the task.</p>
+            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Run it</span></div>
           </div>
         </figure>
       </section>
@@ -246,7 +247,7 @@
           <ul class="points">
             <li>Choose what each agent may do on each host: hidden, listed, read, change or destructive. A new agent sees your hosts listed, except production ones, and can read nothing.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
-            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time.</li>
+            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked, choose “Destructive only” or “None (full auto)” when you pair the agent.</li>
             <li>Production hosts stay hidden from agents until you allow them with your master password. Stop all cuts every agent off at once.</li>
           </ul>
         </div>
@@ -273,7 +274,7 @@
           </div>
           <div>
             <dt>Secrets stay out</dt>
-            <dd>Secrets are taken out before anything is sent, and you can turn on a preview that shows exactly what will be sent and where before each request. A task in agent mode tells you up front that each step’s output goes along, with secrets taken out.</dd>
+            <dd>Secrets are taken out before anything is sent, and you can turn on a preview that shows exactly what will be sent and where before each request. In an agent-mode task, each step’s output goes along too, with secrets taken out.</dd>
           </div>
           <div>
             <dt>Local models only</dt>

@@ -29,7 +29,18 @@ export interface AgentRecord {
     /** Tier for hosts that have no grant of their own (never above 0, never production). */
     defaultTier: -1 | 0;
     grants: Record<string, HostGrant>;
+    /** Which changes wait for a yes. Missing means 'every'. Set at pairing; loosening later needs the master password. */
+    approval?: ChangeApproval;
 }
+
+export function approvalOf(a: AgentRecord): ChangeApproval {
+    return isApproval(a.approval) ? a.approval : 'every';
+}
+
+/** Which agent changes wait for a yes: each one, only destructive ones, or none (full auto). */
+export type ChangeApproval = 'every' | 'destructive' | 'never';
+export const APPROVAL_STRICTNESS: Record<ChangeApproval, number> = { every: 2, destructive: 1, never: 0 };
+export const isApproval = (v: unknown): v is ChangeApproval => typeof v === 'string' && Object.hasOwn(APPROVAL_STRICTNESS, v);
 
 export interface Registry {
     /** Agents may connect at all. Turning it on needs the master password. */
@@ -83,7 +94,7 @@ export function authenticate(token: string): { agent: AgentRecord } | { error: s
     return { agent: found };
 }
 
-export function addAgent(name: string): { agent: AgentRecord; token: string } {
+export function addAgent(name: string, approval: ChangeApproval = 'every'): { agent: AgentRecord; token: string } {
     const token = newToken();
     const agent: AgentRecord = {
         id: crypto.randomUUID(),
@@ -93,6 +104,7 @@ export function addAgent(name: string): { agent: AgentRecord; token: string } {
         createdAt: new Date().toISOString(),
         defaultTier: 0,
         grants: {},
+        approval,
     };
     update((r) => r.agents.push(agent));
     return { agent, token };

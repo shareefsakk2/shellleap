@@ -20,6 +20,7 @@ export interface AgentInfo {
     lastUsedAt?: string;
     revokedAt?: string;
     defaultTier: -1 | 0;
+    approval?: 'every' | 'destructive' | 'never';
     grants: Record<string, AgentGrant>;
 }
 

@@ -19,6 +19,19 @@ const TIER_OPTIONS = [
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 
+type Approval = 'every' | 'destructive' | 'never';
+const STRICT: Record<Approval, number> = { every: 2, destructive: 1, never: 0 };
+const APPROVAL_OPTIONS = [
+    { value: 'every', label: 'Every change' },
+    { value: 'destructive', label: 'Destructive only' },
+    { value: 'never', label: 'None (full auto)' },
+];
+const APPROVAL_WARNING: Record<Approval, string> = {
+    every: '',
+    destructive: 'It will make the changes its access level allows without asking you; destructive ones still ask.',
+    never: 'It will make every change its access level allows without asking you, destructive ones included.',
+};
+
 type PasswordAsk = { title: string; message: string; confirmLabel: string; run: (password: string) => Promise<unknown> };
 
 export function AgentSettings({ Row, Section }: { Row: RowC; Section: SectionC }) {
@@ -53,7 +66,7 @@ export function AgentSettings({ Row, Section }: { Row: RowC; Section: SectionC }
         <>
             <Section
                 title="Agents"
-                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. Each agent starts with read-only access; you choose per agent and per host whether it may change things, and every change asks you first. Agents never get passwords or keys, and every call is in the activity log."
+                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. Each agent starts with read-only access; you choose per agent and per host whether it may change things, and every change asks you first unless you choose otherwise for that agent. Agents never get passwords or keys, and every call is in the activity log."
             >
                 <Row label="Allow agents" description="Off until you turn it on. Turning it on asks for your master password.">
                     <Toggle
@@ -215,6 +228,26 @@ function AgentCard({
                 </Button>
             </header>
             <div className="flex items-center gap-4 px-5 py-3 border-b border-line text-[13px]">
+                <span className="flex-1 text-muted">Changes that ask you first</span>
+                <Select
+                    size="sm"
+                    aria-label={`${agent.name} change approval`}
+                    className="w-44"
+                    value={agent.approval ?? 'every'}
+                    options={APPROVAL_OPTIONS}
+                    onChange={(v) => {
+                        const mode = v as Approval;
+                        if (STRICT[mode] >= STRICT[agent.approval ?? 'every']) return run(() => act('agents-set-approval', { agentId: agent.id, mode }));
+                        askPassword({
+                            title: mode === 'never' ? `Let ${agent.name} work in full auto?` : `Ask only before ${agent.name}’s destructive changes?`,
+                            message: APPROVAL_WARNING[mode] + ' Enter your master password to confirm.',
+                            confirmLabel: mode === 'never' ? 'Full auto' : 'Confirm',
+                            run: (pw) => act('agents-set-approval', { agentId: agent.id, mode, password: pw }),
+                        });
+                    }}
+                />
+            </div>
+            <div className="flex items-center gap-4 px-5 py-3 border-b border-line text-[13px]">
                 <span className="flex-1 text-muted">Hosts you add later</span>
                 <Select
                     size="sm"
@@ -284,12 +317,14 @@ function AgentCard({
 function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () => void; onPaired: (r: PairResult) => void }) {
     const act = useAgents((s) => s.act);
     const [name, setName] = useState('');
+    const [approval, setApproval] = useState<Approval>('every');
     const [pw, setPw] = useState('');
     const [err, setErr] = useState('');
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         if (open) {
             setName('');
+            setApproval('every');
             setPw('');
             setErr('');
         }
@@ -298,7 +333,7 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
         setBusy(true);
         setErr('');
         try {
-            onPaired(await act<PairResult>('agents-pair', { name, password: pw }));
+            onPaired(await act<PairResult>('agents-pair', { name, password: pw, approval }));
         } catch (e) {
             setErr((e as Error).message);
         } finally {
@@ -327,6 +362,11 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
                     Name
                     <input autoFocus className={inputClass} placeholder="Claude Code on this laptop" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
                 </label>
+                <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+                    Changes that ask you first
+                    <Select aria-label="Changes that ask you first" value={approval} options={APPROVAL_OPTIONS} onChange={(v) => setApproval(v as Approval)} />
+                    {approval !== 'every' && <span className="text-[12px] text-warning">{APPROVAL_WARNING[approval]}</span>}
+                </div>
                 <label className="flex flex-col gap-1.5 text-[13px] text-muted">
                     Master password
                     <input type="password" className={inputClass} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && pw && go()} />

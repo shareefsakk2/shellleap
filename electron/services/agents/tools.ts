@@ -6,7 +6,7 @@ import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { update } from './registry';
+import { approvalOf, update } from './registry';
 import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier } from './toolkit';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
 
@@ -37,7 +37,7 @@ async function requireRead(ctx: Ctx, host: VaultHost, toolName: string) {
     const policy = dataPolicy(host, groups);
     if (policy !== 'allow') throw new ToolRefused(`${host.label} is set to ${policy === 'never' ? 'never send data to AI' : 'only send data to a model on this computer'}, so agents can’t read from it.`);
     if (ctx.agent.grants[host.id]?.tier === 0) throw new ToolRefused(`${ctx.agent.name} may only see ${host.label}, not read from it. Change this in ShellLeap → Settings → AI and agents.`);
-    const ok = await ask({
+    const ok = approvalOf(ctx.agent) === 'never' || await ask({
         key: `read:${ctx.agent.id}:${host.id}`,
         title: 'Agent wants to read from a server',
         message: `Allow “${ctx.agent.name}” to read from ${host.label}?`,
