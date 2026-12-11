@@ -195,28 +195,24 @@
           <h2 id="ai-title">Ask for a command in plain words</h2>
           <p>New in version 1.1: ShellLeap can ask a model for help, using your own key. It stays off until you set it up. Send requests to Anthropic, to any server that speaks the OpenAI chat API (OpenAI, OpenRouter and others), or to a model on this computer such as Ollama, LM Studio or llama.cpp.</p>
           <ul class="points">
-            <li>Press <kbd>Ctrl</kbd> <kbd>I</kbd> in a terminal and describe what you want. The command is put at the prompt and runs only when you press Enter.</li>
-            <li>Right-click to explain a selection, such as an error, or to summarise the recent output.</li>
+            <li>Press <kbd>Ctrl</kbd> <kbd>I</kbd> in a terminal and describe what you want in the small input at the bottom. The command is typed at the prompt and runs only when you press Enter.</li>
+            <li>Right-click to explain a selection, such as an error, or to summarise the recent output. The answer opens in a panel beside the terminal: add any command from it to the prompt with one click, or ask a follow-up question.</li>
+            <li>The panel can also type a password or key into the terminal for you. It never goes to the model, and it is hidden from later requests.</li>
             <li>In an SFTP tab, ask what a file is for, ask about a folder, or have a config file edited and review the diff before it’s saved.</li>
           </ul>
           <p class="aside">Your API key is saved encrypted, with your hosts, and is never handed back to the window. Not for you? Turn on “Hide AI everywhere” in Settings.</p>
         </div>
-        <figure class="mock" aria-label="Illustration: a terminal on web-01 with the AI bar open. The request reads: biggest files in /var/log. The suggested command is du -ah /var/log, sorted by size, first five lines, with an Insert at prompt button and a note that inserted commands are never run for you.">
+        <figure class="mock" aria-label="Illustration: a terminal on web-01 with the small AI input open at the bottom. The request reads: biggest files in /var/log. The command du -ah /var/log, sorted by size, first five lines, is already typed at the prompt and has not been run.">
           <div class="mock-window" aria-hidden="true">
             <div class="mock-bar"><span class="mock-tab">web-01</span></div>
             <div class="mock-term">
               <p><span class="mock-prompt">deploy@web-01:~$</span> df -h /var</p>
               <p>/dev/vda1&nbsp;&nbsp;40G&nbsp;&nbsp;37G&nbsp;&nbsp;3.0G&nbsp;&nbsp;93% /</p>
-              <p><span class="mock-prompt">deploy@web-01:~$</span> <span class="mock-caret"></span></p>
+              <p><span class="mock-prompt">deploy@web-01:~$</span> du -ah /var/log 2&gt;/dev/null | sort -rh | head -n 5<span class="mock-caret"></span></p>
             </div>
             <div class="mock-ask">
               <span class="mock-input">biggest files in /var/log</span>
-              <span class="mock-hint">Enter to ask</span>
-            </div>
-            <div class="mock-answer">
-              <code class="mock-cmd">du -ah /var/log 2&gt;/dev/null | sort -rh | head -n 5</code>
-              <p class="mock-note">Inserted commands are never run for you. Press Enter in the terminal to run it.</p>
-              <div class="mock-buttons"><span class="mock-btn">Copy</span><span class="mock-btn mock-btn-main">Insert at prompt</span></div>
+              <span class="mock-hint">Enter to ask · Shift+Enter new line</span>
             </div>
           </div>
         </figure>
