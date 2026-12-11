@@ -11,6 +11,7 @@
     "build": "cross-env NODE_ENV=production next build && tsc -p electron/tsconfig.json",
     "package": "npm run build && electron-builder build --linux",
     "start": "next start",
+    "test": "tsc -p electron/tsconfig.test.json && node --test 'dist-test/electron/tests/*.test.js'",
     "lint": "next lint",
     "rebuild:native": "electron-rebuild -f -o node-pty",
     "postinstall": "electron-rebuild -f -o node-pty"
