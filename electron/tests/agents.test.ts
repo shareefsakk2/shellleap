@@ -11,7 +11,7 @@ import { SecretSet } from '../services/ai/redact';
 
 function mock(rel: string, exports: any) {
     const id = require.resolve(rel);
-    require.cache[id] = { id, filename: id, loaded: true, exports, children: [], paths: [] } as any;
+    require.cache[id] = { id, filename: id, loaded: true, exports, children: [], paths: [] } as unknown as NodeJS.Module;
 }
 
 /* ---------- fake vault + stores ---------- */
@@ -26,7 +26,7 @@ mock('../services/storage', {
     dataDir: () => '/nonexistent',
 });
 
-type H = { id: string; label: string; address: string; username: string; groupId?: string; production?: boolean; aiPolicy?: any; unblockedPaths?: string[] };
+type H = { id: string; label: string; address: string; username: string; groupId?: string; production?: boolean; agentForward?: boolean; aiPolicy?: any; unblockedPaths?: string[] };
 let hosts: H[] = [];
 const groups = [{ id: 'g-prod', name: 'Production' }];
 mock('../services/ai/vault', {
@@ -131,6 +131,7 @@ mock('../services/agents/pool', {
     spawn: async () => () => {},
 });
 
+// require, not import: these must load after the mocks above, and imports are hoisted
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { callTool } = require('../services/agents/tools') as typeof import('../services/agents/tools');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -379,7 +380,7 @@ test('typing into a terminal: history expansion and agent forwarding are refused
     r = await call('send_to_terminal', { session_id: 'tab-1', text: 'echo hi', enter: true });
     assert.equal(r.isError, false);
     assert.match(asks[0].message + asks[0].detail, /tester@10\.0\.0\.5/);
-    hosts[0] = { ...hosts[0], agentForward: true } as any;
+    hosts[0] = { ...hosts[0], agentForward: true };
     r = await call('send_to_terminal', { session_id: 'tab-1', text: 'echo hi', enter: true });
     assert.equal(r.isError, true);
     assert.match(r.text, /SSH agent/);

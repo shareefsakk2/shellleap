@@ -565,8 +565,9 @@ export function setupAiHandlers() {
             if (!ok) throw new Blocked('The address wasn’t changed.');
         }
         const allowed: (keyof AiConfig)[] = ['enabled', 'provider', 'preview', 'hidden', 'whatsNewSeen', 'ctrlIHintOff', 'openaiUrl', 'localUrl'];
-        for (const k of allowed) if (k in patch) (cfg as any)[k] = (patch as any)[k];
-        if (patch.models) for (const [k, v] of Object.entries(patch.models)) (cfg.models as any)[k] = String(v || '').trim() || undefined;
+        const copy = <K extends keyof AiConfig>(k: K) => { cfg[k] = patch[k] as AiConfig[K]; };
+        for (const k of allowed) if (k in patch) copy(k);
+        if (patch.models) for (const [k, v] of Object.entries(patch.models)) cfg.models[k as ProviderKind] = String(v || '').trim() || undefined;
         if (!['anthropic', 'openai', 'local'].includes(cfg.provider)) cfg.provider = 'anthropic';
         cfg.localUrl = normalizeLocalUrl(String(cfg.localUrl || DEFAULTS.localUrl));
         cfg.openaiUrl = String(cfg.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '');

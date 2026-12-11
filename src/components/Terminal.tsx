@@ -32,6 +32,11 @@ interface TerminalProps {
     onFocus?: () => void;
 }
 
+/** xterm's private renderer sizes: `css.cell` in xterm 5+, `actualCell*` before. */
+type XtermInternals = {
+    _core: { _renderService: { dimensions: { css?: { cell?: { width: number; height: number } }; actualCellWidth: number; actualCellHeight: number } } };
+};
+
 /** Auto-reconnect backoff after an unexpected drop (ms). */
 const RETRY_DELAYS = [2000, 4000, 8000, 15000, 30000];
 
@@ -354,7 +359,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
             if (results.length > 0 && currentWord.length > 0 && results[0] !== currentWord && !searchOpenRef.current && !term.hasSelection()) {
                 setSuggestions(results);
                 if (term.buffer.active.cursorY < term.rows - 1) {
-                    const dims = (term as any)._core._renderService.dimensions;
+                    const dims = (term as unknown as XtermInternals)._core._renderService.dimensions;
                     const cellW = dims.css?.cell?.width ?? dims.actualCellWidth;
                     const cellH = dims.css?.cell?.height ?? dims.actualCellHeight;
                     setSuggestionPos({

@@ -31,7 +31,7 @@ const isEncrypted = (v: any): v is EncryptedData =>
 function keychainUsable() {
     if (!safeStorage.isEncryptionAvailable()) return false;
     try {
-        const backend = (safeStorage as any).getSelectedStorageBackend?.();
+        const backend = safeStorage.getSelectedStorageBackend?.();
         return backend !== 'basic_text';
     } catch {
         return true;

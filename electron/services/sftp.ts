@@ -1,7 +1,7 @@
 import { onVaultLock, noteSessionActivity } from './storage';
 import { ipcMain } from 'electron';
 import Client from 'ssh2-sftp-client';
-import { Client as SSHClient } from 'ssh2';
+import { Client as SSHClient, type SFTPWrapper } from 'ssh2';
 import { Target, timingFrom, openChain, hopConfig, attachKeyboard, Deadline, describeError, ConnectContext } from './connect';
 import { promptsFor, cancelPrompts } from './prompts';
 import { readdir, stat, mkdir, writeFile, unlink } from 'fs/promises';
@@ -27,6 +27,10 @@ interface SftpSession {
     /** Where it connected: AI requests are judged by this, not by what the window says. */
     target?: { address: string; port: number; username: string };
 }
+
+/** ssh2-sftp-client internals its typings leave out: the ssh2 client, and the SFTP channel (cleared once it closes). */
+type ClientInternals = { client?: SSHClient; sftp?: SFTPWrapper | null };
+const internals = (c: Client) => c as unknown as ClientInternals;
 
 function newSession(sftp: Client, jumps: SSHClient[]): SftpSession {
     let markLost = () => {};
@@ -61,7 +65,7 @@ async function closeClient(sftp?: Client) {
     try {
         await Promise.race([sftp.end(), new Promise((r) => setTimeout(r, 3000))]);
     } catch { /* already closed */ }
-    try { (sftp as any).client?.destroy(); } catch { /* already gone */ }
+    try { internals(sftp).client?.destroy(); } catch { /* already gone */ }
 }
 
 function endJumps(jumps: SSHClient[]) {
@@ -83,7 +87,7 @@ function liveSession(id: string): SftpSession | null {
     const session = sftpSessions.get(id);
     if (!session) return null;
     // ssh2-sftp-client clears `.sftp` once the channel is gone
-    if (!session.alive || !(session.sftp as any).sftp) {
+    if (!session.alive || !internals(session.sftp).sftp) {
         void teardown(id, session);
         return null;
     }
@@ -192,7 +196,7 @@ function endTransfer(transfer: Transfer) {
  * `isClosed` once the remote handle is closed, so check both.
  */
 function closed(stream: Readable | Writable, ms = 5000) {
-    const done = () => (stream as any).isClosed === true || (stream as any).closed === true;
+    const done = () => ('isClosed' in stream && stream.isClosed === true) || stream.closed === true;
     return new Promise<void>((resolve) => {
         if (done()) return resolve();
         const started = Date.now();
@@ -342,7 +346,6 @@ export function setupSFTPHandlers() {
             const chain = await openChain(target, base);
             jumps = chain.jumps;
 
-            const session = newSession(undefined as any, jumps);
             // Fires once when the transport goes away while the session is registered
             const onDrop = (message: string) => {
                 if (!session.alive) return;
@@ -358,8 +361,9 @@ export function setupSFTPHandlers() {
                 end: () => onDrop('Connection closed by server'),
                 close: () => onDrop('Connection lost'),
             });
-            session.sftp = sftp;
-            const ssh: SSHClient = (sftp as any).client;
+            // The client only emits once connecting, so onDrop never sees `session` unset
+            const session = newSession(sftp, jumps);
+            const ssh: SSHClient = internals(sftp).client!; // created by the constructor
             const client = sftp;
             deadline = new Deadline(base.timing.readyTimeout, () => {
                 ctx.failure ||= `Timed out: ${target.host} did not finish logging in`;
@@ -539,7 +543,7 @@ export function setupSFTPHandlers() {
         const path = remoteJoin(dir, name);
         return withSession(id, async ({ sftp }) => {
             if (await sftp.exists(path)) return { success: false, exists: true, error: existsMessage(name) };
-            const raw = (sftp as any).sftp;
+            const raw = internals(sftp).sftp!; // set: withSession only runs on a live session
             await new Promise<void>((resolve, reject) => {
                 // 'wx' = create exclusively: fails rather than truncating a file that appeared meanwhile
                 raw.open(path, 'wx', (err: any, handle: Buffer) => {

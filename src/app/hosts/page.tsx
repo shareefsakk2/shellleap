@@ -33,7 +33,7 @@ export default function HostsPage() {
     const sessions = useSessionStore((s) => s.sessions);
     const addSession = useSessionStore((s) => s.addSession);
     const recent = useSessionStore((s) => s.recent);
-    const identities = useIdentityStore((s: any) => s.identities);
+    const identities = useIdentityStore((s) => s.identities);
     const connections = useConnectionStore((s) => s.connections);
     const defaultConnectionType = useSettingsStore((s) => s.settings.behavior.defaultConnectionType);
     const router = useRouter();
@@ -133,8 +133,8 @@ export default function HostsPage() {
     const renderHost = (host: Host) => {
         const state = hostState(host.id);
         const open_ = sessions.filter((s) => s.hostId === host.id).length;
-        const h = host as any;
-        const identity = h.identityId ? identities.find((i: any) => i.id === h.identityId) : null;
+        const h = host;
+        const identity = h.identityId ? identities.find((i) => i.id === h.identityId) : null;
         const jump = h.jumpHostId ? hosts.find((x) => x.id === h.jumpHostId) : null;
         const forwards = (h.tunnels || []).length;
         // Same rule as the main process (policy.ts isProduction): the host, or a group above it named prod/production

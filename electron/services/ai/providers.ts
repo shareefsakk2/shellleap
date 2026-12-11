@@ -53,11 +53,11 @@ export function isLocalProvider(cfg: ProviderConfig): boolean {
 }
 
 /** fetch that refuses redirects, so a "local" URL can't bounce a request to the internet. */
-const noRedirectFetch: typeof fetch = (input: any, init?: any) => fetch(input, { ...init, redirect: 'error' });
+const noRedirectFetch = (input: string | URL | Request, init?: RequestInit) => fetch(input, { ...init, redirect: 'error' });
 
 async function anthropic(cfg: ProviderConfig, req: CompleteRequest): Promise<CompleteResult> {
     if (!cfg.apiKey) throw new ProviderError('No Anthropic API key is saved.');
-    const client = new Anthropic({ apiKey: cfg.apiKey, fetch: noRedirectFetch as any, maxRetries: 2, timeout: 120_000 });
+    const client = new Anthropic({ apiKey: cfg.apiKey, fetch: noRedirectFetch, maxRetries: 2, timeout: 120_000 });
     const model = cfg.model || DEFAULT_MODELS.anthropic;
     // Refusal fallback lets a declined request continue on another model inside the same call
     const useFallback = /^claude-(opus-5-5|opus-5|fable-5|sonnet-5-5)/.test(model);
@@ -77,7 +77,7 @@ async function anthropic(cfg: ProviderConfig, req: CompleteRequest): Promise<Com
             ? await client.beta.messages.create(params, { signal: req.signal })
             : await client.messages.create(params, { signal: req.signal });
         if (res.stop_reason === 'refusal') throw new ProviderError('The model declined this request.');
-        const text = (res.content as any[])
+        const text = (res.content as { type: string; text?: string }[])
             .filter((b) => b.type === 'text')
             .map((b) => b.text)
             .join('');

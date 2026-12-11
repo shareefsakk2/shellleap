@@ -1,4 +1,4 @@
-import { Client, ConnectConfig } from 'ssh2';
+import { Client, ConnectConfig, type AnyAuthMethod, type AuthHandlerMiddleware, type AuthenticationType, type HostVerifier } from 'ssh2';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -119,7 +119,7 @@ export class Deadline {
 }
 
 /** Accept known keys, ask about new ones, refuse changed ones. */
-function hostVerifier(t: Target, opts: HopOptions, deadline: Deadline) {
+function hostVerifier(t: Target, opts: HopOptions, deadline: Deadline): HostVerifier {
     return (key: Buffer, verify: (ok: boolean) => void) => {
         const id = hostKeyId(t.host, t.port);
         let state;
@@ -243,9 +243,10 @@ export async function hopConfig(t: Target, opts: HopOptions, deadline: Deadline)
         readyTimeout: 0,
         keepaliveInterval: opts.timing.keepaliveInterval,
         keepaliveCountMax: 3,
-        hostVerifier: hostVerifier(t, opts, deadline) as any,
+        hostVerifier: hostVerifier(t, opts, deadline),
     };
-    if (!t.password && !t.privateKey && !t.useAgent) cfg.authHandler = askingAuth(t, opts, deadline, agentSocket()) as any;
+    // ssh2 first calls the handler with null and accepts next(false); @types/ssh2 leaves both out
+    if (!t.password && !t.privateKey && !t.useAgent) cfg.authHandler = askingAuth(t, opts, deadline, agentSocket()) as unknown as AuthHandlerMiddleware;
     if (opts.sock) cfg.sock = opts.sock;
     return cfg;
 }
@@ -260,7 +261,7 @@ function askingAuth(t: Target, opts: HopOptions, deadline: Deadline, agent: stri
     let passwordTries = 0;
     let cacheTried = false;
     const key = cacheKey(t);
-    return (methodsLeft: string[] | null, _partial: boolean, next: (auth: any) => void) => {
+    return (methodsLeft: AuthenticationType[] | null, _partial: boolean, next: (auth: AuthenticationType | AnyAuthMethod | false) => void) => {
         const username = t.username;
         if (!methodsLeft) return next({ type: 'none', username });
         if (step < 1) {

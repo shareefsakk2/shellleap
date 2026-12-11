@@ -169,9 +169,10 @@ export const useSettingsStore = create<SettingsStore>()(
                 const saved = (persisted as Partial<SettingsStore> | undefined)?.settings;
                 if (!saved) return current;
                 const merged = { ...defaultSettings } as AppSettings;
-                (Object.keys(defaultSettings) as (keyof AppSettings)[]).forEach((section) => {
-                    (merged as any)[section] = { ...defaultSettings[section], ...(saved as any)[section] };
-                });
+                const mergeSection = <K extends keyof AppSettings>(section: K) => {
+                    merged[section] = { ...defaultSettings[section], ...saved[section] };
+                };
+                (Object.keys(defaultSettings) as (keyof AppSettings)[]).forEach(mergeSection);
                 return { ...current, settings: merged };
             },
         }

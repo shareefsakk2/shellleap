@@ -340,7 +340,7 @@ export function hostSecretValues(h: { env?: unknown; startupCommand?: unknown })
         if (s.length < 6 || plain.test(s) || /^[\d.:,-]+$/.test(s) || /^\/[\w./-]*$/.test(s)) return;
         out.push(s);
     };
-    if (Array.isArray(h.env)) for (const e of h.env) keep((e as any)?.value);
+    if (Array.isArray(h.env)) for (const e of h.env) keep(e && typeof e === 'object' ? (e as { value?: unknown }).value : undefined);
     keep(h.startupCommand);
     return out;
 }

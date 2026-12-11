@@ -37,7 +37,8 @@ if (process.platform === 'linux') {
     app.commandLine.appendSwitch('disable-gpu-vulkan');
     // Fix icon association on Linux
     // Matches the 'name' field in package.json + .desktop
-    (app as any).setDesktopName('shell-leap.desktop');
+    // Linux-only and missing from Electron's typings
+    (app as typeof app & { setDesktopName(name: string): void }).setDesktopName('shell-leap.desktop');
 }
 
 const hostname = 'localhost';

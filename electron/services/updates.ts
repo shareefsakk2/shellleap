@@ -127,7 +127,7 @@ function schedule() {
         await checkForUpdates();
         // Turned off (or rescheduled) while that check ran: leave it to the newer schedule
         if (gen !== generation || !prefs.auto) return;
-        timer = setInterval(() => void checkForUpdates(), EVERY_MS) as any;
+        timer = setInterval(() => void checkForUpdates(), EVERY_MS);
     }, wait);
     timer.unref?.();
 }
