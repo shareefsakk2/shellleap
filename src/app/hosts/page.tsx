@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, MoreHorizontal, Pencil, Trash2, FolderPlus, Search, Terminal as TerminalIcon, Folder, Server, KeyRound, Lock, Route, ArrowRightLeft, Clock, UserX, FileDown } from 'lucide-react';
 import clsx from 'clsx';
 import { useHostStore, Host } from '@/stores/hostStore';
+
+const PROD_NAME = /\bprod(uction)?\b/i;
 import { useSessionStore, newSessionId, timeAgo } from '@/stores/sessionStore';
 import { useIdentityStore } from '@/stores/identityStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -138,6 +140,20 @@ export default function HostsPage() {
         const identity = h.identityId ? identities.find((i: any) => i.id === h.identityId) : null;
         const jump = h.jumpHostId ? hosts.find((x) => x.id === h.jumpHostId) : null;
         const forwards = (h.tunnels || []).length;
+        // Same rule as the main process (policy.ts isProduction): the host, or a group above it named prod/production
+        const production = (() => {
+            if (h.production) return true;
+            const seen = new Set<string>();
+            let gid = host.groupId;
+            while (gid && !seen.has(gid)) {
+                seen.add(gid);
+                const g: any = groups.find((x) => x.id === gid);
+                if (!g) return false;
+                if (PROD_NAME.test(g.name)) return true;
+                gid = g.parentId;
+            }
+            return false;
+        })();
         const lastOpened = (recent || []).find((r) => r.hostId === host.id)?.at;
         const meta = 'inline-flex items-center gap-1 min-w-0 shrink rounded-md bg-hover/70 px-1.5 py-0.5 text-[12px] text-muted whitespace-nowrap [&>svg]:shrink-0 [&>svg]:text-subtle';
         return (
@@ -162,6 +178,14 @@ export default function HostsPage() {
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 min-w-0">
                             <h3 className="text-[14px] font-medium text-fg truncate">{host.label}</h3>
+                            {production && (
+                                <span
+                                    className="shrink-0 rounded-md border border-danger/40 bg-danger-soft px-1.5 py-px text-[11px] font-medium text-danger"
+                                    title="Production: nothing goes to AI and agents can’t use it unless you allow it in the host’s settings"
+                                >
+                                    Production
+                                </span>
+                            )}
                             {state && (
                                 <span className="flex items-center gap-1 text-[12px] text-subtle shrink-0" title={`${open_} open ${open_ === 1 ? 'tab' : 'tabs'}`}>
                                     <StatusDot state={state} />

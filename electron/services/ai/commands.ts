@@ -73,6 +73,38 @@ export function sanitizeForPrompt(cmd: string): string {
     return s.trim();
 }
 
+export type AnswerPart =
+    | { t: 'text'; s: string }
+    /** `insert` is set when the block is one command that can be typed at a prompt. */
+    | { t: 'code'; s: string; insert?: string; danger?: string | null };
+
+/**
+ * Splits a model's answer into prose and fenced command blocks. Everything stays plain
+ * text; a block is offered for the prompt only when it is a single line once
+ * backslash-continuations are joined, so inserting it can never run anything.
+ */
+export function splitAnswer(text: string): AnswerPart[] {
+    const parts: AnswerPart[] = [];
+    const fence = /```[^\n`]*\n([\s\S]*?)\n?```/g;
+    let last = 0;
+    for (let m = fence.exec(text); m; m = fence.exec(text)) {
+        if (m.index > last) parts.push({ t: 'text', s: text.slice(last, m.index) });
+        // eslint-disable-next-line no-control-regex
+        const code = m[1].replace(/[\x00-\x08\x0b-\x1f\x7f\x9b]/g, '').replace(/\s+$/, '');
+        if (code.trim()) {
+            const joined = code.replace(/\s*\\\r?\n\s*/g, ' ').trim();
+            const one = !/\n/.test(joined) ? sanitizeForPrompt(joined) : '';
+            parts.push(one ? { t: 'code', s: code, insert: one, danger: destructiveReason(one) } : { t: 'code', s: code });
+        }
+        last = fence.lastIndex;
+    }
+    if (last < text.length) parts.push({ t: 'text', s: text.slice(last) });
+    // Trim the blank lines that sat around each block
+    return parts
+        .map((p) => (p.t === 'text' ? { ...p, s: p.s.replace(/^\s*\n|\n\s*$/g, '') } : p))
+        .filter((p) => p.t === 'code' || p.s.trim());
+}
+
 export class CommandRejected extends Error {}
 
 /**

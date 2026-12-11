@@ -301,6 +301,104 @@ export function Dialog({ open, onClose, title, children, footer, width = 440 }: 
     );
 }
 
+interface PanelProps extends DialogProps {
+    /** Tucked away as a round button; the conversation is kept. */
+    hidden?: boolean;
+    onHide?: () => void;
+    /** Shown on the round button while something is still on its way. */
+    busy?: boolean;
+    /** Something sits along the bottom edge (an input bar): the round button moves up. */
+    raised?: boolean;
+    /** Ends the conversation (the panel's own button), as opposed to hiding it. */
+    onEnd?: () => void;
+}
+
+/**
+ * A floating panel on the right of its pane, for information such as an AI answer. Not
+ * modal and not a portal: it belongs to its tab, and the terminal stays usable around it.
+ * Hiding it leaves a round button in the corner that brings it back.
+ */
+export function Drawer({ open, onClose, title, children, footer, width = 440, hidden, onHide, busy, raised, onEnd }: PanelProps) {
+    const ref = useRef<HTMLDivElement>(null);
+    const hideRef = useRef(onHide ?? onClose);
+    hideRef.current = onHide ?? onClose;
+    const shown = open && !hidden;
+
+    useEffect(() => {
+        if (!shown) return;
+        // Escape hides it only while focus is inside, so the terminal keeps its Escape key
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && openPopovers === 0 && ref.current?.contains(document.activeElement)) {
+                e.stopPropagation();
+                hideRef.current();
+            }
+        };
+        window.addEventListener('keydown', onKey, true);
+        requestAnimationFrame(() => {
+            const first = ref.current?.querySelector<HTMLElement>('[data-autofocus], input:not([type=hidden]), select, textarea');
+            (first || ref.current)?.focus();
+        });
+        return () => window.removeEventListener('keydown', onKey, true);
+    }, [shown]);
+
+    if (!open) return null;
+
+    if (hidden)
+        return (
+            <button
+                type="button"
+                onClick={onHide}
+                title={`Show “${title}”`}
+                aria-label={`Show ${title}`}
+                className={cn(
+                    'absolute right-4 z-30 w-11 h-11 rounded-full flex items-center justify-center bg-accent text-accent-fg shadow-pop hover:brightness-110 animate-pop',
+                    raised ? 'bottom-16' : 'bottom-4'
+                )}
+            >
+                {busy ? (
+                    <svg width="18" height="18" viewBox="0 0 24 24" className="animate-spin" aria-hidden>
+                        <path d="M21 12a9 9 0 1 1-6.2-8.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+                        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="currentColor" />
+                    </svg>
+                )}
+            </button>
+        );
+
+    return (
+        <section
+            ref={ref}
+            role="complementary"
+            aria-label={title}
+            tabIndex={-1}
+            className="absolute top-3 right-3 z-30 flex flex-col max-h-[calc(100%-80px)] rounded-xl bg-overlay border border-line-strong shadow-pop animate-drawer outline-none"
+            style={{ width: `min(${width}px, calc(100% - 24px))` }}
+        >
+            <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-2 border-b border-line shrink-0">
+                <h2 className="text-[14px] font-semibold tracking-tight text-fg truncate">{title}</h2>
+                <div className="flex items-center gap-0.5">
+                    {onEnd && (
+                        <IconButton label="End this conversation" size="sm" onClick={onEnd}>
+                            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden>
+                                <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                        </IconButton>
+                    )}
+                    <IconButton label={onHide ? 'Hide (Esc). The round button brings it back' : 'Close (Esc)'} size="sm" onClick={onHide ?? onClose}>
+                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                            <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        </svg>
+                    </IconButton>
+                </div>
+            </div>
+            <div className="flex-1 min-h-0 px-4 py-3 overflow-y-auto">{children}</div>
+            {footer && <div className="flex justify-end flex-wrap gap-2 px-3 py-2.5 border-t border-line bg-surface/50 rounded-b-xl shrink-0">{footer}</div>}
+        </section>
+    );
+}
+
 interface ConfirmProps {
     open: boolean;
     title: string;
@@ -583,7 +681,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
             aria-label={label}
             type="button"
             onClick={() => onChange(!checked)}
-            className={cn('relative w-10 h-6 rounded-full transition-colors', checked ? 'bg-accent' : 'bg-line-strong')}
+            className={cn('relative shrink-0 w-10 h-6 rounded-full transition-colors', checked ? 'bg-accent' : 'bg-line-strong')}
         >
             <span className={cn('absolute top-1 w-4 h-4 rounded-full shadow transition-[left]', checked ? 'left-5 bg-accent-fg' : 'left-1 bg-white')} />
         </button>

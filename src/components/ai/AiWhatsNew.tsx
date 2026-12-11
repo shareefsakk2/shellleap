@@ -27,7 +27,7 @@ export function AiWhatsNew() {
                 <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-fg">New: AI help, with your own key</p>
                     <p className="text-[13px] text-muted mt-1">
-                        Press Ctrl+I in a terminal to describe a command, explain errors, or edit config files in SFTP with a diff to review. Use an Anthropic or OpenAI key, or a model on this computer. It stays off until you set it up.
+                        Type what you want at a terminal prompt and press Ctrl+I: it becomes the command, ready for you to check and run. It also explains errors and edits config files in SFTP with a diff to review. Use an Anthropic, OpenAI or OpenRouter key, or a model on this computer. It stays off until you set it up.
                     </p>
                 </div>
                 <IconButton size="sm" label="Dismiss" className="-mt-1 -mr-1" onClick={seen}>

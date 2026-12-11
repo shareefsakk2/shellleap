@@ -82,9 +82,12 @@ export interface Prepared {
     needsPreview: boolean;
 }
 
+/** Prose and command blocks of a text answer, split and checked in the main process. */
+export type AnswerPart = { t: 'text'; s: string } | { t: 'code'; s: string; insert?: string; danger?: string | null };
+
 export type RunResult =
     | { kind: 'command'; command: string; danger: string | null; model: string }
-    | { kind: 'text'; text: string; model: string }
+    | { kind: 'text'; text: string; parts?: AnswerPart[]; threadId?: string; model: string }
     | { kind: 'edit'; editId: string; path: string; original: string; next: string; model: string };
 
 export interface AiRequest {
@@ -96,6 +99,8 @@ export interface AiRequest {
     text?: string;
     request?: string;
     file?: { sessionId: string; path: string };
+    /** Ask more about an earlier answer in the drawer. */
+    followUp?: { threadId: string; question: string };
 }
 
 /** The last `lines` lines of an xterm buffer up to the cursor row, trailing blanks dropped. */

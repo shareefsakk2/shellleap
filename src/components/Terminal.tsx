@@ -524,7 +524,13 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
                         aiRef.current?.contextMenu(e.clientX, e.clientY);
                     }}
                 />
-                <TerminalAi ref={aiRef} term={terminalRef} sessionId={sessionId} hostId={local ? undefined : hostId} paste={(t) => terminalRef.current?.paste(t)} />
+                <TerminalAi
+                    ref={aiRef}
+                    term={terminalRef}
+                    sessionId={sessionId}
+                    hostId={local ? undefined : hostId}
+                    paste={(t) => terminalRef.current?.paste(t)}
+                />
 
                 {suggestions.length > 0 && (
                     <div

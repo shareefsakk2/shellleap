@@ -71,8 +71,8 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 title="AI and agents"
                 description="Off until you turn it on. You bring your own API key or run a model on this computer. Every request is checked for saved passwords, keys and tokens first, and you see what will be sent before it goes to a cloud model."
             >
-                <Row label="Use AI" description="Write commands with Ctrl+I, explain output, and work on files in SFTP.">
-                    <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure({ enabled: c }))} />
+                <Row label="Use AI" description="Type what you want at a terminal prompt and press Ctrl+I to turn it into a command. Explain output, and work on files in SFTP.">
+                    <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure(c ? { enabled: true, hidden: false } : { enabled: false }))} />
                 </Row>
                 <Row label="Provider" description={PROVIDERS.find((p) => p.id === provider)?.hint}>
                     <div className="inline-flex p-1 gap-0.5 rounded-lg bg-field border border-line-strong" role="radiogroup" aria-label="Provider">

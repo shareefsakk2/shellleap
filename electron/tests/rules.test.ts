@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReadonly, CommandRejected, destructiveReason, pathArguments, sanitizeForPrompt, splitWords, shellQuote } from '../services/ai/commands';
+import { checkReadonly, CommandRejected, destructiveReason, pathArguments, sanitizeForPrompt, splitAnswer, splitWords, shellQuote } from '../services/ai/commands';
 import { dataPolicy, deniedReason, isLoopbackUrl, isProduction, normalizeLocalUrl } from '../services/ai/policy';
 
 test('read-only commands that are allowed', () => {
@@ -159,4 +159,20 @@ test('agents cannot slice a secret out past redaction', () => {
         assert.throws(() => checkReadonly(c), CommandRejected, c);
     }
     for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'git log -1 --stat', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
+});
+
+test('an answer is split into prose and command blocks, and only one-line blocks can be inserted', () => {
+    const parts = splitAnswer('Disk is full.\n\n```sh\ndf -h\n```\nThen clean:\n```bash\nrm -rf /var/tmp/*\n```\n```\nfind . \\\n  -size +1G\n```\n```sh\nls\npwd\n```\nDone.');
+    assert.deepEqual(parts[0], { t: 'text', s: 'Disk is full.' });
+    assert.deepEqual(parts[1], { t: 'code', s: 'df -h', insert: 'df -h', danger: null });
+    assert.equal(parts[2].t, 'text');
+    assert.equal(parts[3].t === 'code' && !!parts[3].danger, true);
+    assert.equal(parts[4].t === 'code' && parts[4].insert, 'find . -size +1G');
+    assert.equal(parts[5].t === 'code' && parts[5].insert, undefined);
+    assert.deepEqual(parts[6], { t: 'text', s: 'Done.' });
+    // Control characters never reach a block
+    const [esc] = splitAnswer('```sh\necho hi\x1b[201~\r\n```');
+    assert.equal(esc.t === 'code' && esc.insert, 'echo hi[201~');
+    // No fences: one text part
+    assert.deepEqual(splitAnswer('plain'), [{ t: 'text', s: 'plain' }]);
 });
