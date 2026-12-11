@@ -3,6 +3,10 @@ name: Deploy Landing Page to GitHub Pages
 on:
   push:
     branches: ["master"]
+    # Only site changes deploy; app code pushes don't rebuild the site
+    paths:
+      - "landing-page/**"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
