@@ -3,6 +3,7 @@
 import { useSettingsStore, DEFAULT_TERMINAL_FONT } from '@/stores/settingsStore';
 import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles } from 'lucide-react';
 import { AiSettings } from '@/components/ai/AiSettings';
+import { UpdateSettings } from '@/components/UpdateNotice';
 import { useSearchParams } from 'next/navigation';
 import { ExportBackupDialog, ImportBackupDialog } from '@/components/BackupDialogs';
 import { useEffect, useState } from 'react';
@@ -241,6 +242,11 @@ export default function SettingsPage() {
                                 <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected">
                                     <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
                                 </SettingRow>
+                            </Section>
+                        )}
+                        {activeTab === 'behavior' && (
+                            <Section title="Updates">
+                                <UpdateSettings Row={SettingRow} />
                             </Section>
                         )}
 

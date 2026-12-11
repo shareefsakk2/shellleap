@@ -13,6 +13,10 @@ const PROVIDERS: { id: ProviderKind; label: string; hint: string }[] = [
     { id: 'local', label: 'On this computer', hint: 'Ollama, LM Studio or llama.cpp. Nothing leaves this computer.' },
 ];
 
+const URL_PRESETS = [
+    { label: 'OpenAI', url: 'https://api.openai.com/v1' },
+    { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+];
 const DEFAULT_MODEL: Record<ProviderKind, string> = { anthropic: 'claude-opus-5-5', openai: 'gpt-5', local: 'llama3.1' };
 
 export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; description?: string; children: React.ReactNode }>; Section: React.FC<{ title: string; description?: string; children: React.ReactNode }> }) {
@@ -87,13 +91,34 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 </Row>
                 {provider !== 'anthropic' && (
                     <Row label="Server URL" description={provider === 'local' ? 'Must be this computer (127.0.0.1). Redirects are refused.' : 'The base URL, ending in /v1 for most servers.'}>
-                        <input
-                            className={cn(inputClass, 'w-72 font-mono text-[13px]')}
-                            aria-label="Server URL"
-                            value={url}
-                            onChange={(e) => setUrl(e.target.value)}
-                            onBlur={() => save(() => configure(provider === 'openai' ? { openaiUrl: url } : { localUrl: url }))}
-                        />
+                        <div className="flex flex-col items-end gap-1.5">
+                            <input
+                                className={cn(inputClass, 'w-72 font-mono text-[13px]')}
+                                aria-label="Server URL"
+                                value={url}
+                                onChange={(e) => setUrl(e.target.value)}
+                                onBlur={() => save(() => configure(provider === 'openai' ? { openaiUrl: url } : { localUrl: url }))}
+                            />
+                            {provider === 'openai' && (
+                                <div className="flex items-center gap-1 text-[12px] text-muted">
+                                    Use
+                                    {URL_PRESETS.map((p) => (
+                                        <Button
+                                            key={p.url}
+                                            size="sm"
+                                            variant="ghost"
+                                            disabled={url === p.url}
+                                            onClick={() => {
+                                                setUrl(p.url);
+                                                save(() => configure({ openaiUrl: p.url }));
+                                            }}
+                                        >
+                                            {p.label}
+                                        </Button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </Row>
                 )}
                 <Row
@@ -136,7 +161,14 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                         )}
                     </div>
                 </Row>
-                <Row label="Model" description={`Leave empty for ${DEFAULT_MODEL[provider]}.`}>
+                <Row
+                    label="Model"
+                    description={
+                        provider === 'openai' && /openrouter\.ai/.test(url)
+                            ? 'An OpenRouter model id, such as anthropic/claude-opus-5-5 or openai/gpt-5.'
+                            : `Leave empty for ${DEFAULT_MODEL[provider]}.`
+                    }
+                >
                     <input
                         className={cn(inputClass, 'w-56 font-mono text-[13px]')}
                         aria-label="Model"

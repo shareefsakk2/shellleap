@@ -1,5 +1,6 @@
 'use client';
 
+import { UpdateNotice } from './UpdateNotice';
 import { AiWhatsNew } from './ai/AiWhatsNew';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
@@ -207,6 +208,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
             {!locked && <StatusBar />}
             {!locked && <AuthPrompts />}
             {!locked && <AiWhatsNew />}
+            {!locked && <UpdateNotice />}
 
             <ConfirmDialog
                 open={confirmQuit}

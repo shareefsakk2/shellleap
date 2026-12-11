@@ -13,6 +13,7 @@ import { setupAiHandlers } from './services/ai/gateway';
 import { setupAgentModeHandlers } from './services/ai/agentMode';
 import { setupAgentHandlers } from './services/agents/ipc';
 import { stopServer } from './services/agents/server';
+import { setupUpdateHandlers } from './services/updates';
 
 // One ShellLeap per data folder: agents connect to a socket that only one copy may own
 if (!app.requestSingleInstanceLock()) {
@@ -366,6 +367,7 @@ app.on('ready', () => {
     setupAiHandlers();
     setupAgentModeHandlers();
     setupAgentHandlers();
+    setupUpdateHandlers();
 
     createWindow();
 });

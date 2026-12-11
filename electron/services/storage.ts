@@ -12,7 +12,7 @@ let masterPassword = '';
 const unreadable = new Set<string>();
 const SECRET_KEYS = /host|identit/i;
 /** Stores only the main process may read or write: AI keys, agent tokens, the audit log. */
-const PRIVATE_KEYS = /^(ai|agent|audit)[-_]/i;
+const PRIVATE_KEYS = /^((ai|agent|audit)[-_]|updates$)/i; // updates: main-only, see services/updates.ts
 /** Store names the window may use: a plain name, no folders, never a main-only store. */
 const windowKey = (key: unknown) => typeof key === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(key) && !PRIVATE_KEYS.test(key);
 const lockListeners = new Set<() => void>();

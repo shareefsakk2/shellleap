@@ -73,7 +73,8 @@ export function providerConfig(cfg = aiConfig()): ProviderConfig {
     const kind = cfg.provider;
     return {
         kind,
-        model: cfg.models[kind] || DEFAULT_MODELS[kind],
+        // OpenRouter names models by maker: openai/gpt-5, not gpt-5
+        model: cfg.models[kind] || (kind === 'openai' && /^https:\/\/openrouter\.ai\//.test(cfg.openaiUrl) ? `openai/${DEFAULT_MODELS.openai}` : DEFAULT_MODELS[kind]),
         baseUrl: kind === 'openai' ? cfg.openaiUrl : kind === 'local' ? cfg.localUrl : undefined,
         apiKey: cfg.keys[kind],
     };
