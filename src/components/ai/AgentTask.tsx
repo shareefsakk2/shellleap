@@ -89,6 +89,7 @@ export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goa
                 <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-fg">AI task</p>
                     <p className="text-[13px] text-muted mt-0.5 break-words">{goal}</p>
+                    <p className="text-[12px] text-subtle mt-1">Each command’s output is sent to your AI provider.</p>
                 </div>
                 {running ? (
                     <Button size="sm" variant="ghost" onClick={stop}>
@@ -101,7 +102,7 @@ export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goa
                 )}
             </div>
             <ol ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-3 pb-3 space-y-2">
-                {!runId && !result && <li className="text-[13px] text-muted">Asking you to confirm in a ShellLeap window…</li>}
+                {!runId && !result && <li className="text-[13px] text-muted">Starting…</li>}
                 {steps.map((s) => (
                     <li key={s.n} className={cn('rounded-md border p-2', s.danger ? 'border-danger/40 bg-danger/5' : 'border-line bg-surface')}>
                         {s.command ? (

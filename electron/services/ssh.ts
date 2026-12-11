@@ -73,7 +73,10 @@ function detectRemoteOs(session: SshSession, id: string) {
             try {
                 session.conn.exec(cmd, (err, stream) => {
                     if (err || !stream) return resolve('');
-                    stream.on('data', (d: Buffer) => (out += d.toString()));
+                    // A short answer is all we need; the server could send anything
+                    stream.on('data', (d: Buffer) => {
+                        if (out.length < 4096) out += d.toString().slice(0, 4096 - out.length);
+                    });
                     stream.stderr?.on('data', () => {});
                     stream.on('close', () => resolve(out));
                     stream.on('error', () => resolve(''));
@@ -87,7 +90,8 @@ function detectRemoteOs(session: SshSession, id: string) {
         let os: string | undefined;
         if (/linux/i.test(u)) os = 'Linux';
         else if (/darwin/i.test(u)) os = 'macOS';
-        else if (/bsd/i.test(u)) os = u.replace(/\s+.*$/, ''); // FreeBSD / OpenBSD / NetBSD
+        else if (/^(free|open|net|dragonfly)bsd$/i.test(u)) os = { free: 'FreeBSD', open: 'OpenBSD', net: 'NetBSD', dragonfly: 'DragonFly BSD' }[u.toLowerCase().replace(/bsd$/, '')];
+        else if (/bsd/i.test(u)) os = 'BSD';
         else if (/sunos/i.test(u)) os = 'Solaris';
         else if (/aix/i.test(u)) os = 'AIX';
         else if (!u) {

@@ -43,7 +43,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     // Esc cancels a Ctrl+I request that is still being written. Only needed when the
     // input bar is closed; while it is open its own Esc handler cancels and keeps the bar.
     useEffect(() => {
-        if (!busy || bar) return;
+        // Escape cancels a running request, also while the Ctrl+I bar is open (the bar keeps its text)
+        if (!busy) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
             // Only from this terminal's pane: Escape elsewhere (vim in another tab, a dialog) is left alone
@@ -54,7 +55,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
             e.stopPropagation();
             setDialog(null);
             setBusy(null);
-            focusTerm();
+            if (!bar) focusTerm();
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);

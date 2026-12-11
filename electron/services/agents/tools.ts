@@ -1,16 +1,21 @@
 import net from 'net';
 import { isVaultUnlocked } from '../storage';
 import { hostsAndGroups, publicHost, snippets, groupPath, VaultHost } from '../ai/vault';
-import { dataPolicy, isProduction } from '../ai/policy';
+import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { approvalOf, update } from './registry';
 import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier } from './toolkit';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
 
-const ACCESS: Record<number, string> = { 0: 'list', 1: 'read', 2: 'change', 3: 'destructive' };
+/** What the person chose for this agent on this server, in the words Settings uses. */
+function accessOf(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): string {
+    const tier = effectiveTier(agent, h, groups);
+    if (tier < 1) return 'none (this server does not send data to cloud AI)';
+    if (tier === 1) return 'read only';
+    return agent.grants[h.id]?.auto ? 'full control (changes run without asking)' : 'ask before changes';
+}
 import { ask } from './approvals';
 import * as files from './files';
 import { exec } from './pool';
@@ -29,32 +34,14 @@ const CMD_OUTPUT = 128 * 1024;
 
 export { ToolRefused, effectiveTier };
 
-/** Tier 1 on a tier 0 host: ask once; the answer is remembered until revoked. */
-async function requireRead(ctx: Ctx, host: VaultHost, toolName: string) {
+/** Reading needs "Read only" or more on the host, and the host's AI data setting must allow it. */
+async function requireRead(ctx: Ctx, host: VaultHost, _toolName: string) {
     const { groups } = hostsAndGroups();
     const tier = effectiveTier(ctx.agent, host, groups);
     if (tier >= 1) return;
     const policy = dataPolicy(host, groups);
     if (policy !== 'allow') throw new ToolRefused(`${host.label} is set to ${policy === 'never' ? 'never send data to AI' : 'only send data to a model on this computer'}, so agents can’t read from it.`);
-    if (ctx.agent.grants[host.id]?.tier === 0) throw new ToolRefused(`${ctx.agent.name} may only see ${host.label}, not read from it. Change this in ShellLeap → Settings → AI and agents.`);
-    const ok = approvalOf(ctx.agent) === 'never' || await ask({
-        key: `read:${ctx.agent.id}:${host.id}`,
-        title: 'Agent wants to read from a server',
-        message: `Allow “${ctx.agent.name}” to read from ${host.label}?`,
-        detail: `It asked to use ${toolName}. With read access it can list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} (${host.username}@${host.address}). It can’t change anything. Saved passwords and keys are never shared.\n\nShellLeap remembers this until you change it in Settings → AI and agents.`,
-        allowLabel: 'Allow reading',
-        signal: ctx.signal,
-    });
-    if (!ok) {
-        audit({ actor: ctx.agent.name, action: 'agent:read-access', host: host.label, decision: 'denied' });
-        throw new ToolRefused(`The person using ShellLeap didn’t allow read access to ${host.label}.`);
-    }
-    const r = update((reg) => {
-        const a = reg.agents.find((x) => x.id === ctx.agent.id);
-        if (a) a.grants[host.id] = { ...(a.grants[host.id] ?? {}), tier: 1, approvedAt: new Date().toISOString() };
-    });
-    ctx.agent = r.agents.find((x) => x.id === ctx.agent.id) ?? ctx.agent;
-    audit({ actor: ctx.agent.name, action: 'agent:read-access', host: host.label, decision: 'approved' });
+    throw new ToolRefused(`${ctx.agent.name} may not read from ${host.label}. The person can change this in ShellLeap → Settings → AI and agents.`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -67,13 +54,13 @@ const TOOLS: Tool[] = [
     {
         name: 'list_hosts',
         title: 'List hosts',
-        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "list" or "read".',
+        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "read only", "ask before changes" or "full control", as the person set it.',
         tier: 0,
         hostScoped: false,
         input: schema({}),
         run: async (_a, ctx) => {
             const { hosts, groups } = visibleHosts(ctx.agent);
-            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: ACCESS[effectiveTier(ctx.agent, h, groups)], production: isProduction(h, groups) }));
+            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: accessOf(ctx.agent, h, groups), production: isProduction(h, groups) }));
         },
     },
     {
@@ -85,7 +72,7 @@ const TOOLS: Tool[] = [
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const { groups } = visibleHosts(ctx.agent);
-            return { ...publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts), access: ACCESS[effectiveTier(ctx.agent, ctx.host!, groups)] };
+            return { ...publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts), access: accessOf(ctx.agent, ctx.host!, groups) };
         },
     },
     {
@@ -461,12 +448,12 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         const clean = redactDeep(out, isVaultUnlocked() ? knownSecrets() : secrets, count);
         let text = typeof clean === 'string' ? clean : JSON.stringify(clean, null, 1);
         if (text.length > MAX_RESULT) text = text.slice(0, MAX_RESULT) + '\n[ShellLeap: result cut at 256 KB]';
-        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
+        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
         return { text, isError: false };
     } catch (e: any) {
         const refused = e instanceof ToolRefused || e instanceof files.PathRefused;
         const message = redact(String(e?.message || e).slice(0, 1000), isVaultUnlocked() ? knownSecrets() : secrets).text;
-        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: refused ? 'denied' : 'failed', reason: message });
+        audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: refused ? 'denied' : 'failed', reason: message });
         return { text: message, isError: true };
     } finally {
         running.set(agentId, (running.get(agentId) ?? 1) - 1);

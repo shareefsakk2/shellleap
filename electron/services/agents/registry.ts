@@ -15,6 +15,8 @@ export interface HostGrant {
     approvedAt?: string;
     /** Production hosts stay hidden from this agent unless this is set (master password). */
     productionAllowed?: boolean;
+    /** "Full control": changes run without a window. Set only with the master password. */
+    auto?: boolean;
 }
 
 export interface AgentRecord {
@@ -26,21 +28,24 @@ export interface AgentRecord {
     createdAt: string;
     lastUsedAt?: string;
     revokedAt?: string;
-    /** Tier for hosts that have no grant of their own (never above 0, never production). */
+    /** Old setting for hosts with no grant of their own; no longer used: those are off. */
     defaultTier: -1 | 0;
     grants: Record<string, HostGrant>;
-    /** Which changes wait for a yes. Missing means 'every'. Set at pairing; loosening later needs the master password. */
-    approval?: ChangeApproval;
 }
 
-export function approvalOf(a: AgentRecord): ChangeApproval {
-    return isApproval(a.approval) ? a.approval : 'every';
-}
+/**
+ * What one agent may do on one server, as the person chooses it:
+ * off (can't see it), read (never changes anything), ask (changes ask first), full (changes don't ask).
+ */
+export type AccessLevel = 'off' | 'read' | 'ask' | 'full';
+export const ACCESS_LEVELS: AccessLevel[] = ['off', 'read', 'ask', 'full'];
+export const isAccessLevel = (v: unknown): v is AccessLevel => typeof v === 'string' && (ACCESS_LEVELS as string[]).includes(v);
 
-/** Which agent changes wait for a yes: each one, only destructive ones, or none (full auto). */
-export type ChangeApproval = 'every' | 'destructive' | 'never';
-export const APPROVAL_STRICTNESS: Record<ChangeApproval, number> = { every: 2, destructive: 1, never: 0 };
-export const isApproval = (v: unknown): v is ChangeApproval => typeof v === 'string' && Object.hasOwn(APPROVAL_STRICTNESS, v);
+/** The grant stored for a level. "ask" and "full" both allow every change; "full" skips the window. */
+export function grantFor(level: AccessLevel, production: boolean): HostGrant {
+    const tier: GrantTier = level === 'off' ? -1 : level === 'read' ? 1 : 3;
+    return { tier, auto: level === 'full' || undefined, productionAllowed: production ? level !== 'off' : undefined };
+}
 
 export interface Registry {
     /** Agents may connect at all. Turning it on needs the master password. */
@@ -94,7 +99,7 @@ export function authenticate(token: string): { agent: AgentRecord } | { error: s
     return { agent: found };
 }
 
-export function addAgent(name: string, approval: ChangeApproval = 'every'): { agent: AgentRecord; token: string } {
+export function addAgent(name: string, grants: Record<string, HostGrant> = {}): { agent: AgentRecord; token: string } {
     const token = newToken();
     const agent: AgentRecord = {
         id: crypto.randomUUID(),
@@ -102,9 +107,8 @@ export function addAgent(name: string, approval: ChangeApproval = 'every'): { ag
         tokenHash: hash(token),
         hint: token.slice(0, TOKEN_PREFIX.length + 4),
         createdAt: new Date().toISOString(),
-        defaultTier: 0,
-        grants: {},
-        approval,
+        defaultTier: -1,
+        grants,
     };
     update((r) => r.agents.push(agent));
     return { agent, token };

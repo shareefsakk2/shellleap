@@ -5,7 +5,7 @@ import { SecretSet } from '../services/ai/redact';
 /*
  * The agent choke point (tools.callTool) with everything that touches Electron, the
  * vault or SSH replaced by fakes, so the checks themselves run for real: lock, revoke,
- * pause, production, data policy, the one-time read approval, the denied list (through
+ * pause, production, data policy, Off by default, the denied list (through
  * symlinks), command rules, redaction of results and of the audit log, rate limit.
  */
 
@@ -153,7 +153,8 @@ beforeEach(() => {
         { id: 'h-never', label: 'vault-box', address: '10.0.0.7', username: 'tester', aiPolicy: 'never' },
     ];
     // A new agent each test, so the per-agent rate limit doesn't carry over
-    agentId = addAgent('Test agent').agent.id;
+    // Read only on staging; everything else Off
+    agentId = addAgent('Test agent', { 'h-stg': { tier: 1 } }).agent.id;
 });
 
 const grant = (hostId: string, g: any) =>
@@ -174,6 +175,7 @@ test('locked, disabled, paused and revoked agents get nothing', async () => {
 });
 
 test('production hosts are hidden until allowed, and still need the data policy', async () => {
+    grant('h-never', { tier: 1 });
     const list = JSON.parse((await call('list_hosts')).text);
     assert.deepEqual(list.map((h: any) => h.label).sort(), ['staging', 'vault-box']);
     assert.match((await call('read_file', { host: 'web-prod-01', path: 'app.log' })).text, /No host/);
@@ -186,19 +188,17 @@ test('production hosts are hidden until allowed, and still need the data policy'
     assert.equal((await call('read_file', { host: 'h-prod', path: 'app.log' })).isError, false);
 });
 
-test('first read asks once; Deny refuses, Allow is remembered', async () => {
-    let r = await call('read_file', { host: 'staging', path: 'app.log' });
-    assert.equal(r.isError, true);
-    assert.equal(asked, 1);
-    assert.ok(audits.some((a) => a.action === 'agent:read-access' && a.decision === 'denied'));
+test('servers start Off: unseen and unreadable, and nothing asks', async () => {
+    update((r) => delete r.agents.find((a) => a.id === agentId)!.grants['h-stg']);
     answer = true;
-    r = await call('read_file', { host: 'staging', path: 'app.log' });
-    assert.equal(r.isError, false);
-    assert.equal(registry().agents.find((a) => a.id === agentId)!.grants['h-stg'].tier, 1);
-    answer = false;
-    r = await call('read_file', { host: 'staging', path: 'app.log' });
-    assert.equal(r.isError, false);
-    assert.equal(asked, 2, 'not asked again after Allow');
+    assert.deepEqual(JSON.parse((await call('list_hosts')).text), []);
+    const r = await call('read_file', { host: 'staging', path: 'app.log' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /No host/);
+    assert.equal(asked, 0);
+    grant('h-stg', { tier: 1 });
+    assert.equal((await call('read_file', { host: 'staging', path: 'app.log' })).isError, false);
+    assert.equal(asked, 0, 'Read only never asks');
 });
 
 test('an explicit list-only grant refuses reads without asking', async () => {
@@ -254,6 +254,7 @@ test('arguments are checked and names must be unambiguous', async () => {
     assert.match((await call('get_host', { host: 'staging', extra: 1 })).text, /Unknown argument/);
     assert.match((await call('tail_log', { host: 'staging', path: 'x', lines: 99999 })).text, /whole number/);
     hosts.push({ id: 'h-stg2', label: 'staging', address: '10.0.0.6', username: 'tester' });
+    grant('h-stg2', { tier: 1 });
     assert.match((await call('get_host', { host: 'staging' })).text, /More than one/);
     assert.equal((await call('get_host', { host: 'h-stg2' })).isError, false);
 });
@@ -297,9 +298,10 @@ test('secrets with quotes or backslashes are redacted before JSON escaping', asy
 });
 
 test('nothing runs when access is stopped while the approval was open', async () => {
+    grant('h-stg', { tier: 3 });
     answer = true;
     onAsk = () => update((r) => (r.paused = true));
-    const r = await call('run_readonly', { host: 'staging', command: 'ls' });
+    const r = await call('run_command', { host: 'staging', command: 'touch x' });
     assert.equal(r.isError, true);
     assert.match(r.text, /paused/);
     assert.deepEqual(ran, []);
@@ -307,11 +309,11 @@ test('nothing runs when access is stopped while the approval was open', async ()
 
 /* ---------- tier 2 and 3 ---------- */
 
-test('run_command needs change access; read access is refused without asking', async () => {
+test('run_command needs Ask before changes; Read only is refused without asking', async () => {
     grant('h-stg', { tier: 1 });
     const r = await call('run_command', { host: 'staging', command: 'systemctl restart nginx' });
     assert.equal(r.isError, true);
-    assert.match(r.text, /change access/);
+    assert.match(r.text, /read only/);
     assert.equal(asked, 0);
     assert.deepEqual(ran, []);
 });
@@ -381,7 +383,7 @@ test('open_forward refuses the local model port', async () => {
     assert.equal(asked, 0);
 });
 
-test('destructive commands need destructive access, are red and never remembered', async () => {
+test('destructive commands need tier 3, are red and never remembered', async () => {
     grant('h-stg', { tier: 2 });
     answer = true;
     let r = await call('run_command', { host: 'staging', command: 'rm -rf /var/www/old' });
@@ -445,7 +447,7 @@ test('write_file: shows a redacted diff, refuses [REDACTED] and secret files', a
     assert.equal(FILES['/home/tester/new.txt'], 'hello\n');
 });
 
-test('delete needs destructive access, and a link to a secret is refused', async () => {
+test('delete needs tier 3, and a link to a secret is refused', async () => {
     grant('h-stg', { tier: 2 });
     answer = true;
     let r = await call('delete', { host: 'staging', path: 'cut.txt' });
@@ -461,9 +463,10 @@ test('delete needs destructive access, and a link to a secret is refused', async
     assert.deepEqual(removed, ['/home/tester/cut.txt']);
 });
 
-test('terminals: reading needs read access and is redacted; typing asks every time', async () => {
+test('terminals: reading needs Read only and is redacted; typing asks every time', async () => {
+    grant('h-stg', { tier: 0 });
     let r = await call('read_terminal', { session_id: 'tab-1' });
-    assert.equal(r.isError, true, 'listed only');
+    assert.equal(r.isError, true, 'Off');
     grant('h-stg', { tier: 1 });
     const s = JSON.parse((await call('list_sessions')).text);
     assert.equal(s.terminals[0].session_id, 'tab-1');
@@ -493,12 +496,12 @@ test('terminals: reading needs read access and is redacted; typing asks every ti
     hosts.pop();
 });
 
-test('files that make something run later need destructive access; login files are never changed', async () => {
+test('files that make something run later need tier 3; login files are never changed', async () => {
     grant('h-stg', { tier: 2 });
     answer = true;
     let r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });
     assert.equal(r.isError, true);
-    assert.match(r.text, /destructive access/);
+    assert.match(r.text, /destructive/);
     assert.equal(asked, 0);
     grant('h-stg', { tier: 3 });
     r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });
@@ -539,4 +542,20 @@ test('a command too tall for the approval window is refused, not clipped', async
     assert.equal(r.isError, true);
     assert.equal(asked, 0);
     assert.deepEqual(ran, []);
+});
+
+test('Full control runs changes without a window, and still logs them; Ask before changes asks', async () => {
+    grant('h-stg', { tier: 3, auto: true });
+    let r = await call('run_command', { host: 'staging', command: 'rm -rf /srv/app/tmp' });
+    assert.equal(r.isError, false, r.text);
+    assert.equal(asked, 0);
+    assert.deepEqual(ran.length, 1);
+    assert.ok(audits.some((a) => /no window/.test(a.detail ?? '')));
+    grant('h-stg', { tier: 3 });
+    answer = false;
+    r = await call('run_command', { host: 'staging', command: 'rm -rf /srv/app/tmp' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 1);
+    assert.equal(asks[0].danger, true);
+    assert.equal(ran.length, 1);
 });

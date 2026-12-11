@@ -3,34 +3,27 @@
 import React, { useEffect, useState } from 'react';
 import { Bot, Check, Copy, OctagonX, TriangleAlert } from 'lucide-react';
 import { Button, ConfirmDialog, Dialog, Select, Toggle, inputClass, cn } from '../ui';
-import { AgentHost, AgentInfo, AgentTier, PairResult, subscribeAgents, useAgents } from '@/lib/agents';
+import { AccessLevel, AgentHost, AgentInfo, PairResult, subscribeAgents, useAgents } from '@/lib/agents';
 import { PasswordDialog } from './AiSettings';
 
 type RowC = React.FC<{ label: string; description?: string; children: React.ReactNode }>;
 type SectionC = React.FC<{ title: string; description?: string; children: React.ReactNode }>;
 
-const TIER_OPTIONS = [
-    { value: '-1', label: 'Hidden' },
-    { value: '0', label: 'Listed' },
-    { value: '1', label: 'Read' },
-    { value: '2', label: 'Change' },
-    { value: '3', label: 'Destructive' },
+const LEVELS: { value: AccessLevel; label: string; about: string }[] = [
+    { value: 'off', label: 'Off', about: 'Can’t see this server.' },
+    { value: 'read', label: 'Read only', about: 'Reads files, logs and status. Never changes anything.' },
+    { value: 'ask', label: 'Ask before changes', about: 'Reads freely. Every change opens a window for you to allow or deny.' },
+    { value: 'full', label: 'Full control', about: 'Reads and changes anything without asking, deletes included.' },
 ];
+const LEVEL_OPTIONS = LEVELS.map(({ value, label }) => ({ value, label }));
+const RANK: Record<AccessLevel, number> = { off: 0, read: 1, ask: 2, full: 3 };
+const aboutLevel = (l: AccessLevel) => LEVELS.find((x) => x.value === l)!.about;
+
+/** A server whose AI data setting keeps its data on this computer can’t be used by agents. */
+const blockedNote = (h: AgentHost) =>
+    h.policy === 'allow' ? '' : h.policy === 'never' ? 'This server is set to never send data to AI.' : 'This server only sends data to a model on this computer.';
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
-
-type Approval = 'every' | 'destructive' | 'never';
-const STRICT: Record<Approval, number> = { every: 2, destructive: 1, never: 0 };
-const APPROVAL_OPTIONS = [
-    { value: 'every', label: 'Every change' },
-    { value: 'destructive', label: 'Destructive only' },
-    { value: 'never', label: 'None (full auto)' },
-];
-const APPROVAL_WARNING: Record<Approval, string> = {
-    every: '',
-    destructive: 'It will make the changes its access level allows without asking you; destructive ones still ask.',
-    never: 'It will make every change its access level allows without asking you, destructive ones included.',
-};
 
 type PasswordAsk = { title: string; message: string; confirmLabel: string; run: (password: string) => Promise<unknown> };
 
@@ -66,7 +59,7 @@ export function AgentSettings({ Row, Section }: { Row: RowC; Section: SectionC }
         <>
             <Section
                 title="Agents"
-                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. Each agent starts with read-only access; you choose per agent and per host whether it may change things, and every change asks you first unless you choose otherwise for that agent. Agents never get passwords or keys, and every call is in the activity log."
+                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. For each agent you choose, server by server, what it may do: Off, Read only, Ask before changes, or Full control. Agents never get passwords or keys, and everything they do is in the activity log."
             >
                 <Row label="Allow agents" description="Off until you turn it on. Turning it on asks for your master password.">
                     <Toggle
@@ -76,7 +69,7 @@ export function AgentSettings({ Row, Section }: { Row: RowC; Section: SectionC }
                             c
                                 ? setPassword({
                                       title: 'Allow agents?',
-                                      message: 'Paired agents will be able to list your saved hosts and, once you allow it per host, read from them. Enter your master password to confirm.',
+                                      message: 'You can then pair agents and choose what each one may do on each server. Every server starts Off. Enter your master password to confirm.',
                                       confirmLabel: 'Allow agents',
                                       run: (pw) => act('agents-enable', { on: true, password: pw }),
                                   })
@@ -198,18 +191,21 @@ function AgentCard({
         }
     };
 
-    const setTier = (h: AgentHost, tier: AgentTier) => {
-        const g = agent.grants[h.id];
-        if (h.production && tier >= 0 && !g?.productionAllowed) {
+    const setLevel = (h: AgentHost, level: AccessLevel) => {
+        const cur = agent.access[h.id] ?? 'off';
+        if (level === cur) return;
+        const go = (password?: string) => act('agents-set-grant', { agentId: agent.id, hostId: h.id, level, password });
+        if (RANK[level] > RANK[cur] && (h.production || level === 'full')) {
+            const name = LEVELS.find((x) => x.value === level)!.label;
             askPassword({
-                title: `Let ${agent.name} use ${h.label}?`,
-                message: `${h.label} is a production host. Agents can’t see production hosts unless you allow it here. Enter your master password to confirm.`,
-                confirmLabel: 'Allow',
-                run: (pw) => act('agents-set-grant', { agentId: agent.id, hostId: h.id, tier, productionAllowed: true, password: pw }),
+                title: `${name} for ${agent.name} on ${h.label}?`,
+                message: `${h.production ? `${h.label} is a production server. ` : ''}${aboutLevel(level)} Enter your master password to confirm.`,
+                confirmLabel: name,
+                run: (pw) => go(pw),
             });
             return;
         }
-        run(() => act('agents-set-grant', { agentId: agent.id, hostId: h.id, tier, productionAllowed: h.production ? tier >= 0 : undefined }));
+        run(() => go());
     };
 
     return (
@@ -219,7 +215,7 @@ function AgentCard({
                 <div className="flex-1 min-w-0">
                     <h3 className="text-[15px] font-medium text-fg truncate">{agent.name}</h3>
                     <p className="text-[12px] text-muted">
-                        Token <span className="font-mono">{agent.hint}…</span> · paired {when(agent.createdAt)} · last used {when(agent.lastUsedAt)}
+                        Token <span className="font-mono">{agent.hint}…</span>
                     </p>
                 </div>
                 {connected > 0 && <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-[12px] text-success">Connected</span>}
@@ -227,104 +223,68 @@ function AgentCard({
                     Revoke
                 </Button>
             </header>
-            <div className="flex items-center gap-4 px-5 py-3 border-b border-line text-[13px]">
-                <span className="flex-1 text-muted">Changes that ask you first</span>
-                <Select
-                    size="sm"
-                    aria-label={`${agent.name} change approval`}
-                    className="w-44"
-                    value={agent.approval ?? 'every'}
-                    options={APPROVAL_OPTIONS}
-                    onChange={(v) => {
-                        const mode = v as Approval;
-                        if (STRICT[mode] >= STRICT[agent.approval ?? 'every']) return run(() => act('agents-set-approval', { agentId: agent.id, mode }));
-                        askPassword({
-                            title: mode === 'never' ? `Let ${agent.name} work in full auto?` : `Ask only before ${agent.name}’s destructive changes?`,
-                            message: APPROVAL_WARNING[mode] + ' Enter your master password to confirm.',
-                            confirmLabel: mode === 'never' ? 'Full auto' : 'Confirm',
-                            run: (pw) => act('agents-set-approval', { agentId: agent.id, mode, password: pw }),
-                        });
-                    }}
-                />
-            </div>
-            <div className="flex items-center gap-4 px-5 py-3 border-b border-line text-[13px]">
-                <span className="flex-1 text-muted">Hosts you add later</span>
-                <Select
-                    size="sm"
-                    aria-label="Hosts you add later"
-                    className="w-32"
-                    value={String(agent.defaultTier)}
-                    options={TIER_OPTIONS.slice(0, 2)}
-                    onChange={(v) => run(() => act('agents-set-default', { agentId: agent.id, tier: Number(v) }))}
-                />
-            </div>
             {hosts.length === 0 ? (
-                <p className="px-5 py-4 text-[13px] text-muted">No saved hosts yet.</p>
+                <p className="px-5 py-4 text-[13px] text-muted">No saved servers yet.</p>
             ) : (
-                <table className="w-full text-[13px]">
-                    <thead>
-                        <tr className="text-left text-muted">
-                            <th className="px-5 py-2 font-normal">Host</th>
-                            <th className="px-5 py-2 font-normal w-40">Access</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {hosts.map((h) => {
-                            const g = agent.grants[h.id];
-                            const shown = (g?.tier ?? g?.effective ?? -1) as AgentTier;
-                            const note =
-                                h.production && !g?.productionAllowed
-                                    ? 'Production: hidden unless you allow it'
-                                    : shown >= 1 && g.effective < 1
-                                      ? h.policy === 'never'
-                                          ? 'Read is off: this host never sends data to AI'
-                                          : 'Read is off: this host only sends data to local models'
-                                      : g?.approvedAt && g.effective >= 1
-                                        ? `${g.effective >= 3 ? 'Destructive changes' : g.effective === 2 ? 'Changes (each one asked)' : 'Read'} allowed ${when(g.approvedAt)}`
-                                        : g?.tier === 0
-                                          ? 'Listed only: reads are refused'
-                                          : g?.effective === 0
-                                            ? 'Asks you before the first read'
-                                          : undefined;
-                            return (
-                                <tr key={h.id} className="border-t border-line">
-                                    <td className="px-5 py-2.5">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-fg">{h.label}</span>
-                                            {h.production && <span className="rounded bg-danger/10 px-1.5 text-[11px] text-danger">production</span>}
-                                        </div>
-                                        <div className={cn('text-[12px]', note?.startsWith('Read is off') ? 'text-warning' : 'text-muted')}>{note ?? h.address}</div>
-                                    </td>
-                                    <td className="px-5 py-2.5">
-                                        <Select
-                                            size="sm"
-                                            aria-label={`${agent.name} access to ${h.label}`}
-                                            value={String(h.production && !g?.productionAllowed ? -1 : shown)}
-                                            options={TIER_OPTIONS}
-                                            onChange={(v) => setTier(h, Number(v) as AgentTier)}
-                                        />
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                <ServerLevels hosts={hosts} levels={agent.access} label={agent.name} onChange={setLevel} />
             )}
         </section>
     );
 }
 
+/** One row per server: its name, what the chosen level means, and the level picker. */
+function ServerLevels({ hosts, levels, label, onChange }: { hosts: AgentHost[]; levels: Record<string, AccessLevel>; label: string; onChange: (h: AgentHost, l: AccessLevel) => void }) {
+    return (
+        <table className="w-full text-[13px]">
+            <thead>
+                <tr className="text-left text-muted">
+                    <th className="px-5 py-2 font-normal">Server</th>
+                    <th className="px-5 py-2 font-normal w-52">What it may do</th>
+                </tr>
+            </thead>
+            <tbody>
+                {hosts.map((h) => {
+                    const level = levels[h.id] ?? 'off';
+                    const blocked = blockedNote(h);
+                    return (
+                        <tr key={h.id} className="border-t border-line">
+                            <td className="px-5 py-2.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-fg">{h.label}</span>
+                                    {h.production && <span className="rounded bg-danger/10 px-1.5 text-[11px] text-danger">production</span>}
+                                </div>
+                                <div className={cn('text-[12px]', blocked ? 'text-warning' : level === 'full' ? 'text-danger' : 'text-muted')}>{blocked || aboutLevel(level)}</div>
+                            </td>
+                            <td className="px-5 py-2.5">
+                                <Select
+                                    size="sm"
+                                    aria-label={`${label} on ${h.label}`}
+                                    value={level}
+                                    disabled={!!blocked}
+                                    options={LEVEL_OPTIONS}
+                                    onChange={(v) => onChange(h, v as AccessLevel)}
+                                />
+                            </td>
+                        </tr>
+                    );
+                })}
+            </tbody>
+        </table>
+    );
+}
+
 function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () => void; onPaired: (r: PairResult) => void }) {
     const act = useAgents((s) => s.act);
+    const hosts = useAgents((s) => s.status?.hosts ?? []);
     const [name, setName] = useState('');
-    const [approval, setApproval] = useState<Approval>('every');
+    const [access, setAccess] = useState<Record<string, AccessLevel>>({});
     const [pw, setPw] = useState('');
     const [err, setErr] = useState('');
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         if (open) {
             setName('');
-            setApproval('every');
+            setAccess({});
             setPw('');
             setErr('');
         }
@@ -333,9 +293,10 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
         setBusy(true);
         setErr('');
         try {
-            onPaired(await act<PairResult>('agents-pair', { name, password: pw, approval }));
+            onPaired(await act<PairResult>('agents-pair', { name, password: pw, access }));
         } catch (e) {
-            setErr((e as Error).message);
+            const m = (e as Error).message;
+            if (m !== 'Not changed.') setErr(m);
         } finally {
             setBusy(false);
             setPw('');
@@ -345,6 +306,7 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
         <Dialog
             open={open}
             onClose={onClose}
+            width={620}
             title="Pair an agent"
             footer={
                 <>
@@ -357,21 +319,24 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
                 </>
             }
         >
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
                 <label className="flex flex-col gap-1.5 text-[13px] text-muted">
                     Name
                     <input autoFocus className={inputClass} placeholder="Claude Code on this laptop" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
                 </label>
-                <div className="flex flex-col gap-1.5 text-[13px] text-muted">
-                    Changes that ask you first
-                    <Select aria-label="Changes that ask you first" value={approval} options={APPROVAL_OPTIONS} onChange={(v) => setApproval(v as Approval)} />
-                    {approval !== 'every' && <span className="text-[12px] text-warning">{APPROVAL_WARNING[approval]}</span>}
-                </div>
+                {hosts.length > 0 && (
+                    <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+                        What it may do on each server
+                        <div className="rounded-lg border border-line">
+                            <ServerLevels hosts={hosts} levels={access} label={name || 'Agent'} onChange={(h, l) => setAccess((a) => ({ ...a, [h.id]: l }))} />
+                        </div>
+                        <span className="text-[12px]">Servers you add later start Off. You can change any of this later on the agent’s card.</span>
+                    </div>
+                )}
                 <label className="flex flex-col gap-1.5 text-[13px] text-muted">
                     Master password
                     <input type="password" className={inputClass} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && pw && go()} />
                 </label>
-                <p className="text-[13px] text-muted">The agent starts with your hosts listed but nothing readable. It asks you before reading from each server the first time.</p>
                 {err && <p className="text-[13px] text-danger">{err}</p>}
             </div>
         </Dialog>

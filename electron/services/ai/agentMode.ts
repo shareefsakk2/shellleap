@@ -5,7 +5,7 @@ import { openShells, shellBuffer, shellWrite, tapShell, shellOs } from '../ssh';
 import { ask, fitsOnScreen, visible } from '../agents/approvals';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy } from './policy';
-import { destructiveReason, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE, sanitizeForPrompt } from './commands';
+import { destructiveReason, needsApproval, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE, sanitizeForPrompt } from './commands';
 import { complete, ProviderError, Turn } from './providers';
 import { audit } from './audit';
 import { hostsAndGroups, hostsForLogin, knownSecrets, VaultHost } from './vault';
@@ -164,12 +164,14 @@ async function loop(r: Run, goal: string) {
         // Bash would rewrite a "!" from the tab's history: the command wouldn't run as approved
         if (historyExpansionRisk(command)) return emit(r, { type: 'end', reason: `The model proposed a command with "!" in it: ${HISTORY_EXPANSION_MESSAGE} Stopped.` });
         const danger = destructiveReason(command);
-        // Default: only a dangerous command waits for a yes. The person may choose every one, or none
+        // Default: a destructive command, one that hides what it runs, or a change waits for a yes.
+        // The person may choose every command, or none
+        const why = needsApproval(command);
         const mode = aiConfig().taskApproval;
-        const needsYes = mode === 'every' || (mode !== 'never' && !!danger);
+        const needsYes = mode === 'every' || (mode !== 'never' && !!why);
         emit(r, { type: 'propose', step, command, danger, ask: needsYes });
         if (needsYes) {
-            const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
+            const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : why ? `\n\nThis ${why}.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
             if (!fitsOnScreen(`Run this in your ${label} terminal?`, detail)) return emit(r, { type: 'end', reason: 'The model proposed a command too long to show. Stopped.' });
             const allowed = await ask({
                 key: `ai-agent:${r.id}:${step}`,

@@ -26,8 +26,9 @@ const DESTRUCTIVE: { re: RegExp; why: string }[] = [
     { re: /\bchmod\s+(-[a-zA-Z]*R[a-zA-Z]*\s+)?0?777\b|\bchmod\s+-[a-zA-Z]*R[a-zA-Z]*\s+0*0{3}\b/, why: 'changes permissions on files broadly' },
     { re: /\bchown\s+-[a-zA-Z]*R/, why: 'changes ownership recursively' },
     { re: /\biptables\b[^\n]*\s(-F|--flush|-X|--delete-chain|-P\s+\w+\s+(DROP|REJECT))\b|\bnft\s+(flush|delete)\b|\bufw\s+(disable|reset|default\s+deny)\b/i, why: 'changes the firewall in a way that can lock you out' },
-    { re: /\bgit\s+push\b[^\n]*(\s-[a-zA-Z]*f\b|--force|--mirror|--delete|\s-d\b|\s\+\S|\s:\S)/, why: 'rewrites or deletes remote history' },
-    { re: /\bgit\s+(reset\s+--hard|clean\s+-[a-zA-Z]*f|checkout\s+(--\s+)?\.(\s|$)|restore\s+(--\s+)?\.(\s|$)|branch\s+-D|stash\s+(drop|clear))/, why: 'throws away work' },
+    { re: /\bgit\s+((-C|-c|--git-dir|--work-tree)[\s=]\S+\s+)*push\b[^\n]*(\s-[a-zA-Z]*f\b|--force|--mirror|--delete|\s-d\b|\s\+\S|\s:\S)/, why: 'rewrites or deletes remote history' },
+    { re: /\bunlink\s+\S/, why: 'deletes a file' },
+    { re: /\bgit\s+((-C|-c|--git-dir|--work-tree)[\s=]\S+\s+)*(reset\s+--hard|clean\s+-[a-zA-Z]*f|checkout\s+(--\s+)?\.(\s|$)|restore\s+(--\s+)?\.(\s|$)|branch\s+-D|stash\s+(drop|clear))/, why: 'throws away work' },
     { re: /\bkill(all)?\s+(-9\s+|-KILL\s+|-s\s+\w+\s+)?(-1|1)\b|\bpkill\b|\bkillall\b/, why: 'kills processes by name or all of them' },
     { re: /:\(\)\s*\{\s*:\|:&\s*\};:/, why: 'fork bomb' },
     { re: /\bcrontab\s+(-[a-zA-Z]*r|\/dev\/null|-\s*$)/, why: 'removes scheduled jobs' },
@@ -61,6 +62,41 @@ function unquoted(cmd: string): string {
 export function destructiveReason(cmd: string): string | null {
     const forms = [cmd, unquoted(cmd)];
     for (const d of DESTRUCTIVE) if (forms.some((f) => d.re.test(f))) return d.why;
+    return null;
+}
+
+/** Commands whose effect is hard to read from their text: never remembered, shown with a warning. */
+const OBSCURE = /\$\(|`|\beval\b|\bbase64\s+(-d|--decode)\b|\bxxd\s+-r\b|\\x[0-9a-f]{2}|\bsource\b|(^|[;&|(]\s*)\.\s+\S/i;
+export const isObscure = (cmd: string) => OBSCURE.test(cmd);
+
+/** Changes that are not destructive but still worth a yes when an AI task proposes them. */
+const CHANGES: { re: RegExp; why: string }[] = [
+    { re: /\btee\s+(-\S+\s+)*(?!\/dev\/null\b)[^\s|;&]/, why: 'writes to a file' },
+    { re: /\|\s*(sudo\s+(-\S+\s+)*)?(\S*\/)?((ba|z|da|k|mk|fi)?sh|python[\d.]*|perl[\d.]*|ruby|node|php[\d.]*|lua[\d.]*|xargs|env|exec)\b/, why: 'passes text to a program that runs it' },
+    { re: /\b(sed|perl)\b[^\n;|&]*\s(-[a-zA-Z]*i|--in-place)/, why: 'edits a file in place' },
+    { re: /\b(systemctl|service)\b[^\n;|&]*\s(stop|start|restart|reload|disable|enable|mask|unmask|kill|isolate|daemon-reload|set-default)\b/, why: 'changes a running service' },
+    { re: /(^|[;&|(]\s*|\bsudo\s+(-\S+\s+)*)(rm|mv|kill|pkill|chmod|chown|chgrp|crontab|useradd|usermod|groupadd|passwd|mount|umount|swapoff)\b/, why: 'changes files, processes or users' },
+];
+
+/** Quoted strings can't redirect anything: drop them before looking for ">" */
+const withoutQuoted = (cmd: string) => cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+
+/**
+ * Why an AI task must ask before running this command, or null. Destructive commands,
+ * commands whose effect can't be read from their text, and common changes all ask.
+ */
+export function needsApproval(cmd: string): string | null {
+    const danger = destructiveReason(cmd);
+    if (danger) return danger;
+    if (isObscure(cmd)) return 'hides what it runs';
+    const plain = withoutQuoted(cmd);
+    const forms = [plain, unquoted(plain)];
+    for (const m of plain.matchAll(/>>?\|?\s*(&[\d-]|[^\s;&|<>()]+)?/g)) {
+        const target = m[1] ?? '';
+        if (target.startsWith('&') || /^\/dev\/(null|stdout|stderr)$/.test(target)) continue;
+        return 'writes to a file';
+    }
+    for (const c of CHANGES) if (forms.some((f) => c.re.test(f))) return c.why;
     return null;
 }
 

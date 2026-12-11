@@ -4,7 +4,7 @@ import { hostsAndGroups, knownSecrets, VaultHost } from '../ai/vault';
 import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
-import { AgentRecord, registry, GrantTier, approvalOf } from './registry';
+import { AgentRecord, registry, GrantTier } from './registry';
 import { ask, fitsOnScreen, visible } from './approvals';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
@@ -45,13 +45,15 @@ export const bool = (description: string) => ({ type: 'boolean', description });
 export const schema = (props: Json, required: string[] = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
 export const HOST = str('Host id or exact name, from list_hosts');
 
-export const TIER_WORDS: Record<number, string> = { [-1]: 'no access', 0: 'list only', 1: 'read', 2: 'change', 3: 'destructive' };
 
-/** What this agent may do on this host: -1 hidden, 0 see it, 1 read, 2 change, 3 destructive. */
+/**
+ * What this agent may do on this host: -1 off, 0 listed but not readable (the host's AI data
+ * setting blocks it), 1 read, 2 or 3 change (3 also destructive). Hosts with no grant are off.
+ */
 export function effectiveTier(agent: AgentRecord, host: VaultHost, groups: PolicyGroup[]): GrantTier {
     const grant = agent.grants[host.id];
     if (isProduction(host, groups) && !grant?.productionAllowed) return -1;
-    const tier = grant ? grant.tier : isProduction(host, groups) ? -1 : agent.defaultTier;
+    const tier = grant && grant.tier >= 1 ? grant.tier : -1;
     if (tier >= 1 && dataPolicy(host, groups) !== 'allow') return 0;
     return tier;
 }
@@ -87,14 +89,14 @@ export function requireTier(agent: AgentRecord, host: VaultHost, need: number) {
     const { groups } = hostsAndGroups();
     const have = effectiveTier(agent, host, groups);
     if (have >= need) return;
+    const allowed = have >= 2 ? 'make changes, but not destructive ones,' : have === 1 ? 'read only' : 'not use it';
+    const wanted = need >= 3 ? 'delete or run destructive commands on' : need === 2 ? 'make changes on' : 'read from';
     throw new ToolRefused(
-        `${agent.name} has ${TIER_WORDS[have]} access to ${host.label}; this needs ${TIER_WORDS[need]} access. The person can change it in ShellLeap → Settings → AI and agents.`
+        `${agent.name} may ${allowed} on ${host.label}, so it can’t ${wanted} it. The person can change this in ShellLeap → Settings → AI and agents.`
     );
 }
 
-/** Commands whose effect is hard to read from their text: never remembered, shown with a warning. */
-const OBSCURE = /\$\(|`|\beval\b|\bbase64\s+(-d|--decode)\b|\bxxd\s+-r\b|\\x[0-9a-f]{2}|\bsource\b|(^|\s)\.\s+\S/i;
-export const isObscure = (cmd: string) => OBSCURE.test(cmd);
+export { isObscure } from '../ai/commands';
 
 export interface Change {
     /** The exact thing that will happen; part of the approval key, so an approval fits only this. */
@@ -120,10 +122,9 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     // A window taller than the screen hides its end and its buttons: what isn't seen isn't approved
     if (!fitsOnScreen(c.message, `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`))
         throw new ToolRefused('This is too long to show the person in one approval window. Split it up; for a long script, write it to a file with write_file and run the file.');
-    // The person chose fewer windows: the access level for this host still decides what may run
-    const mode = approvalOf(ctx.agent);
-    if (mode === 'never' || (mode === 'destructive' && !c.danger)) {
-        audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (setting): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
+    // "Full control" on this host: no window. The access level is still checked
+    if (ctx.agent.grants[host.id]?.auto) {
+        audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (Full control): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
         requireTier(ctx.agent, host, c.need);
         return;
     }

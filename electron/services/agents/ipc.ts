@@ -5,7 +5,7 @@ import { dataDir, isVaultUnlocked, passwordWaitMs, verifyMasterPassword, onVault
 import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
-import { addAgent, registry, update, GrantTier, AgentRecord, APPROVAL_STRICTNESS, ChangeApproval, approvalOf, isApproval } from './registry';
+import { addAgent, registry, update, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel } from './registry';
 import { ask, forgetApprovals } from './approvals';
 import { effectiveTier } from './tools';
 import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
@@ -15,8 +15,10 @@ import * as streams from './streams';
 
 /**
  * Settings → AI and agents. Anything that gives agents more access asks for the master
- * password (turning agents on, pairing, production hosts) or a native confirm owned by
- * this process (raising a host's tier, resuming). Taking access away never asks.
+ * password (turning agents on, pairing, production hosts, Full control) or a native confirm
+ * owned by this process (raising a server's level, resuming). Taking access away never asks.
+ *
+ * Each agent has one level per server: Off, Read only, Ask before changes, Full control.
  */
 
 class Refused extends Error {}
@@ -63,6 +65,24 @@ async function confirm(title: string, message: string, detail: string, allowLabe
     if (!ok) throw new Refused('Not changed.');
 }
 
+const LEVEL_NAME: Record<AccessLevel, string> = { off: 'Off', read: 'Read only', ask: 'Ask before changes', full: 'Full control' };
+const LEVEL_RANK: Record<AccessLevel, number> = { off: 0, read: 1, ask: 2, full: 3 };
+
+/** The level a stored grant stands for. Older grants (list only, change, destructive) map to the nearest one. */
+function levelOf(grant: HostGrant | undefined): AccessLevel {
+    if (!grant || grant.tier < 1) return 'off';
+    if (grant.tier === 1) return 'read';
+    return grant.auto ? 'full' : 'ask';
+}
+
+/** What the person is agreeing to, in the native confirm. */
+function levelDetail(level: AccessLevel, host: string): string {
+    if (level === 'read') return `It can list folders, read files, follow logs, run read-only commands and read your open ${host} terminal tabs. It can’t change anything.`;
+    if (level === 'ask') return `It can read without asking. Every change (commands, edits, uploads, port forwards, typing in your terminals) opens a window like this one first, in red if it can’t be undone.`;
+    if (level === 'full') return `It can read and change anything on ${host}, including deleting files and running commands that can’t be undone, without asking you. Every action is still written to the activity log.`;
+    return '';
+}
+
 function findAgent(id: unknown): AgentRecord {
     const a = registry().agents.find((x) => x.id === id);
     if (!a) throw new Refused('That agent is no longer paired.');
@@ -92,9 +112,7 @@ function status() {
             createdAt: a.createdAt,
             lastUsedAt: a.lastUsedAt,
             revokedAt: a.revokedAt,
-            defaultTier: a.defaultTier,
-            approval: approvalOf(a),
-            grants: Object.fromEntries(hosts.map((h) => [h.id, { ...(a.grants[h.id] ?? {}), effective: effectiveTier(a, h, groups) }])),
+            access: Object.fromEntries(hosts.map((h) => [h.id, effectiveTier(a, h, groups) >= 1 ? levelOf(a.grants[h.id]) : 'off'])),
         })),
         hosts: hosts.map((h) => ({ id: h.id, label: h.label, address: h.address, production: isProduction(h, groups), policy: dataPolicy(h, groups) })),
         connected: connectedAgents(),
@@ -152,29 +170,28 @@ export function setupAgentHandlers() {
         audit({ actor: 'person', action: on ? 'agents:enable' : 'agents:disable', decision: 'allowed' });
     });
 
-    // Fewer approval windows weakens protection, so loosening asks for the master password
-    handle('agents-set-approval', ({ agentId, mode, password }) => {
-        if (!isApproval(mode)) throw new Refused('Unknown setting');
-        const a = registry().agents.find((x) => x.id === agentId && !x.revokedAt);
-        if (!a) throw new Refused('No such agent');
-        if (APPROVAL_STRICTNESS[mode as ChangeApproval] < APPROVAL_STRICTNESS[approvalOf(a)]) requirePassword(password, 'approval');
-        update((r) => {
-            const x = r.agents.find((y) => y.id === agentId);
-            if (x) x.approval = mode;
-        });
-        forgetApprovals(`act:${agentId}:`);
-        audit({ actor: 'person', action: 'agents:approval', detail: `${a.name}: ${mode}`, decision: 'allowed' });
-    });
-
-    handle('agents-pair', ({ name, password, approval }) => {
+    handle('agents-pair', async ({ name, password, access }) => {
         requirePassword(password, 'pair');
-        const mode: ChangeApproval = isApproval(approval) ? approval : 'every';
         if (!registry().enabled) throw new Refused('Turn on agent access first.');
         const label = String(name || '').trim();
         if (!label) throw new Refused('Give the agent a name, like “Claude Code on laptop”.');
         if (registry().agents.some((a) => !a.revokedAt && a.name.toLowerCase() === label.toLowerCase())) throw new Refused('An agent with that name is already paired.');
-        const { agent, token } = addAgent(label, mode);
-        audit({ actor: 'person', action: 'agents:pair', detail: `${agent.name} (approval: ${mode})`, decision: 'allowed' });
+        // The master password above covers production servers and Full control; the native window confirms the choices
+        const { hosts, groups } = hostsAndGroups();
+        const grants: Record<string, HostGrant> = {};
+        const lines: string[] = [];
+        for (const h of hosts) {
+            const level = (access ?? {})[h.id];
+            if (level === undefined || level === 'off') continue;
+            if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
+            if (dataPolicy(h, groups) !== 'allow') throw new Refused(`${h.label} is set not to send data to cloud AI, so agents can’t use it.`);
+            const prod = isProduction(h, groups);
+            grants[h.id] = grantFor(level, prod);
+            lines.push(`${h.label}${prod ? ' (production)' : ''}: ${LEVEL_NAME[level]}`);
+        }
+        if (lines.length) await confirm('Pair an agent', `Give “${label}” this access?`, lines.join('\n') + '\n\nEvery other server stays Off. You can change this any time on the agent’s card.', 'Pair');
+        const { agent, token } = addAgent(label, grants);
+        audit({ actor: 'person', action: 'agents:pair', detail: `${agent.name}${lines.length ? ` (${lines.join(', ')})` : ''}`, decision: 'allowed' });
         return { agentId: agent.id, token, setup: setup(token) };
     });
 
@@ -197,61 +214,41 @@ export function setupAgentHandlers() {
         audit({ actor: 'person', action: 'agents:remove', detail: a.name, decision: 'allowed' });
     });
 
-    handle('agents-set-grant', async ({ agentId, hostId, tier, productionAllowed, password }) => {
+    handle('agents-set-grant', async ({ agentId, hostId, level, password }) => {
         const a = findAgent(agentId);
         if (a.revokedAt) throw new Refused('This agent’s access was revoked. Pair it again to give it access.');
+        if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
         const { hosts, groups } = hostsAndGroups();
         const host = hosts.find((h) => h.id === hostId);
-        if (!host) throw new Refused('That host is no longer saved.');
-        const want = Number(tier) as GrantTier;
-        if (![-1, 0, 1, 2, 3].includes(want)) throw new Refused('Unknown access level.');
+        if (!host) throw new Refused('That server is no longer saved.');
         const prod = isProduction(host, groups);
-        const cur = a.grants[host.id];
-        const curTier = effectiveTier(a, host, groups);
-        const allowProd = productionAllowed === undefined ? !!cur?.productionAllowed : !!productionAllowed;
+        const curGrant = a.grants[host.id];
+        const cur: AccessLevel = effectiveTier(a, host, groups) >= 1 ? levelOf(curGrant) : 'off';
+        if (level === cur) return;
 
-        if (prod && allowProd && !cur?.productionAllowed) requirePassword(password, 'production');
-        if (want >= 1 && dataPolicy(host, groups) !== 'allow') throw new Refused(`${host.label} is set not to send data to cloud AI, so agents can only see it in the list.`);
+        if (level !== 'off' && dataPolicy(host, groups) !== 'allow') throw new Refused(`${host.label} is set not to send data to cloud AI, so agents can’t use it.`);
+        if (LEVEL_RANK[level] > LEVEL_RANK[cur] && (prod || level === 'full')) requirePassword(password, prod ? 'production' : 'full-control');
         // Raising access is always confirmed in a native window; the password alone came from the page
-        const firstProd = prod && allowProd && !cur?.productionAllowed;
-        if (want > curTier || (firstProd && want >= 0)) {
-            const words: Record<number, [string, string, string]> = {
-                0: ['see', `It will see ${host.label} in its host list (name, address, user and port). It can’t read anything on the server.`, 'Allow'],
-                1: ['read from', `It will be able to list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} without asking you first. It can’t change anything.`, 'Allow reading'],
-                2: ['make changes on', `It can ask to run commands, edit files, transfer files, open port forwards and type in your ${host.label} terminals. Changes ask you in a window like this one, unless you chose otherwise for this agent in Settings. Reading needs no approval.`, 'Allow changes'],
-                3: ['delete and run destructive commands on', `It can ask to delete files and run commands that can’t be undone on ${host.label}. Each one is shown to you in red and asked every time. Reading needs no approval.`, 'Allow destructive'],
-            };
-            const [verb, detail, label] = words[Math.max(0, want)];
+        if (LEVEL_RANK[level] > LEVEL_RANK[cur]) {
             await confirm(
                 'Give an agent more access',
-                `Let “${a.name}” ${verb} ${host.label}${prod ? ', a production host' : ''}?`,
-                detail + (prod ? '\n\nThis is a production host. Agents can’t see it unless you allow it here.' : ''),
-                label,
+                `Set “${a.name}” to ${LEVEL_NAME[level]} on ${host.label}${prod ? ', a production server' : ''}?`,
+                levelDetail(level, host.label),
+                LEVEL_NAME[level],
             );
         }
         update((r) => {
             const x = r.agents.find((y) => y.id === a.id);
             if (!x) return;
-            x.grants[host.id] = { tier: want, approvedAt: want >= 1 ? new Date().toISOString() : undefined, productionAllowed: prod ? allowProd : undefined };
+            if (level === 'off') delete x.grants[host.id];
+            else x.grants[host.id] = grantFor(level, prod);
         });
         forgetApprovals(`act:${a.id}:${host.id}:`);
-        if (want < curTier || (prod && !allowProd)) {
-            streams.endWhere((s) => s.agentId === a.id && s.hostId === host.id, 'access to the host was reduced');
-            if (want < 2 || (prod && !allowProd)) closeForwardsWhere((f) => f.agentId === a.id && f.hostId === host.id);
+        if (LEVEL_RANK[level] < LEVEL_RANK[cur]) {
+            streams.endWhere((s) => s.agentId === a.id && s.hostId === host.id, 'access to the server was reduced');
+            if (LEVEL_RANK[level] < 2) closeForwardsWhere((f) => f.agentId === a.id && f.hostId === host.id);
         }
-        audit({ actor: 'person', action: 'agents:grant', host: host.label, detail: `${a.name}: ${want}${prod ? (allowProd ? ' (production allowed)' : ' (production hidden)') : ''}`, decision: 'allowed' });
-    });
-
-    handle('agents-set-default', async ({ agentId, tier }) => {
-        const a = findAgent(agentId);
-        const want = Number(tier);
-        if (want !== -1 && want !== 0) throw new Refused('New hosts can be hidden or listed, not more.');
-        if (want > a.defaultTier) await confirm('Show hosts to an agent', `Let “${a.name}” see hosts you haven’t set up for it?`, 'It will see their names, addresses, users and ports in its host list, but can’t read anything on them. Production hosts stay hidden.', 'Allow');
-        update((r) => {
-            const x = r.agents.find((y) => y.id === a.id);
-            if (x) x.defaultTier = want as -1 | 0;
-        });
-        audit({ actor: 'person', action: 'agents:default', detail: `${a.name}: ${want}`, decision: 'allowed' });
+        audit({ actor: 'person', action: 'agents:grant', host: host.label, detail: `${a.name}: ${LEVEL_NAME[level]}`, decision: 'allowed' });
     });
 
     handle('agents-stop-all', () => {

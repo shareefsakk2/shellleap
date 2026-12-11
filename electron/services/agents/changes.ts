@@ -298,7 +298,7 @@ export const CHANGE_TOOLS: Tool[] = [
         name: 'run_command',
         title: 'Run command',
         description:
-            'Run a shell command on a host. The person sees the exact command and approves it (once; read-only commands can also be allowed for 15 minutes). Commands that delete data, format disks, reboot and similar need destructive access and are asked every time. Times out after 60 s; output capped at 256 KB.',
+            'Run a shell command on a host. With "ask before changes" the person sees the exact command and approves it (read-only commands can also be allowed for 15 minutes); commands that delete data, format disks, reboot and similar are shown in red and asked every time. With "full control" it runs without asking. Times out after 60 s; output capped at 256 KB.',
         tier: 2,
         needs: (a) => (destructiveReason(String(a.command ?? '')) ? 3 : 2),
         hostScoped: true,
@@ -429,7 +429,7 @@ export const CHANGE_TOOLS: Tool[] = [
     {
         name: 'chmod',
         title: 'Change permissions',
-        description: 'Set a file’s permission bits (octal, like 644). Setuid, setgid and world-writable need destructive access.',
+        description: 'Set a file’s permission bits (octal, like 644). Setuid, setgid and world-writable are asked in red.',
         tier: 2,
         needs: (a) => (/^[0-7]{3,4}$/.test(String(a.mode)) && (parseInt(String(a.mode), 8) & 0o6002) ? 3 : 2),
         hostScoped: true,
@@ -683,7 +683,7 @@ export const CHANGE_TOOLS: Tool[] = [
     {
         name: 'delete',
         title: 'Delete',
-        description: 'Delete a file, a link, or (with recursive) a folder and what’s in it, up to 2000 entries. Needs destructive access; asked every time, in red.',
+        description: 'Delete a file, a link, or (with recursive) a folder and what’s in it, up to 2000 entries. Asked every time, in red, unless the person gave full control.',
         tier: 3,
         hostScoped: true,
         input: schema({ host: HOST, path: str('What to delete'), recursive: bool('Delete a folder with everything in it') }, ['host', 'path']),
@@ -725,7 +725,7 @@ export const CHANGE_TOOLS: Tool[] = [
     {
         name: 'read_terminal',
         title: 'Read terminal',
-        description: 'Recent output of one of the person’s open terminal tabs (see list_sessions). Needs read access to its host. Secrets come back as [REDACTED].',
+        description: 'Recent output of one of the person’s open terminal tabs (see list_sessions). Needs read only or more on its host. Secrets come back as [REDACTED].',
         tier: 0,
         hostScoped: false,
         input: schema({ session_id: str('From list_sessions'), lines: int('How many lines, default 100', 1, 2000) }, ['session_id']),
@@ -746,7 +746,7 @@ export const CHANGE_TOOLS: Tool[] = [
         title: 'Type in terminal',
         changes: true,
         description:
-            'Type one line into one of the person’s open terminal tabs (clearing what is on the line first), optionally pressing Enter. The person sees it and approves it each time. Needs change access to its host (destructive commands need destructive access).',
+            'Type one line into one of the person’s open terminal tabs (clearing what is on the line first), optionally pressing Enter. The person sees it and approves it each time, unless they gave full control on its host. Needs ask before changes or full control.',
         tier: 0,
         hostScoped: false,
         input: schema({ session_id: str('From list_sessions'), text: { ...str('What to type, one line'), maxLength: 4000 }, enter: bool('Press Enter after typing (default false)') }, ['session_id', 'text']),

@@ -226,7 +226,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 </Row>
                 <Row
                     label="AI task approval"
-                    description="Which commands an AI task waits for you to approve. Dangerous ones are those that delete files, format disks, restart the server and the like. Full auto asks for your master password."
+                    description="Which commands an AI task (Ctrl+I, then Task) waits for you to approve. Dangerous ones delete or overwrite files, change services or users, or hide what they run. Each command’s output goes to your AI provider so it can choose the next step. Full auto asks for your master password."
                 >
                     <Select
                         size="sm"

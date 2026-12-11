@@ -1,16 +1,8 @@
 import { create } from 'zustand';
 import { aiCall } from './ai';
 
-/** -1 hidden, 0 listed, 1 read. */
-export type AgentTier = -1 | 0 | 1 | 2 | 3;
-
-export interface AgentGrant {
-    tier?: AgentTier;
-    approvedAt?: string;
-    productionAllowed?: boolean;
-    /** What the agent can actually do here, after production and data policy. */
-    effective: AgentTier;
-}
+/** What an agent may do on one server. */
+export type AccessLevel = 'off' | 'read' | 'ask' | 'full';
 
 export interface AgentInfo {
     id: string;
@@ -19,9 +11,8 @@ export interface AgentInfo {
     createdAt: string;
     lastUsedAt?: string;
     revokedAt?: string;
-    defaultTier: -1 | 0;
-    approval?: 'every' | 'destructive' | 'never';
-    grants: Record<string, AgentGrant>;
+    /** Level per server id; a server not listed is Off. */
+    access: Record<string, AccessLevel>;
 }
 
 export interface AgentHost {

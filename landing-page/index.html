@@ -223,7 +223,7 @@
           <h2 id="agent-mode-title">Hand over a task, approve the risky steps</h2>
           <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command at a time and it runs in your tab, shown in the task panel as it goes. Its output, with secrets taken out, goes back to the model for the next step.</p>
           <ul class="points">
-            <li>A command that deletes files, formats a disk or restarts the server waits for you: it runs only if you click Run it, and Deny stops the task.</li>
+            <li>A command that deletes or overwrites files, changes a service or hides what it runs waits for you: it runs only if you click Run, and Deny stops the task.</li>
             <li>Prefer to approve every command, or none at all? Pick “Every command” or “Full auto” under AI task approval in Settings.</li>
             <li>Stop ends the task at any point.</li>
             <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
@@ -245,10 +245,10 @@
           <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
           <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without ever getting a password or key. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
-            <li>Choose what each agent may do on each host: hidden, listed, read, change or destructive. A new agent sees your hosts listed, except production ones, and can read nothing.</li>
+            <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. Every server starts Off, so a new agent sees nothing until you choose.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
-            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked, choose “Destructive only” or “None (full auto)” when you pair the agent.</li>
-            <li>Production hosts stay hidden from agents until you allow them with your master password. Stop all cuts every agent off at once.</li>
+            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
+            <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once.</li>
           </ul>
         </div>
         <figure class="mock" aria-label="Illustration: a ShellLeap window titled Agent wants to make a change. Claude Code on laptop wants to change /srv/app/config.yml. A diff shows workers: 2 removed and workers: 4 added, on web-01 as deploy. The buttons are Deny and Save changes.">
