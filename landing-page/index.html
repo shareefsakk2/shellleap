@@ -40,7 +40,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "SSH client",
   "operatingSystem": "Linux, Windows, macOS",
-  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Hosts and keys are encrypted on your own computer; no account needed.",
+  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Optional AI help and agent access (MCP) with your own key. Hosts and keys are encrypted on your own computer; no account needed.",
   "url": "https://shellleap.com/",
   "downloadUrl": "https://github.com/shareefsakk2/shellleap/releases/latest",
   "screenshot": "https://shellleap.com/media/shellleap-ssh-sftp-client.webp",
@@ -76,6 +76,7 @@
     </a>
     <nav aria-label="Site">
       <a href="#features" class="nav-wide">Features</a>
+      <a href="#ai" class="nav-ai">AI and agents</a>
       <a href="https://github.com/shareefsakk2/shellleap">Source</a>
       <a href="#download" class="nav-download">Download</a>
     </nav>
@@ -188,6 +189,116 @@
       </section>
     </div>
 
+    <div id="ai">
+      <section class="topic wrap" aria-labelledby="ai-title">
+        <div class="text">
+          <h2 id="ai-title">Ask for a command in plain words</h2>
+          <p>New in version 1.1: ShellLeap can ask a model for help, using your own key. It stays off until you set it up. Send requests to Anthropic, to any server that speaks the OpenAI chat API (OpenAI, OpenRouter and others), or to a model on this computer such as Ollama, LM Studio or llama.cpp.</p>
+          <ul class="points">
+            <li>Press <kbd>Ctrl</kbd> <kbd>I</kbd> in a terminal and describe what you want. The command is put at the prompt and runs only when you press Enter.</li>
+            <li>Right-click to explain a selection, such as an error, or to summarise the recent output.</li>
+            <li>In an SFTP tab, ask what a file is for, ask about a folder, or have a config file edited and review the diff before it’s saved.</li>
+          </ul>
+          <p class="aside">Your API key is saved encrypted, with your hosts, and is never handed back to the window. Not for you? Turn on “Hide AI everywhere” in Settings.</p>
+        </div>
+        <figure class="mock" aria-label="Illustration: a terminal on web-01 with the AI bar open. The request reads: biggest files in /var/log. The suggested command is du -ah /var/log, sorted by size, first five lines, with an Insert at prompt button and a note that inserted commands are never run for you.">
+          <div class="mock-window" aria-hidden="true">
+            <div class="mock-bar"><span class="mock-tab">web-01</span></div>
+            <div class="mock-term">
+              <p><span class="mock-prompt">deploy@web-01:~$</span> df -h /var</p>
+              <p>/dev/vda1&nbsp;&nbsp;40G&nbsp;&nbsp;37G&nbsp;&nbsp;3.0G&nbsp;&nbsp;93% /</p>
+              <p><span class="mock-prompt">deploy@web-01:~$</span> <span class="mock-caret"></span></p>
+            </div>
+            <div class="mock-ask">
+              <span class="mock-input">biggest files in /var/log</span>
+              <span class="mock-hint">Enter to ask</span>
+            </div>
+            <div class="mock-answer">
+              <code class="mock-cmd">du -ah /var/log 2&gt;/dev/null | sort -rh | head -n 5</code>
+              <p class="mock-note">Inserted commands are never run for you. Press Enter in the terminal to run it.</p>
+              <div class="mock-buttons"><span class="mock-btn">Copy</span><span class="mock-btn mock-btn-main">Insert at prompt</span></div>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section class="topic wrap" aria-labelledby="agent-mode-title">
+        <div class="text">
+          <h2 id="agent-mode-title">Hand over a task, approve each step</h2>
+          <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command. ShellLeap shows it to you in a window, and it runs in your tab only if you click Run. Its output, with secrets taken out, goes back to the model for the next step.</p>
+          <ul class="points">
+            <li>Deny stops the task, and so does Stop, at any point.</li>
+            <li>Commands that delete files, format disks or restart the server are shown with a warning of what they do.</li>
+            <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
+          </ul>
+        </div>
+        <figure class="mock" aria-label="Illustration: a ShellLeap window titled AI wants to run a command. It asks: Run this in your web-01 terminal? The command is systemctl status nginx --no-pager. Below: Step 2 of up to 12. Deny stops the task. The buttons are Deny and Run.">
+          <div class="mock-dialog" aria-hidden="true">
+            <p class="mock-dialog-title">AI wants to run a command</p>
+            <p class="mock-dialog-msg">Run this in your web-01 terminal?</p>
+            <code class="mock-cmd">systemctl status nginx --no-pager</code>
+            <p class="mock-dialog-detail">Step 2 of up to 12. Deny stops the task.</p>
+            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Run</span></div>
+          </div>
+        </figure>
+      </section>
+
+      <section class="topic wrap" aria-labelledby="agents-title">
+        <div class="text">
+          <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
+          <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without ever getting a password or key. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
+          <ul class="points">
+            <li>Choose what each agent may do on each host: hidden, listed, read, change or destructive. A new agent sees your hosts listed, except production ones, and can read nothing.</li>
+            <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
+            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time.</li>
+            <li>Production hosts stay hidden from agents until you allow them with your master password. Stop all cuts every agent off at once.</li>
+          </ul>
+        </div>
+        <figure class="mock" aria-label="Illustration: a ShellLeap window titled Agent wants to make a change. Claude Code on laptop wants to change /srv/app/config.yml. A diff shows workers: 2 removed and workers: 4 added, on web-01 as deploy. The buttons are Deny and Save changes.">
+          <div class="mock-dialog" aria-hidden="true">
+            <p class="mock-dialog-title">Agent wants to make a change</p>
+            <p class="mock-dialog-msg">“Claude Code on laptop” wants to change /srv/app/config.yml:</p>
+            <pre class="mock-diff"><span>  port: 8080</span><span class="del">- workers: 2</span><span class="add">+ workers: 4</span><span>  log_level: info</span></pre>
+            <p class="mock-dialog-detail">web-01: deploy@web-01.example</p>
+            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Save changes</span></div>
+          </div>
+        </figure>
+      </section>
+    </div>
+
+    <section class="vault privacy" aria-labelledby="privacy-title">
+      <div class="wrap vault-inner">
+        <h2 id="privacy-title">What goes to the model, and what never does</h2>
+        <p class="band-lede">With a cloud provider, the text you ask about goes to that provider once ShellLeap has taken the secrets out. With a model on this computer, it stays here.</p>
+        <dl class="facts facts-three">
+          <div>
+            <dt>Secrets taken out first</dt>
+            <dd>Saved passwords and keys, and common formats such as cloud keys, tokens and private key blocks, are replaced with [REDACTED] before anything is sent.</dd>
+          </div>
+          <div>
+            <dt>You see it before it goes</dt>
+            <dd>When you ask for help with a cloud provider, ShellLeap shows exactly what will be sent and where. A task in agent mode tells you up front that each step’s output goes along, with secrets taken out.</dd>
+          </div>
+          <div>
+            <dt>Local models only</dt>
+            <dd>One switch refuses every provider that isn’t on this computer. Turning it off again asks for your master password.</dd>
+          </div>
+          <div>
+            <dt>Production stays out</dt>
+            <dd>Hosts marked Production, or in a group named prod or production, send nothing to AI unless you change it for that host. Any host can be limited to a local model.</dd>
+          </div>
+          <div>
+            <dt>Key files are off limits</dt>
+            <dd>Private keys, .env files and credential files aren’t read for AI or agents.</dd>
+          </div>
+          <div>
+            <dt>Everything is logged</dt>
+            <dd>Every model request and agent action goes in an activity log that’s encrypted and chained, so an edited or removed line shows up.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
     <section class="vault" aria-labelledby="vault-title">
       <div class="wrap vault-inner">
         <h2 id="vault-title">No account. No cloud. Your keys stay on this computer.</h2>
@@ -240,6 +351,7 @@
             <li>No sync between computers, by design. Use the backup file.</li>
             <li>No password recovery for the vault.</li>
             <li>The macOS build is for Apple silicon only.</li>
+            <li>No AI service of its own. AI help needs your own API key or a model on your computer.</li>
           </ul>
         </div>
       </div>
@@ -256,6 +368,7 @@
             the latest release</a>
         </p>
         <p class="release"><a data-notes href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.0.1">What’s new in <span data-version>1.0.1</span></a></p>
+        <p class="release">From version 1.1, ShellLeap tells you when a new version is out.</p>
       </div>
       <table class="files">
         <caption class="sr-only">Download files by platform</caption>
