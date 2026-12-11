@@ -108,7 +108,7 @@
           <img fetchpriority="high" decoding="async" src="/media/shellleap-ssh-sftp-client-1040.webp"
             srcset="/media/shellleap-ssh-sftp-client-1040.webp 1040w, /media/shellleap-ssh-sftp-client.webp 2080w"
             sizes="(min-width: 1276px) 1180px, 94vw" width="1040" height="670"
-            alt="ShellLeap with three tabs open: an SSH session to staging-worker, an SSH session to staging-web, and an SFTP tab for staging-web. The SFTP tab shows a local project folder beside the server's app folder, with a terminal on the same server split below it.">
+            alt="ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server's /srv/app folder, with a terminal on the same server split below it listing the folder and its sizes.">
         </picture>
       </figure>
     </section>
@@ -128,7 +128,7 @@
           <picture>
             <source media="(max-width: 640px)" srcset="/media/shellleap-hosts-groups-mobile.webp" width="800" height="1000">
             <img src="/media/shellleap-hosts-groups.webp" width="1400" height="1076" loading="lazy" decoding="async"
-              alt="The Hosts page: a Recent row with staging-web and staging-worker, both connected, then a Production group with api-1, api-2, db-primary and bastion. Each card shows the user and address, the saved login and SSH and SFTP buttons.">
+              alt="The Hosts page: a Staging group with web-01, connected with two tabs open, and worker-01, then a Production group with prod-db and api-1, each marked Production. Each card shows the user and address, the saved login and SSH and SFTP buttons.">
           </picture>
         </figure>
       </section>
@@ -143,7 +143,7 @@
           <video muted loop playsinline preload="none" width="1400" height="902"
             poster="/media/shellleap-command-palette-connect-poster.webp"
             data-phone-poster="/media/shellleap-command-palette-connect-mobile-poster.webp" data-phone-size="900 750"
-            aria-label="Recording: on the Hosts page, Ctrl+Shift+P opens the command palette. Typing worker leaves one match, staging-worker. Enter opens an SSH tab that connects at once, and the user prints the project's package.json.">
+            aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web leaves web-01 as the match. Enter opens an SSH tab that connects at once, and uptime runs on the server.">
             <source media="(max-width: 640px)" src="/media/shellleap-command-palette-connect-mobile.mp4" type="video/mp4">
             <source src="/media/shellleap-command-palette-connect.mp4" type="video/mp4">
           </video>
@@ -165,7 +165,7 @@
           <video muted loop playsinline preload="none" width="1400" height="1144"
             poster="/media/shellleap-sftp-drag-upload-poster.webp"
             data-phone-poster="/media/shellleap-sftp-drag-upload-mobile-poster.webp" data-phone-size="900 636"
-            aria-label="Recording: in an SFTP tab for staging-web, the pointer opens the local Downloads folder and drags app-1.4.2.tar.gz onto the server pane. The pane is outlined with the label Drop to upload to /home/tester/app, a progress bar fills, and the file appears in the server's folder.">
+            aria-label="Recording: in an SFTP tab for web-01, the pointer drags app-1.9.0.tar.gz from the local Downloads folder onto the server pane. The pane is outlined with the label Drop to upload to /srv/app, the transfer finishes, and the file appears in the server's folder.">
             <source media="(max-width: 640px)" src="/media/shellleap-sftp-drag-upload-mobile.mp4" type="video/mp4">
             <source src="/media/shellleap-sftp-drag-upload.mp4" type="video/mp4">
           </video>
@@ -185,7 +185,7 @@
         </div>
         <figure class="shot shot-narrow">
           <img src="/media/shellleap-import-ssh-config.webp" width="1120" height="1018" loading="lazy" decoding="async"
-            alt="The Import from SSH config dialog reading /home/sam/.ssh/config. bastion is marked Already added; web-1 and web-2 are selected and go via bastion; metrics uses the key id_ed25519; build-box has one forward. The button reads Import 4 hosts.">
+            alt="The Import from SSH config dialog reading ~/.ssh/config. bastion and metrics are marked Already added; web-1 and web-2 are selected and go via bastion; metrics uses the key id_ed25519. The button reads Import 3 hosts.">
         </figure>
       </section>
     </div>
@@ -203,19 +203,15 @@
           </ul>
           <p class="aside">Your API key is saved encrypted, with your hosts, and is never handed back to the window. It stays off until you turn it on.</p>
         </div>
-        <figure class="mock" aria-label="Illustration: a terminal on web-01 with the small AI input open at the bottom. The request reads: biggest files in /var/log. The command du -ah /var/log, sorted by size, first five lines, is already typed at the prompt and has not been run.">
-          <div class="mock-window" aria-hidden="true">
-            <div class="mock-bar"><span class="mock-tab">web-01</span></div>
-            <div class="mock-term">
-              <p><span class="mock-prompt">deploy@web-01:~$</span> df -h /var</p>
-              <p>/dev/vda1&nbsp;&nbsp;40G&nbsp;&nbsp;37G&nbsp;&nbsp;3.0G&nbsp;&nbsp;93% /</p>
-              <p><span class="mock-prompt">deploy@web-01:~$</span> du -ah /var/log 2&gt;/dev/null | sort -rh | head -n 5<span class="mock-caret"></span></p>
-            </div>
-            <div class="mock-ask">
-              <span class="mock-input">biggest files in /var/log</span>
-              <span class="mock-hint">Enter to ask · Shift+Enter new line</span>
-            </div>
-          </div>
+        <figure class="shot clip">
+          <video muted loop playsinline preload="none" width="1400" height="902"
+            poster="/media/shellleap-ai-command-bar-poster.webp"
+            data-phone-poster="/media/shellleap-ai-command-bar-mobile-poster.webp" data-phone-size="900 750"
+            aria-label="Recording: in a terminal on web-01, Ctrl+I opens the AI input at the bottom. Typing show the 5 biggest folders in /var puts the command du -sh /var/* 2&gt;/dev/null | sort -hr | head -5 at the prompt without running it. Enter runs it and the five folders are listed, /var/log first.">
+            <source media="(max-width: 640px)" src="/media/shellleap-ai-command-bar-mobile.mp4" type="video/mp4">
+            <source src="/media/shellleap-ai-command-bar.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </figure>
       </section>
 
@@ -230,14 +226,15 @@
             <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
           </ul>
         </div>
-        <figure class="mock" aria-label="Illustration: a ShellLeap window titled AI wants to run a destructive command. It asks: Run this in your web-01 terminal? The command is rm -rf /var/cache/nginx. Below: This deletes files recursively or by force. It can’t be undone. Step 3 of up to 12. Deny stops the task. The buttons are Deny and Run it.">
-          <div class="mock-dialog" aria-hidden="true">
-            <p class="mock-dialog-title">AI wants to run a destructive command</p>
-            <p class="mock-dialog-msg">Run this in your web-01 terminal?</p>
-            <code class="mock-cmd">rm -rf /var/cache/nginx</code>
-            <p class="mock-dialog-detail">This deletes files recursively or by force. It can’t be undone. Step 3 of up to 12. Deny stops the task.</p>
-            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Run it</span></div>
-          </div>
+        <figure class="shot clip">
+          <video muted loop playsinline preload="none" width="1400" height="902"
+            poster="/media/shellleap-ai-task-poster.webp"
+            data-phone-poster="/media/shellleap-ai-task-mobile-poster.webp" data-phone-size="900 750"
+            aria-label="Recording: an AI task on web-01, find out why the disk is filling up. The task panel runs df -h / and du on /var/log by itself, then proposes rm -rf /var/log/archive in red. A system window asks Run this in your web-01 terminal? and warns it can’t be undone. Deny is clicked and the panel reads: You denied the command, so the task stopped.">
+            <source media="(max-width: 640px)" src="/media/shellleap-ai-task-mobile.mp4" type="video/mp4">
+            <source src="/media/shellleap-ai-task.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </figure>
       </section>
 
@@ -252,14 +249,15 @@
             <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once.</li>
           </ul>
         </div>
-        <figure class="mock" aria-label="Illustration: a ShellLeap window titled Agent wants to make a change. Claude Code on laptop wants to change /srv/app/config.yml. A diff shows workers: 2 removed and workers: 4 added, on web-01 as deploy. The buttons are Deny and Save changes.">
-          <div class="mock-dialog" aria-hidden="true">
-            <p class="mock-dialog-title">Agent wants to make a change</p>
-            <p class="mock-dialog-msg">“Claude Code on laptop” wants to change /srv/app/config.yml:</p>
-            <pre class="mock-diff"><span>  port: 8080</span><span class="del">- workers: 2</span><span class="add">+ workers: 4</span><span>  log_level: info</span></pre>
-            <p class="mock-dialog-detail">web-01: deploy@web-01.example</p>
-            <div class="mock-buttons"><span class="mock-btn">Deny</span><span class="mock-btn mock-btn-main">Save changes</span></div>
-          </div>
+        <figure class="shot clip">
+          <video muted loop playsinline preload="none" width="1400" height="902"
+            poster="/media/shellleap-agent-full-control-poster.webp"
+            data-phone-poster="/media/shellleap-agent-full-control-mobile-poster.webp" data-phone-size="900 750"
+            aria-label="Recording: Claude Code, paired as an agent with Full control on web-01, types ls -la /srv/old-release into the open web-01 terminal, deletes /srv/old-release without any window, and lists /srv to show it is gone. Then Settings, AI and agents, Activity log lists each step: tool:send_to_terminal, tool:delete and agent:approval no window (Full control).">
+            <source media="(max-width: 640px)" src="/media/shellleap-agent-full-control-mobile.mp4" type="video/mp4">
+            <source src="/media/shellleap-agent-full-control.mp4" type="video/mp4">
+          </video>
+          <button class="clip-toggle" type="button" hidden>Pause</button>
         </figure>
       </section>
     </div>
