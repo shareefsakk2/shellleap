@@ -5,6 +5,7 @@ import { Check, Loader2, ShieldCheck } from 'lucide-react';
 import { Button, Dialog, Toggle, inputClass, cn } from '../ui';
 import { aiCall, AiStatus, ProviderKind, useAi } from '@/lib/ai';
 import { ActivityLog } from './ActivityLog';
+import { AgentSettings } from './AgentSettings';
 
 const PROVIDERS: { id: ProviderKind; label: string; hint: string }[] = [
     { id: 'anthropic', label: 'Anthropic', hint: 'Claude models through your own Anthropic API key.' },
@@ -205,11 +206,28 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                 }}
             />
             <ActivityLog open={logOpen} onClose={() => setLogOpen(false)} />
+            <AgentSettings Row={Row} Section={Section} />
         </div>
     );
 }
 
-function PasswordDialog({ open, onClose, onSubmit }: { open: boolean; onClose: () => void; onSubmit: (pw: string) => Promise<void> }) {
+export function PasswordDialog({
+    open,
+    onClose,
+    onSubmit,
+    title = 'Allow cloud models?',
+    message = 'Requests may then go to the internet. Enter your master password to confirm.',
+    confirmLabel = 'Allow',
+    children,
+}: {
+    open: boolean;
+    onClose: () => void;
+    onSubmit: (pw: string) => Promise<void>;
+    title?: string;
+    message?: string;
+    confirmLabel?: string;
+    children?: React.ReactNode;
+}) {
     const [pw, setPw] = useState('');
     const [err, setErr] = useState('');
     const [busy, setBusy] = useState(false);
@@ -235,14 +253,14 @@ function PasswordDialog({ open, onClose, onSubmit }: { open: boolean; onClose: (
         <Dialog
             open={open}
             onClose={onClose}
-            title="Allow cloud models?"
+            title={title}
             footer={
                 <>
                     <Button variant="ghost" onClick={onClose}>
                         Cancel
                     </Button>
                     <Button variant="primary" disabled={!pw || busy} onClick={go}>
-                        Allow
+                        {confirmLabel}
                     </Button>
                 </>
             }
@@ -250,8 +268,9 @@ function PasswordDialog({ open, onClose, onSubmit }: { open: boolean; onClose: (
             <div className="flex flex-col gap-3">
                 <p className="flex gap-2 text-[14px] text-muted">
                     <ShieldCheck size={15} className="shrink-0 mt-0.5 text-warning" />
-                    Requests may then go to the internet. Enter your master password to confirm.
+                    {message}
                 </p>
+                {children}
                 <input
                     type="password"
                     autoFocus

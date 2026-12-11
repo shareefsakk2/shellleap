@@ -6,6 +6,7 @@
     },
     "include": [
         "./services/ai/**/*",
+        "./services/agents/**/*",
         "./tests/**/*"
     ],
     "exclude": []

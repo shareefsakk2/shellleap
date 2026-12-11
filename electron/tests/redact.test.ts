@@ -117,3 +117,22 @@ test('a known token format inside a random-looking run is named by its format', 
     assert.equal(r.text, '[REDACTED]\n');
     assert.ok(!r.counts['random-token'], JSON.stringify(r.counts));
 });
+
+test('stream drain releases finished lines but never half a secret or an open key', () => {
+    const pw = 'hunter2-very-secret';
+    const r = new StreamRedactor(new SecretSet([pw]));
+    assert.equal(r.push('line one\nuses hunter2-'), '');
+    const first = r.drain();
+    assert.equal(first, 'line one\n');
+    assert.equal(r.drain(), '');
+    const rest = r.push('very-secret ok\n') + r.drain() + r.flush();
+    assert.ok(!rest.includes('very-secret'), rest);
+    assert.ok(rest.includes(REDACTED));
+
+    const k = new StreamRedactor();
+    k.push('a\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n');
+    const out = k.drain();
+    assert.equal(out, 'a\n');
+    const end = k.push('AAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n') + k.drain() + k.flush();
+    assert.ok(!end.includes('b3BlbnNzaC1rZXktdjEAAAAA'), end);
+});

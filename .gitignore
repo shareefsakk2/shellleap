@@ -45,4 +45,7 @@ next-env.d.ts
 dist
 
 # release script
-scripts/release.shdist-test
+scripts/release.sh
+
+# unit test build
+dist-test/

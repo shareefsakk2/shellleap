@@ -135,6 +135,8 @@ const all = (...checks: ArgCheck[]): ArgCheck => (args) => {
 const any: ArgCheck = () => null;
 const noArgs: ArgCheck = (args) => (args.length ? 'takes no arguments here' : null);
 
+const NO_RECURSE: (string | RegExp)[] = ['-r', '-R', '--recursive', '--dereference-recursive', /^-[a-zA-Z]*[rR]/, /^(-d|--directories)(=recurse)?$/, '--include', '--exclude-dir'];
+
 /** Read-only commands an agent may run with tier 1 access, with their argument rules. */
 const READONLY: Record<string, ArgCheck> = {
     ls: any,
@@ -142,11 +144,11 @@ const READONLY: Record<string, ArgCheck> = {
     head: any,
     tail: noneOf('-f', '-F', '--follow', /^-[a-zA-Z]*[fF]/),
     wc: any,
-    grep: any,
-    egrep: any,
-    fgrep: any,
-    zgrep: any,
-    rg: noneOf('--pre', /^--pre=/),
+    // Recursive search would read files the denied-path check never sees
+    grep: noneOf(...NO_RECURSE),
+    egrep: noneOf(...NO_RECURSE),
+    fgrep: noneOf(...NO_RECURSE),
+    zgrep: noneOf(...NO_RECURSE),
     find: noneOf('-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls'),
     stat: any,
     file: noneOf('-C', '--compile'),
@@ -159,7 +161,8 @@ const READONLY: Record<string, ArgCheck> = {
     id: any,
     hostname: noArgs,
     hostnamectl: firstIn('status'),
-    ps: any,
+    // BSD-style "e" prints each process's environment
+    ps: (args) => ((args[0] && !args[0].startsWith('-') && /e/.test(args[0])) || args.some((a) => /^-[a-zA-Z]*E|environ/.test(a)) ? 'showing process environments is not allowed' : null),
     pgrep: any,
     top: (args) => (args.includes('-b') ? null : 'use top -b -n 1'),
     ss: noneOf('-K', '--kill'),
@@ -172,7 +175,6 @@ const READONLY: Record<string, ArgCheck> = {
     findmnt: any,
     date: noneOf('-s', '--set'),
     timedatectl: firstIn('status', 'show'),
-    printenv: any,
     pwd: noArgs,
     which: any,
     whereis: any,
@@ -180,8 +182,8 @@ const READONLY: Record<string, ArgCheck> = {
     journalctl: noneOf('--vacuum-size', '--vacuum-time', '--vacuum-files', '--rotate', '--flush', '--relinquish-var', '--smart-relinquish-var', '--setup-keys', '--update-catalog', '-f', '--follow'),
     systemctl: firstIn('status', 'is-active', 'is-enabled', 'is-failed', 'list-units', 'list-unit-files', 'list-timers', 'show', 'cat'),
     dmesg: noneOf('-c', '-C', '--clear', '--read-clear', '-D', '--console-off', '-E', '--console-on', '-n', '--console-level', '-w', '--follow'),
-    docker: all(firstIn('ps', 'images', 'logs', 'inspect', 'stats', 'version', 'info', 'top', 'port'), noneOf('-f', '--follow')),
-    kubectl: all(firstIn('get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources'), noneOf('-f', '--follow', '-w', '--watch')),
+    docker: all(firstIn('ps', 'images', 'logs', 'stats', 'version', 'info', 'top', 'port'), noneOf('-f', '--follow')),
+    kubectl: all(firstIn('get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources'), noneOf('-f', '--follow', '-w', '--watch', /^secrets?(\/|$)/i, /(^|,)secrets?(,|$)/i)),
     git: all(firstIn('status', 'log', 'diff', 'show', 'branch', 'remote', 'rev-parse', 'describe', 'tag', 'ls-files', 'blame'), noneOf('-c', '--exec-path', '-d', '-D', '-m', '-M', '--delete', '--move', 'add', 'remove', 'rm', 'rename', 'set-url', '--output', /^--ext-diff/, /^--textconv/)),
     'dpkg-query': any,
     dpkg: (args) => (args.every((a) => /^-(l|L|s|S|p)$|^--(list|listfiles|status|search|print-avail)$/.test(a) || !a.startsWith('-')) && args.some((a) => a.startsWith('-')) ? null : 'only query options are allowed'),
@@ -199,7 +201,7 @@ const READONLY: Record<string, ArgCheck> = {
     realpath: any,
     basename: any,
     dirname: any,
-    getent: any,
+    getent: noneOf('shadow', 'gshadow'),
     last: any,
     w: any,
     who: any,
@@ -232,3 +234,17 @@ export function checkReadonly(cmd: string): string {
 }
 
 export const READONLY_COMMANDS = Object.keys(READONLY).sort();
+
+/**
+ * Words of a checked command that might name files, for the denied-path check: every
+ * argument that isn't an option, plus the value of --opt=value.
+ */
+export function pathArguments(cmd: string): string[] {
+    const [, ...args] = splitWords(cmd.trim());
+    const out: string[] = [];
+    for (const a of args) {
+        if (!a.startsWith('-')) out.push(a);
+        else if (a.includes('=')) out.push(a.slice(a.indexOf('=') + 1));
+    }
+    return out.filter(Boolean);
+}

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Terminal, Folder, Activity, MemoryStick, ArrowLeftRight, SquareTerminal } from 'lucide-react';
+import { Terminal, Folder, Activity, MemoryStick, ArrowLeftRight, SquareTerminal, Bot } from 'lucide-react';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useHostStore } from '@/stores/hostStore';
 import { useConnectionStore, stateLabel } from '@/stores/connectionStore';
 import { StatusDot } from './StatusDot';
+import { subscribeAgents, useAgents } from '@/lib/agents';
 
 interface Stats {
     cpuLoad?: number;
@@ -53,6 +54,12 @@ export function StatusBar() {
     const sftpCount = sessions.filter((s) => s.type === 'sftp').length;
     const localCount = sessions.filter((s) => s.type === 'local').length;
     const liveCount = sessions.filter((s) => connections[s.id]?.state === 'connected').length;
+
+    const agents = useAgents((s) => s.status);
+    const actAgents = useAgents((s) => s.act);
+    useEffect(() => subscribeAgents(), []);
+    const agentConns = agents?.connected ?? [];
+    const agentNames = [...new Set(agentConns.map((c) => c.name))];
 
     useEffect(() => {
         window.electron?.invoke('get-app-version').then((v: string) => setAppVersion(v)).catch(() => {});
@@ -129,6 +136,15 @@ export function StatusBar() {
             </div>
 
             <div className="flex items-center gap-4 shrink-0">
+                {agentConns.length > 0 && (
+                    <span className="flex items-center gap-2 text-fg" title={`Connected: ${agentNames.join(', ')}${agents?.streams ? `\n${agents.streams} log ${agents.streams === 1 ? 'stream' : 'streams'} open` : ''}`}>
+                        <Bot size={12} className="text-success" />
+                        {agentNames.length === 1 ? `${agentNames[0]} connected` : `${agentNames.length} agents connected`}
+                        <button className="rounded px-1.5 text-danger hover:bg-danger/10" onClick={() => actAgents('agents-stop-all').catch(() => {})}>
+                            Stop all
+                        </button>
+                    </span>
+                )}
                 {sshCount > 0 && (
                     <span className="flex items-center gap-1" title="SSH tabs">
                         <Terminal size={11} className="text-ssh" /> {sshCount}

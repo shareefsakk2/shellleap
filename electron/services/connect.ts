@@ -53,6 +53,8 @@ export interface HopOptions {
     prompter: Prompter;
     ctx: ConnectContext;
     sock?: any;
+    /** Agent work: never use passwords the person typed for their own sessions. */
+    noCache?: boolean;
 }
 
 export function agentSocket(): string | undefined {
@@ -181,7 +183,7 @@ export function attachKeyboard(client: Client, t: Target, opts: HopOptions, dead
         // Asked again after a password went in: it was wrong, forget it
         if (isPassword && (cacheTried || answeredPassword)) typedPasswords.delete(key);
         const cached = typedPasswords.get(key);
-        if (isPassword && !t.password && !cacheTried && cached !== undefined) {
+        if (isPassword && !t.password && !cacheTried && cached !== undefined && !opts.noCache) {
             cacheTried = true;
             return finish([cached]);
         }
@@ -200,7 +202,7 @@ export function attachKeyboard(client: Client, t: Target, opts: HopOptions, dead
                     client.end();
                     return;
                 }
-                if (isPassword && !t.password) {
+                if (isPassword && !t.password && !opts.noCache) {
                     answeredPassword = true;
                     typedPasswords.set(key, answers[0] ?? '');
                 }

@@ -40,6 +40,7 @@ const PATTERNS: Pattern[] = [
     { kind: 'google-key', re: /\bAIza[0-9A-Za-z_-]{35}\b/g },
     { kind: 'stripe-key', re: /\b[rsp]k_(?:live|test)_[0-9A-Za-z]{16,}\b/g },
     { kind: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/g },
+    { kind: 'agent-token', re: /\bslk_[A-Za-z0-9_-]{43}\b/g },
     { kind: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
     { kind: 'auth-header', re: /(authorization\s*:\s*(?:bearer|basic|token|digest)\s+)([^\s"',]+)/gi, group: 2 },
     { kind: 'auth-header', re: /\b(x-api-key|api-key|x-auth-token)(\s*:\s*)([^\s"',]+)/gi, group: 3 },
@@ -244,6 +245,24 @@ export class StreamRedactor {
         this.carry = text.slice(cut);
         // Re-scan the part being sent on its own: an open key block then runs to its end
         const res = redact(text.slice(0, cut), this.secrets);
+        this.total += res.total;
+        return res.text;
+    }
+
+    /**
+     * Release held text up to the last complete line, for a reader that is waiting on a
+     * quiet stream. A line that has ended can't gain more of a secret; an open private
+     * key block and anything still matching across the cut stay held.
+     */
+    drain(): string {
+        let cut = this.carry.lastIndexOf('\n') + 1;
+        if (cut <= 0) return '';
+        const open = this.carry.lastIndexOf('-----BEGIN', cut);
+        if (open !== -1 && /PRIVATE KEY/.test(this.carry.slice(open, open + 64)) && !/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(this.carry.slice(open, cut))) cut = open;
+        for (const r of findAll(this.carry, this.secrets)) if (r.start < cut && r.end > cut) cut = r.start;
+        if (cut <= 0) return '';
+        const res = redact(this.carry.slice(0, cut), this.secrets);
+        this.carry = this.carry.slice(cut);
         this.total += res.total;
         return res.text;
     }

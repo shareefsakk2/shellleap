@@ -10,6 +10,20 @@ import { setupSshConfigHandlers } from './services/sshConfig';
 import { setupBackupHandlers } from './services/backup';
 import { setupPtyHandlers } from './services/pty';
 import { setupAiHandlers } from './services/ai/gateway';
+import { setupAgentHandlers } from './services/agents/ipc';
+import { stopServer } from './services/agents/server';
+
+// One ShellLeap per data folder: agents connect to a socket that only one copy may own
+if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    process.exit(0);
+}
+app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+});
 
 // Register custom protocol for production
 if (app.isPackaged) {
@@ -206,8 +220,13 @@ app.on('ready', () => {
     setupBackupHandlers();
     setupPtyHandlers();
     setupAiHandlers();
+    setupAgentHandlers();
 
     createWindow();
+});
+
+app.on('will-quit', () => {
+    stopServer();
 });
 
 app.on('window-all-closed', () => {

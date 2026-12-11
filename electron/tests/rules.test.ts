@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReadonly, destructiveReason, sanitizeForPrompt, splitWords, shellQuote } from '../services/ai/commands';
+import { checkReadonly, CommandRejected, destructiveReason, pathArguments, sanitizeForPrompt, splitWords, shellQuote } from '../services/ai/commands';
 import { dataPolicy, deniedReason, isLoopbackUrl, isProduction, normalizeLocalUrl } from '../services/ai/policy';
 
 test('read-only commands that are allowed', () => {
@@ -82,4 +82,17 @@ test('files that hold secrets are denied, public keys are not', () => {
         assert.ok(deniedReason(p), p);
     }
     for (const p of ['/home/u/.ssh/id_ed25519.pub', '/home/u/.ssh/known_hosts', '/var/log/syslog', '/srv/app/config.yml']) assert.equal(deniedReason(p), null, p);
+});
+
+test('agent read-only list refuses environment dumps and recursive reads', () => {
+    for (const c of ['printenv', 'ps eww', 'ps auxe', 'ps -o pid,environ', 'grep -r password /etc', 'grep -Rn x .', 'rg secret', 'docker inspect web', 'kubectl get secret db -o yaml', 'kubectl get secrets', 'getent shadow']) {
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    }
+    for (const c of ['ps aux', 'ps -ef', 'ps -eo user,pid,cmd', 'grep -n error /var/log/syslog', 'kubectl get pods']) {
+        assert.doesNotThrow(() => checkReadonly(c), c);
+    }
+});
+
+test('path arguments include option values', () => {
+    assert.deepEqual(pathArguments('cat /etc/hosts --file=/root/.ssh/id_rsa -n'), ['/etc/hosts', '/root/.ssh/id_rsa']);
 });
