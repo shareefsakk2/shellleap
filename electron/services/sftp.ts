@@ -349,7 +349,6 @@ export function setupSFTPHandlers() {
                 const registered = sftpSessions.get(id) === session;
                 void teardown(id, session);
                 if (registered) {
-                    console.log(`[SFTP] ${id} dropped: ${message}`);
                     send(`sftp-closed-${id}`, { reason: 'lost', message });
                 }
             };

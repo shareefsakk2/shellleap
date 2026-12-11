@@ -272,7 +272,6 @@ export function startServer() {
     s.listen(where, () => {
         if (process.platform !== 'win32') fs.chmodSync(where, 0o600);
         listening = where;
-        console.log('[Agents] listening');
     });
     server = s;
 }

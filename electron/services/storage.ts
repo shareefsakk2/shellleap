@@ -48,26 +48,20 @@ function remember(password: string) {
 
 function initVault() {
     try {
-        console.log('[Security] Initializing Vault...');
-        if (fs.existsSync(LOCKED_FLAG_PATH)) {
-            console.log('[Security] Locked before the last quit: asking for the master password.');
-        } else if (fs.existsSync(VAULT_KEY_PATH)) {
-            console.log('[Security] Vault key found. Checking encryption availability...');
+        // Locked before the last quit: the master password is asked for, never auto-unlocked
+        if (!fs.existsSync(LOCKED_FLAG_PATH) && fs.existsSync(VAULT_KEY_PATH)) {
             if (safeStorage.isEncryptionAvailable()) {
                 const remembered = safeStorage.decryptString(fs.readFileSync(VAULT_KEY_PATH));
                 // Only trust the remembered password if it still opens the vault
                 const validation = fs.existsSync(VAULT_LOCK_PATH) ? JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8')) : null;
                 if (validation && encryptionService.validatePassword(validation, remembered)) {
                     masterPassword = remembered;
-                    console.log('[Security] Vault auto-unlocked via system keychain.');
                 } else {
                     console.warn('[Security] Remembered password does not open the vault; asking instead.');
                 }
             } else {
                 console.warn('[Security] System keychain (safeStorage) not available on this environment.');
             }
-        } else {
-            console.log('[Security] No vault key found. Setup required.');
         }
     } catch (e) {
         console.error('[Security] Failed to auto-unlock vault:', e);
@@ -189,9 +183,8 @@ export function noteSessionActivity() {
 const IDLE_CHOICES = [0, 5, 15, 30, 60];
 
 /** Lock and tell every window, which reloads to the unlock screen. */
-function lockNow(why: string) {
+function lockNow() {
     if (!masterPassword) return;
-    console.log(`[Security] Locking: ${why}.`);
     lockVault();
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('security-locked');
 }
@@ -202,10 +195,10 @@ function watchAutoLock() {
         const limit = autoLock.idleMinutes * 60;
         // Not while a session is still working (output arriving, a transfer running)
         const busyFor = (Date.now() - lastSessionActivity) / 1000;
-        if (powerMonitor.getSystemIdleTime() >= limit && busyFor >= limit) lockNow(`no use for ${autoLock.idleMinutes} minutes`);
+        if (powerMonitor.getSystemIdleTime() >= limit && busyFor >= limit) lockNow();
     }, 15_000).unref();
-    powerMonitor.on('lock-screen', () => autoLock.onSystemLock && lockNow('the computer locked'));
-    powerMonitor.on('suspend', () => autoLock.onSystemLock && lockNow('the computer went to sleep'));
+    powerMonitor.on('lock-screen', () => autoLock.onSystemLock && lockNow());
+    powerMonitor.on('suspend', () => autoLock.onSystemLock && lockNow());
 }
 
 export function dataDir() {
@@ -227,10 +220,8 @@ export function setupStorageHandlers() {
     });
 
     ipcMain.handle('security-set-password', (_, password: string) => {
-        console.log('[Security] Setting/Verifying master password...');
         if (!fs.existsSync(VAULT_LOCK_PATH)) {
             // Initial One-Time Setup
-            console.log('[Security] Initial setup detected.');
             const validation = encryptionService.createValidation(password);
             fs.writeFileSync(VAULT_LOCK_PATH, JSON.stringify(validation), { mode: 0o600 });
 
@@ -243,7 +234,6 @@ export function setupStorageHandlers() {
             return { success: true };
         } else {
             // Verify existing (Internal/Fallback)
-            console.log('[Security] Verification of existing password required.');
             const wait = passwordWaitMs();
             if (wait > 0) return { success: false, error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 1000)} seconds.` };
             const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
