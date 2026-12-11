@@ -6,11 +6,14 @@ ShellLeap 1.1 adds optional AI help, using your own API key or a model on your o
 
 - **Ctrl+I in a terminal.** Describe what you want, and the command is typed at your prompt. Nothing runs until you press Enter. The bar stays open, and your text stays visible while the model works. Once the command is inserted, the text is cleared, ready for the next request.
 - **Explain and summarise.** Right-click in a terminal to explain the selected text or summarise recent output. In SFTP, ask about a file.
-- **AI tasks.** In an SSH tab, hand over a task like "find out why nginx won't start". The model runs one command at a time in your tab and shows each one in the task panel. By default a command waits for you to click Run when it deletes or overwrites files, changes a service or user, or hides what it runs. Under "AI task approval" you can instead approve every command, or choose full auto (this asks for your master password). Each command's output goes to your AI provider so it can choose the next step.
+- **AI tasks.** In an SSH tab, hand over a task like "find out why nginx won't start". The model runs one command at a time in your tab and shows each one in the task panel. Each command's output goes to your AI provider so it can choose the next step.
+  - You choose per server what AI tasks may do: **Off**, **Read only**, **Ask before changes** or **Full control**. The first task on a server asks you, and your answer is saved. Change it any time in Settings → AI and agents.
+  - Ask before changes runs read-only commands straight away. Anything else opens a window first, in red if it can't be undone.
+  - Full control runs everything without asking and needs your master password.
 - **Knows the system it's on.** Requests say whether the server runs Linux, macOS, BSD or Windows, detected when you connect. On your own computer, they name the OS and its shell. Commands come out right for the shell you're in.
 - **Agents (MCP).** Pair Claude Code or another MCP client in Settings → AI and agents.
-  - For each agent you make one choice per server: **Off**, **Read only**, **Ask before changes** or **Full control**. You choose when you pair it, and can change it on the agent's card.
-  - Every server starts Off, including servers you add later. Off means the agent can't see the server at all.
+  - For each agent you make one choice per server: **Off**, **Read only**, **Ask before changes** or **Full control**. You can choose when you pair it, and change it on the agent's card.
+  - A server you haven't decided on is hidden. The first time the agent asks for it, a window lets you choose Keep off, Read only or Ask before changes, and your answer is saved. Production servers are never offered this way.
   - Ask before changes opens a window for every change, in red if it can't be undone. Full control makes changes without asking, and needs your master password.
   - Production servers need your master password for anything but Off.
   - Files that can hold secrets are never read.
@@ -21,8 +24,13 @@ ShellLeap 1.1 adds optional AI help, using your own API key or a model on your o
   - Every request and agent action is written to an encrypted, chained Activity log.
 - **Update notice.** Once a day ShellLeap asks GitHub for the latest release and tells you when there's a newer one. You can turn this off, or check by hand, under Settings → Behavior → Updates.
 
+- **Lock.** Lock ShellLeap from the sidebar, with Ctrl+Shift+L, or in Settings → Security. Locking closes your sessions, and ShellLeap stays locked until you type your master password, even after a restart.
+  - It can lock itself after 5 minutes to an hour without use (15 minutes by default, or Never). It waits while a session is still printing output or a file is transferring.
+  - It can also lock when your computer locks or goes to sleep.
+
 ## Improved
 
+- A roomier sidebar with a search button, counts for hosts, keys and snippets, and each open session's address.
 - ShellLeap runs as a single copy. Opening it again brings the open window to the front instead of starting a second one.
 - New page transitions, an updated unlock screen, and a theme that can follow your system.
 

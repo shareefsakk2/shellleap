@@ -223,8 +223,8 @@
           <h2 id="agent-mode-title">Hand over a task, approve the risky steps</h2>
           <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command at a time and it runs in your tab, shown in the task panel as it goes. Its output, with secrets taken out, goes back to the model for the next step.</p>
           <ul class="points">
-            <li>A command that deletes or overwrites files, changes a service or hides what it runs waits for you: it runs only if you click Run, and Deny stops the task.</li>
-            <li>Prefer to approve every command, or none at all? Pick “Every command” or “Full auto” under AI task approval in Settings.</li>
+            <li>Choose per server what tasks may do: Off, Read only, Ask before changes or Full control. The first task on a server asks you, and your answer is saved.</li>
+            <li>With Ask before changes, read-only commands run straight away. Anything else waits for you, in red if it can’t be undone: it runs only if you click Run, and Deny stops the task.</li>
             <li>Stop ends the task at any point.</li>
             <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
           </ul>
@@ -245,7 +245,7 @@
           <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
           <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without ever getting a password or key. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
-            <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. Every server starts Off, so a new agent sees nothing until you choose.</li>
+            <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on stays hidden until the agent asks for it; then a window lets you choose, and your answer is saved.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
             <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
             <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once.</li>
@@ -311,6 +311,10 @@
           <div>
             <dt>Moves in one file</dt>
             <dd>Export an encrypted backup and import it on another computer. Importing never overwrites what’s there.</dd>
+          </div>
+          <div>
+            <dt>Locks when you leave</dt>
+            <dd>Lock with one click or Ctrl+Shift+L. It can also lock after a quiet spell, or with your computer, and stays locked until the password is typed.</dd>
           </div>
           <div>
             <dt>No way back in</dt>
