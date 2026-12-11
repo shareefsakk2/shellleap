@@ -299,6 +299,9 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
             idRef.current = null;
         };
     };
+    // The request effect below starts with the latest start() but re-runs only for a new request
+    const startRef = useRef(start);
+    startRef.current = start;
 
     useEffect(() => {
         if (!request) return;
@@ -306,14 +309,13 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
         setQuestion(undefined);
         setHidden(false);
         threadRef.current = undefined;
-        stopRef.current = start(request);
+        stopRef.current = startRef.current(request);
         return () => {
             stopRef.current?.();
             stopRef.current = null;
             if (editRef.current) aiCall('ai-discard-edit', { editId: editRef.current }).catch(() => {});
             editRef.current = null;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [request]);
 
     const ask = (q: string) => {
@@ -368,12 +370,16 @@ export function AiDialog({ request, title, onClose, onInsert, onApplied, direct,
     };
 
     const waiting = step.at === 'preparing' || step.at === 'running';
+    // `direct` is a fresh object on each parent render: read it through a ref so the busy
+    // label only updates when the request or step changes
+    const directRef = useRef(direct);
+    directRef.current = direct;
     useEffect(() => {
-        if (!direct) return;
-        direct.onBusy(request && waiting ? (step.at === 'preparing' ? 'Checking for secrets…' : `Writing the command with ${step.p.local ? 'the local model' : step.p.destination}…`) : null);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [request, step]);
-    useEffect(() => () => direct?.onBusy(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+        const d = directRef.current;
+        if (!d) return;
+        d.onBusy(request && waiting ? (step.at === 'preparing' ? 'Checking for secrets…' : `Writing the command with ${step.p.local ? 'the local model' : step.p.destination}…`) : null);
+    }, [request, step, waiting]);
+    useEffect(() => () => directRef.current?.onBusy(null), []);
 
     const wide = step.at === 'result' || step.at === 'applying' ? (step.r.kind === 'edit' ? 860 : 440) : 440;
 

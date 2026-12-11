@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge';
 
 /** clsx + tailwind-merge: later classes override earlier ones (w-56 beats w-full). */
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
-import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 /** Number of open dropdowns; dialogs leave Escape to them while any is open. */
@@ -135,6 +135,9 @@ export function Menu({ x, y, items, onClose, minWidth = 200, ignoreRefs = [] }: 
     const [pos, setPos] = useState({ left: x, top: y });
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
+    // The default `[]` is a new array each render; the outside-click listener reads the latest
+    const ignoreRefsRef = useRef(ignoreRefs);
+    ignoreRefsRef.current = ignoreRefs;
 
     useLayoutEffect(() => {
         const el = ref.current;
@@ -152,7 +155,7 @@ export function Menu({ x, y, items, onClose, minWidth = 200, ignoreRefs = [] }: 
         const onDown = (e: MouseEvent) => {
             const t = e.target as Node;
             if (ref.current?.contains(t)) return;
-            if (ignoreRefs.some((r) => r.current?.contains(t))) return;
+            if (ignoreRefsRef.current.some((r) => r.current?.contains(t))) return;
             onCloseRef.current();
         };
         const onKey = (e: KeyboardEvent) => {
@@ -172,7 +175,6 @@ export function Menu({ x, y, items, onClose, minWidth = 200, ignoreRefs = [] }: 
             window.removeEventListener('resize', onBlur);
             window.removeEventListener('blur', onBlur);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Arrow-key navigation between items
@@ -376,7 +378,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
      * How the panel moves into the round button and back, like a macOS window minimising:
      * it squashes first, then shrinks and slides into the button's centre.
      */
-    const genie = (el: HTMLElement) => {
+    const genie = useCallback((el: HTMLElement) => {
         const pane = el.parentElement?.parentElement?.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         if (!pane) return null;
@@ -387,7 +389,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
             { transform: `translate(${dx * 0.3}px, ${dy * 0.15}px) scale(0.82, 0.55)`, opacity: 1, offset: 0.45 },
             { transform: `translate(${dx}px, ${dy}px) scale(0.05)`, opacity: 0.2, offset: 1 },
         ];
-    };
+   }, [raised]);
     const still = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const minimize = () => {
@@ -412,8 +414,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
         const el = ref.current;
         const frames = el && !still() ? genie(el) : null;
         if (el && frames) el.animate([...frames].reverse().map((f) => ({ ...f, offset: 1 - f.offset })), { duration: 340, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shown]);
+    }, [shown, genie]);
 
     useEffect(() => {
         if (!shown) return;
@@ -624,7 +625,6 @@ export function Select({ value, onChange, options, placeholder = 'Select…', cl
             window.removeEventListener('resize', onAway);
             window.removeEventListener('blur', onAway);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     // Keep the highlighted row visible

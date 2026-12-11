@@ -57,8 +57,7 @@ export function SnippetPicker({ anchor, onClose, defaultTargets }: SnippetPicker
     const connections = useConnectionStore((s) => s.connections);
 
     // Recomputed whenever tabs change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const panes = useMemo(() => allTerminalPanes(), [sessions]);
+    const panes = useMemo(() => allTerminalPanes(sessions), [sessions]);
     const [initialTargets] = useState(() => defaultTargets ?? activeTerminalPanes());
 
     const isSendable = (id: string) => {
@@ -101,18 +100,18 @@ export function SnippetPicker({ anchor, onClose, defaultTargets }: SnippetPicker
     const isRect = 'width' in anchor;
     const ax = isRect ? anchor.left : anchor.x;
     const ay = isRect ? anchor.bottom + 4 : anchor.y;
+    const anchorTop = isRect ? anchor.top : null;
     const [pos, setPos] = useState({ left: ax, top: ay });
     useLayoutEffect(() => {
         const r = ref.current?.getBoundingClientRect();
         if (!r) return;
         let top = ay;
-        if (top + r.height > window.innerHeight - 8 && isRect) top = (anchor as DOMRect).top - r.height - 4;
+        if (top + r.height > window.innerHeight - 8 && anchorTop !== null) top = anchorTop - r.height - 4;
         setPos({
             left: Math.max(8, Math.min(ax, window.innerWidth - r.width - 8)),
             top: Math.max(8, Math.min(top, window.innerHeight - r.height - 8)),
         });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ax, ay]);
+    }, [ax, ay, anchorTop]);
 
     useEffect(() => {
         const onDown = (e: MouseEvent) => {

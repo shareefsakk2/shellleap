@@ -73,16 +73,14 @@ export default function HostsPage() {
     };
 
     const q = searchQuery.trim().toLowerCase();
-    const matches = (h: Host) =>
-        !q || h.label.toLowerCase().includes(q) || h.address.toLowerCase().includes(q) || (h.username || '').toLowerCase().includes(q);
-
     const sections = useMemo(() => {
+        const matches = (h: Host) =>
+            !q || h.label.toLowerCase().includes(q) || h.address.toLowerCase().includes(q) || (h.username || '').toLowerCase().includes(q);
         const list = groups.map((g) => ({ id: g.id, name: g.name, hosts: hosts.filter((h) => h.groupId === g.id && matches(h)) }));
         const ungrouped = hosts.filter((h) => (!h.groupId || !groups.some((g) => g.id === h.groupId)) && matches(h));
         if (ungrouped.length > 0 || groups.length === 0) list.push({ id: '', name: groups.length ? 'Ungrouped' : 'All hosts', hosts: ungrouped });
         // While searching, hide groups with no matches
         return q ? list.filter((s) => s.hosts.length > 0) : list;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hosts, groups, q]);
 
     const matchCount = sections.reduce((n, s) => n + s.hosts.length, 0);
@@ -122,8 +120,7 @@ export default function HostsPage() {
         if (action === 'new') newHost();
         else if (action === 'import') setImportOpen(true);
         router.replace('/hosts');
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [action]);
+    }, [action, router]);
 
     const hostMenu = (host: Host): MenuEntry[] => [
         { label: 'Open SSH terminal', icon: <TerminalIcon size={14} className="text-ssh" />, onSelect: () => open(host.id, 'ssh') },

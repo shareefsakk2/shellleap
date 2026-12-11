@@ -73,13 +73,15 @@ export function StatusBar() {
     }, [connected]);
 
     // Remote load and memory for the active SSH tab, only while connected
+    const statsId = active?.id;
+    const statsType = active?.type;
     useEffect(() => {
         setStats(null);
-        if (!active || active.type !== 'ssh' || !connected) return;
+        if (!statsId || statsType !== 'ssh' || !connected) return;
         let alive = true;
         const poll = async () => {
             try {
-                const res = await window.electron.invoke('ssh-get-stats', { id: active.id });
+                const res = await window.electron.invoke('ssh-get-stats', { id: statsId });
                 if (alive && res?.success) setStats(res.stats);
             } catch {
                 /* stats are optional */
@@ -91,7 +93,7 @@ export function StatusBar() {
             alive = false;
             clearInterval(t);
         };
-    }, [active?.id, active?.type, connected]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [statsId, statsType, connected]);
 
     return (
         <footer className="h-7 shrink-0 flex items-center justify-between gap-4 px-4 bg-surface text-[12px] text-muted select-none tabular-nums">

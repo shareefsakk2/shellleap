@@ -177,8 +177,7 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [requestClose]);
+    }, [requestClose, reopenClosed, router, setActiveSession]);
 
     /* ---------------- split panes ---------------- */
 

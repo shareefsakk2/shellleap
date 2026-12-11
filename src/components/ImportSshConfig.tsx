@@ -187,7 +187,6 @@ export function ImportSshConfigDialog({ open, onClose }: { open: boolean; onClos
             setPath(p);
             load(p);
         })();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     const chooseFile = async () => {

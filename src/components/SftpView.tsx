@@ -287,8 +287,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     // Report "idle" until this tab is first shown (must run before the auto-connect effect)
     useEffect(() => {
         if (sessionId) setConnection(sessionId, { state: 'idle' });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionId]);
+    }, [sessionId, setConnection]);
 
     useEffect(() => {
         mounted.current = true;
@@ -310,14 +309,12 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     useEffect(() => {
         if (!active || autoConnected.current || !activeHostId || !sessionId) return;
         autoConnected.current = true;
-        if (connRef.current === 'idle') connect();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (connRef.current === 'idle') connectRef.current();
     }, [active, activeHostId, sessionId]);
 
     // "Reconnect" from the tab's context menu
     useEffect(() => {
-        if (reconnectRequest > 0) reconnect();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (reconnectRequest > 0) reconnectRef.current();
     }, [reconnectRequest]);
 
     // The main process tells us when the link drops (server gone, network lost, jump host closed)
@@ -333,8 +330,9 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
 
     useEffect(() => {
         // Initial local list only on mount; a default folder that is gone falls back to home
-        listLocal(localPath).then((res) => {
-            if (!res.success && localPath) listLocal('');
+        const initialPath = localPathRef.current;
+        listLocalRef.current(initialPath).then((res) => {
+            if (!res.success && initialPath) listLocalRef.current('');
         });
 
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -349,7 +347,6 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -357,7 +354,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             if (data.id === sessionId) {
                 if (data.status === 'synced') {
                     setStatus(`Synced: ${data.remotePath.split('/').pop()}`);
-                    listRemote(sessionId, remotePath); // Refresh to show new mtime/size
+                    listRemoteRef.current(sessionId, remotePath); // Refresh to show new mtime/size
                 } else if (data.status === 'error') {
                     setStatus(`Sync error: ${data.error}`);
                 }
@@ -366,7 +363,6 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
 
         const unsubscribe = window.electron.on('sftp-sync-status', handleSyncStatus);
         return () => unsubscribe?.();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionId, remotePath]);
 
     /** List a local folder. On failure the current listing stays and the error is returned. */
@@ -555,6 +551,16 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         }
         connect(activeHostId, remotePathRef.current !== '.' ? 'auto' : 'manual');
     };
+
+    // Latest versions for effects declared above that must not re-run when these change
+    const connectRef = useRef(connect);
+    connectRef.current = connect;
+    const reconnectRef = useRef(reconnect);
+    reconnectRef.current = reconnect;
+    const listLocalRef = useRef(listLocal);
+    listLocalRef.current = listLocal;
+    const listRemoteRef = useRef(listRemote);
+    listRemoteRef.current = listRemote;
 
     /** Show a failed remote action in the status line; true when it succeeded. */
     const reportResult = (res: any, what: string) => {

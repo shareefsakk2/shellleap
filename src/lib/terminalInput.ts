@@ -24,9 +24,9 @@ export function inputTargets(paneId: string): string[] {
 }
 
 /** Every open terminal pane, for "send to several tabs". */
-export function allTerminalPanes(): { id: string; tabId: string; hostId: string; type: 'ssh' | 'local' }[] {
+export function allTerminalPanes(sessions = useSessionStore.getState().sessions): { id: string; tabId: string; hostId: string; type: 'ssh' | 'local' }[] {
     const out: { id: string; tabId: string; hostId: string; type: 'ssh' | 'local' }[] = [];
-    for (const s of useSessionStore.getState().sessions) {
+    for (const s of sessions) {
         if (s.type !== 'sftp') out.push({ id: s.id, tabId: s.id, hostId: s.hostId, type: s.type });
         if (s.split && s.split.type !== 'sftp') out.push({ id: s.split.id, tabId: s.id, hostId: s.split.hostId, type: s.split.type });
     }

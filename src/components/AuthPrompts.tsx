@@ -60,7 +60,8 @@ export function AuthPrompts() {
             setAnswers(current.prompts.map(() => ''));
             setTimeout(() => firstInput.current?.focus(), 50);
         }
-    }, [current?.requestId, showing]); // eslint-disable-line react-hooks/exhaustive-deps
+        // `current` keeps its identity while it heads the queue, so this runs once per prompt
+    }, [current, showing]);
 
     if (!current) return null;
 

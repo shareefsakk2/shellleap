@@ -54,11 +54,11 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
             e.stopPropagation();
             setDialog(null);
             setBusy(null);
-            if (!bar) focusTerm();
+            if (!bar) requestAnimationFrame(() => term.current?.focus());
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
-    }, [busy, bar]);
+    }, [busy, bar, term]);
 
     // The warning goes away on its own; the command stays at the prompt
     useEffect(() => {
@@ -84,9 +84,11 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     }, [status]);
 
     // The pane keeps the prompt above the bar while it is open
+    const onBarChangeRef = useRef(onBarChange);
+    onBarChangeRef.current = onBarChange;
     useEffect(() => {
-        onBarChange?.(bar);
-    }, [bar]); // eslint-disable-line react-hooks/exhaustive-deps
+        onBarChangeRef.current?.(bar);
+    }, [bar]);
 
     useImperativeHandle(ref, () => ({
         commandBar: () => {

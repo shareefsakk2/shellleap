@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, ShieldCheck } from 'lucide-react';
 import { Button, Dialog, Toggle, inputClass, cn } from '../ui';
 import { aiCall, AiStatus, ProviderKind, useAi } from '@/lib/ai';
@@ -37,22 +37,31 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
     }, [refresh]);
 
     const provider = status?.provider ?? 'anthropic';
+    // Latest values for the effects below, which must not re-run when a save refreshes status
+    const statusRef = useRef(status);
+    statusRef.current = status;
+    const providerRef = useRef(provider);
+    providerRef.current = provider;
+
+    // Reset the form when the provider changes or the app unlocks, not on every status refresh
+    const unlocked = status?.unlocked;
     useEffect(() => {
-        setModel(status?.models?.[provider] ?? '');
-        setUrl(provider === 'openai' ? status?.openaiUrl ?? '' : provider === 'local' ? status?.localUrl ?? '' : '');
+        const s = statusRef.current;
+        setModel(s?.models?.[provider] ?? '');
+        setUrl(provider === 'openai' ? s?.openaiUrl ?? '' : provider === 'local' ? s?.localUrl ?? '' : '');
         setKey('');
         setTest({ busy: false });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [provider, status?.unlocked]);
+    }, [provider, unlocked]);
 
     // The model also saves a moment after typing stops, so leaving the window mid-word
     // can't store half a name
     useEffect(() => {
-        if (!status?.unlocked || model === (status.models?.[provider] ?? '')) return;
-        const t = setTimeout(() => configure({ models: { ...(status.models || {}), [provider]: model } }).catch((e) => setError((e as Error).message)), 800);
+        const s = statusRef.current;
+        const p = providerRef.current;
+        if (!s?.unlocked || model === (s.models?.[p] ?? '')) return;
+        const t = setTimeout(() => configure({ models: { ...(s.models || {}), [p]: model } }).catch((e) => setError((e as Error).message)), 800);
         return () => clearTimeout(t);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [model]);
+    }, [model, configure]);
 
     if (!status) return null;
     if (!status.unlocked) return <Section title="AI and agents">{<p className="px-5 py-4 text-[14px] text-muted">Unlock ShellLeap to change these settings.</p>}</Section>;

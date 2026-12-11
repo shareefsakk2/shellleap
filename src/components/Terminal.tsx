@@ -187,7 +187,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
                     term?.writeln(`${RED}Connection failed: ${res.error}${RESET}`);
                     setConnection(sessionId, { state: 'error', message: res.error });
                     // Keep retrying only if this was an auto-reconnect after a drop
-                    if (mode === 'auto') scheduleRetry();
+                    if (mode === 'auto') scheduleRetryRef.current();
                     return;
                 }
 
@@ -207,11 +207,10 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
                 if (!mountedRef.current) return;
                 term?.writeln(`${RED}Error: ${e.message}${RESET}`);
                 setConnection(sessionId, { state: 'error', message: e.message });
-                if (mode === 'auto') scheduleRetry();
+                if (mode === 'auto') scheduleRetryRef.current();
             }
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [hostId, sessionId, setConnection]
+        [hostId, sessionId, setConnection, local]
     );
 
     const scheduleRetry = () => {
@@ -409,7 +408,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
             term.dispose();
             terminalRef.current = null;
         };
-    }, [sessionId, fit]);
+    }, [sessionId, fit, ch, local]);
 
     /* ---------------- settings and theme apply live ---------------- */
 
@@ -445,9 +444,9 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
     useEffect(() => {
         if (active) {
             fit();
-            if (!isSearchOpen && autoFocus) terminalRef.current?.focus();
+            if (!isSearchOpen && autoFocusRef.current) terminalRef.current?.focus();
         }
-    }, [active, isSearchOpen, fit]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [active, isSearchOpen, fit]);
 
     // Mark untouched tabs as idle so the UI can tell them apart
     useEffect(() => {
