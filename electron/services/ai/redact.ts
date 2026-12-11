@@ -169,6 +169,8 @@ function patternRanges(text: string): Range[] {
     return out;
 }
 
+const rank = (kind: string) => (kind === 'saved-secret' ? 2 : kind === 'random-token' ? 0 : 1);
+
 function merge(ranges: Range[]): Range[] {
     if (!ranges.length) return [];
     const sorted = [...ranges].sort((a, b) => a.start - b.start || b.end - a.end);
@@ -177,7 +179,8 @@ function merge(ranges: Range[]): Range[] {
         const last = out[out.length - 1];
         if (r.start <= last.end) {
             if (r.end > last.end) last.end = r.end;
-            if (last.kind !== r.kind && last.kind !== 'saved-secret') last.kind = r.kind === 'saved-secret' ? r.kind : last.kind;
+            // Name the overlap by its most specific match: saved secret, then a known format, then "looks random"
+            if (rank(r.kind) > rank(last.kind)) last.kind = r.kind;
         } else out.push({ ...r });
     }
     return out;

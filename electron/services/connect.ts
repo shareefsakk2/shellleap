@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { checkHostKey, trustHostKey, hostKeyId, fingerprintOf, keyTypeOf } from './knownHosts';
 import type { Prompter } from './prompts';
+import { onVaultLock } from './storage';
 
 /**
  * Shared connection layer for terminal and SFTP sessions: credentials, server key
@@ -215,6 +216,8 @@ export function attachKeyboard(client: Client, t: Target, opts: HopOptions, dead
  * split to the same server doesn't ask again. Never written to disk. A rejected one is dropped.
  */
 const typedPasswords = new Map<string, string>();
+// Remembered passwords go with the lock, like everything else that came from the person
+onVaultLock(() => typedPasswords.clear());
 /** For the redactor only: passwords typed this session must never reach a model. */
 export function typedPasswordValues(): string[] {
     return [...typedPasswords.values()];

@@ -32,6 +32,12 @@ export interface Host {
     /** Environment variables sent with the shell (the server must allow them via AcceptEnv). */
     env?: { key: string; value: string }[];
     color?: HostColor;
+    /** Production: blocked for AI and agents unless changed here. Also implied by a group named prod/production. */
+    production?: boolean;
+    /** Where this host's terminal output and files may be sent. Unset: allow, or never for production. */
+    aiPolicy?: 'allow' | 'local' | 'never';
+    /** A separate saved login used only when an agent works on this host. */
+    agentIdentityId?: string;
 }
 
 export interface Group {

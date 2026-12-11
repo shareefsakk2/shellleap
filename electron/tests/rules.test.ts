@@ -78,7 +78,7 @@ test('production hosts default to Never, unless set otherwise', () => {
 });
 
 test('files that hold secrets are denied, public keys are not', () => {
-    for (const p of ['/home/u/.ssh/id_ed25519', '/srv/app/.env', '/srv/app/.env.production', '/etc/shadow', '/home/u/.aws/credentials', '/root/.kube/config', '/etc/ssl/private/site.key', '/proc/1/environ', '/home/u/.pgpass']) {
+    for (const p of ['/home/u/.ssh/id_ed25519', '/srv/app/.env', '/srv/app/.env.production', '/etc/shadow', '/home/u/.aws/credentials', '/root/.kube/config', '/etc/ssl/private/site.key', '/proc/1/environ', '/home/u/.pgpass', '/srv/app/prod.env']) {
         assert.ok(deniedReason(p), p);
     }
     for (const p of ['/home/u/.ssh/id_ed25519.pub', '/home/u/.ssh/known_hosts', '/var/log/syslog', '/srv/app/config.yml']) assert.equal(deniedReason(p), null, p);

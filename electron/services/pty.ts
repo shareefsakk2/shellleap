@@ -2,6 +2,7 @@ import { ipcMain, WebContents, app } from 'electron';
 import os from 'os';
 import fs from 'fs';
 import { OutputPipe } from './outputPipe';
+import { onVaultLock } from './storage';
 
 /**
  * Local terminal tabs: a shell on this computer through node-pty. Same shape as the SSH
@@ -52,6 +53,14 @@ function close(id: string, reason: 'exit' | 'lost', message: string) {
 }
 
 export function setupPtyHandlers() {
+    onVaultLock(() => {
+        for (const [id, s] of [...sessions]) {
+            s.closed = true;
+            sessions.delete(id);
+            s.pipe.close();
+            try { s.pty.kill(); } catch { /* gone */ }
+        }
+    });
     ipcMain.handle('pty-connect', (event, { id, options = {} }: { id: string; options?: { rows?: number; cols?: number; cwd?: string } }) => {
         const existing = sessions.get(id);
         if (existing && !existing.closed) {

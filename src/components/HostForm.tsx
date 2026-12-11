@@ -328,6 +328,48 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
                 </div>
             </div>
 
+            <div className="border-t border-line pt-5 space-y-4">
+                <div>
+                    <h4 className="text-[14px] font-semibold text-fg">AI and agents</h4>
+                    <p className="text-xs text-subtle mt-0.5">What AI features and connected agents may do with this host. Saved passwords and keys are never sent either way.</p>
+                </div>
+
+                <div className="flex items-start justify-between gap-6">
+                    <div>
+                        <div className="text-[13px] font-medium text-fg/85">Production</div>
+                        <div className="text-xs text-subtle mt-0.5">Nothing from this host goes to AI, and agents can’t use it, unless you choose otherwise below. Hosts in a group named “prod” or “production” count too.</div>
+                    </div>
+                    <Toggle label="Production" checked={!!formData.production} onChange={(v) => setFormData({ ...formData, production: v })} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                    <Field label="Send output and files to AI">
+                        <Select
+                            aria-label="Send output and files to AI"
+                            value={formData.aiPolicy || ''}
+                            onChange={(v) => setFormData({ ...formData, aiPolicy: (v || undefined) as Host['aiPolicy'] })}
+                            options={[
+                                { value: '', label: formData.production ? 'Default (never)' : 'Default (allowed)' },
+                                { value: 'allow', label: 'Allowed' },
+                                { value: 'local', label: 'Only to a model on this computer' },
+                                { value: 'never', label: 'Never' },
+                            ]}
+                        />
+                    </Field>
+                    <Field label="Agent login" hint="Used instead of the identity above when an agent connects. Pick a low-privilege account.">
+                        <Select
+                            aria-label="Agent login"
+                            value={formData.agentIdentityId || ''}
+                            onChange={(v) => setFormData({ ...formData, agentIdentityId: v || undefined })}
+                            options={[
+                                { value: '', label: 'Same as above' },
+                                ...identities.map((id: any) => ({ value: id.id, label: id.label, hint: id.type === 'key' ? 'Key' : id.type === 'agent' ? 'Agent' : 'Password' })),
+                            ]}
+                        />
+                    </Field>
+                </div>
+            </div>
+
             <div className="sticky -bottom-6 z-10 flex justify-end gap-2 -mx-6 -mb-6 mt-6 px-6 py-4 border-t border-line bg-[color-mix(in_srgb,var(--surface)_50%,var(--overlay))] rounded-b-2xl">
                 <Button variant="ghost" onClick={onClose}>
                     Cancel

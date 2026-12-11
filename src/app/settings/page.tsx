@@ -1,13 +1,15 @@
 'use client';
 
 import { useSettingsStore, DEFAULT_TERMINAL_FONT } from '@/stores/settingsStore';
-import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive } from 'lucide-react';
+import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles } from 'lucide-react';
+import { AiSettings } from '@/components/ai/AiSettings';
+import { useSearchParams } from 'next/navigation';
 import { ExportBackupDialog, ImportBackupDialog } from '@/components/BackupDialogs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Button, ConfirmDialog, PageHeader, inputClass, cn, Select, Toggle } from '@/components/ui';
 
-type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'backup';
+type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'ai' | 'backup';
 
 const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'terminal', label: 'Terminal', icon: <Terminal size={15} /> },
@@ -15,6 +17,7 @@ const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'connection', label: 'Connection', icon: <Wifi size={15} /> },
     { id: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
     { id: 'behavior', label: 'Behavior', icon: <MousePointer size={15} /> },
+    { id: 'ai', label: 'AI and agents', icon: <Sparkles size={15} /> },
     { id: 'backup', label: 'Backup', icon: <Archive size={15} /> },
 ];
 
@@ -23,6 +26,11 @@ export default function SettingsPage() {
     const [backup, setBackup] = useState<'export' | 'import' | null>(null);
     const [activeTab, setActiveTab] = useState<SettingsTab>('terminal');
     const [confirmReset, setConfirmReset] = useState(false);
+    // Hints elsewhere open this page with ?tab=ai
+    const wanted = useSearchParams().get('tab');
+    useEffect(() => {
+        if (wanted && tabs.some((t) => t.id === wanted)) setActiveTab(wanted as SettingsTab);
+    }, [wanted]);
 
     return (
         <div className="flex flex-col h-full bg-canvas">
@@ -235,6 +243,8 @@ export default function SettingsPage() {
                                 </SettingRow>
                             </Section>
                         )}
+
+                        {activeTab === 'ai' && <AiSettings Row={SettingRow} Section={Section} />}
 
                         {activeTab === 'backup' && (
                             <Section title="Backup" description="Move your hosts and keychain to another computer, or keep a copy. The file is encrypted with a passphrase you choose.">

@@ -111,3 +111,9 @@ test('every vault secret planted in output is removed', () => {
         if (!s.includes('\n')) assert.ok(!out.includes(s), s);
     }
 });
+
+test('a known token format inside a random-looking run is named by its format', () => {
+    const r = redact('API=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n');
+    assert.equal(r.text, '[REDACTED]\n');
+    assert.ok(!r.counts['random-token'], JSON.stringify(r.counts));
+});

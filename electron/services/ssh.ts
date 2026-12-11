@@ -1,3 +1,4 @@
+import { onVaultLock } from './storage';
 import { OutputPipe } from './outputPipe';
 import { Client } from 'ssh2';
 import { ipcMain, app } from 'electron';
@@ -169,6 +170,16 @@ function openLog(dir: string, label: string): fs.WriteStream | undefined {
 }
 
 export function setupSSHHandlers() {
+    // Locking ends every shell: nothing stays reachable without the master password
+    onVaultLock(() => {
+        for (const [id, session] of [...sessions]) {
+            connectGeneration.set(id, (connectGeneration.get(id) || 0) + 1);
+            pendingConnects.delete(id);
+            cancelPrompts(id);
+            closeSession(id, session);
+        }
+        pendingConnects.clear();
+    });
     const connectSession = async (event: Electron.IpcMainInvokeEvent, id: string, config: any, options: any) => {
         const generation = connectGeneration.get(id) || 0;
         const sender = event.sender;

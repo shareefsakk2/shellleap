@@ -7,6 +7,7 @@ import { useIdentityStore } from '@/stores/identityStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useConnectionStore, type ConnectionState } from '@/stores/connectionStore';
 import { FileText, Folder, ArrowUp, RefreshCw, Upload, Download, Edit2, Trash2, Key, Pencil, ExternalLink, HardDrive, Server, Unplug, AlertCircle, FolderPlus, FilePlus, X } from 'lucide-react';
+import { useSftpAi } from './ai/SftpAi';
 import { Button, Dialog, ConfirmDialog, IconButton, Menu, MenuEntry, Input, Field, Toggle, inputClass, cn, Select } from './ui';
 import { buildTarget } from '@/lib/connectConfig';
 
@@ -173,6 +174,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     localPathRef.current = localPath;
     const remotePathRef = useRef(remotePath);
     remotePathRef.current = remotePath;
+    const sftpAi = useSftpAi({ sessionId, hostId: activeHostId, remotePath: () => remotePathRef.current, onEdited: () => refreshRemote() });
     const localFilesRef = useRef(localFiles);
     localFilesRef.current = localFiles;
     const remoteFilesRef = useRef(remoteFiles);
@@ -722,6 +724,12 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             batch.push({ transferId: newTransferId(), type: direction, name: f.name, src, dst, dstDir });
         }
         if (!mounted.current) return;
+        // Warn before putting keys, .env files or tokens on a server
+        if (direction === 'upload' && batch.length && !(await sftpAi.checkUpload(batch.map((j) => j.src)))) {
+            if (mounted.current) setStatus('Upload cancelled');
+            return;
+        }
+        if (!mounted.current) return;
 
         const notes: string[] = [];
         if (skipped) notes.push(`skipped ${skipped}`);
@@ -1104,6 +1112,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         }
         items.push(
             transferEntry(type),
+            ...(type === 'remote' ? sftpAi.fileEntries(file) : []),
             'separator',
             { label: 'Rename', icon: <Pencil size={14} />, onSelect: () => renameFile(file, type) },
             { label: 'Permissions', icon: <Key size={14} />, onSelect: () => chmodFile(file, type) },
@@ -1123,6 +1132,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             { label: 'New file', icon: <FilePlus size={14} />, disabled: offline, onSelect: () => openCreate(type, 'file') },
             'separator',
             { label: 'Refresh', icon: <RefreshCw size={14} />, disabled: offline, onSelect: () => (type === 'local' ? refreshLocal() : refreshRemote()) },
+            ...(type === 'remote' && !offline ? sftpAi.folderEntries(remoteFiles) : []),
         ];
     };
 
@@ -1532,6 +1542,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             </Dialog>
 
             {/* Replace / skip */}
+            {sftpAi.element}
             <Dialog
                 open={!!conflict}
                 onClose={() => answerConflict('cancel')}

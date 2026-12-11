@@ -1,3 +1,4 @@
+import { onVaultLock } from './storage';
 import { ipcMain } from 'electron';
 import Client from 'ssh2-sftp-client';
 import { Client as SSHClient } from 'ssh2';
@@ -292,6 +293,15 @@ function localPathError(err: any, path: string) {
 }
 
 export function setupSFTPHandlers() {
+    onVaultLock(() => {
+        for (const [id, session] of [...sftpSessions]) {
+            connectGeneration.set(id, (connectGeneration.get(id) || 0) + 1);
+            cancelPrompts(id);
+            void teardown(id, session);
+            closeWatchers(id);
+        }
+        pendingConnects.clear();
+    });
     const connectSession = async (event: Electron.IpcMainInvokeEvent, id: string, config: Target, options: any) => {
         const generation = connectGeneration.get(id) || 0;
         const sender = event.sender;

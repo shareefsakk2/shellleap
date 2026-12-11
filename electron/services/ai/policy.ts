@@ -83,6 +83,7 @@ const DENIED_NAMES: RegExp[] = [
     /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/,
     /^.*\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx|gpg|asc)$/i,
     /^\.env(\..*)?$/,
+    /\.env$/i,
     /^\.netrc$/,
     /^_netrc$/,
     /^\.pgpass$/,

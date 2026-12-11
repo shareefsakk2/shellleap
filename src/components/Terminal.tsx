@@ -19,6 +19,7 @@ import { Button, IconButton } from './ui';
 import { buildShellConfig } from '@/lib/connectConfig';
 import { isLocalSession, sendInput, inputTargets } from '@/lib/terminalInput';
 import clsx from 'clsx';
+import { TerminalAi, TerminalAiHandle } from './ai/TerminalAi';
 
 interface TerminalProps {
     hostId: string;
@@ -48,6 +49,7 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
     const terminalRef = useRef<XTerm | null>(null);
     const fitAddonRef = useRef<FitAddon | null>(null);
     const searchAddonRef = useRef<SearchAddon | null>(null);
+    const aiRef = useRef<TerminalAiHandle>(null);
 
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [suggestionPos, setSuggestionPos] = useState({ x: 0, y: 0 });
@@ -285,6 +287,12 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
                 return false;
             }
 
+            // Write a command with AI (Ctrl+I). Plain Tab is a different key, so tab completion is untouched.
+            if (arg.ctrlKey && !arg.shiftKey && !arg.altKey && arg.code === 'KeyI' && aiRef.current?.commandBar()) {
+                arg.preventDefault();
+                return false;
+            }
+
             // Copy (Ctrl+Shift+C)
             if (arg.ctrlKey && arg.shiftKey && arg.code === 'KeyC') {
                 const selection = term.getSelection();
@@ -507,7 +515,16 @@ export const Terminal: React.FC<TerminalProps> = ({ hostId, sessionId, active = 
             )}
 
             <div className="relative flex-1 min-h-0">
-                <div ref={containerRef} className="absolute inset-0 overflow-hidden" onFocusCapture={onFocus} />
+                <div
+                    ref={containerRef}
+                    className="absolute inset-0 overflow-hidden"
+                    onFocusCapture={onFocus}
+                    onContextMenu={(e) => {
+                        e.preventDefault();
+                        aiRef.current?.contextMenu(e.clientX, e.clientY);
+                    }}
+                />
+                <TerminalAi ref={aiRef} term={terminalRef} sessionId={sessionId} hostId={local ? undefined : hostId} paste={(t) => terminalRef.current?.paste(t)} />
 
                 {suggestions.length > 0 && (
                     <div
