@@ -6,148 +6,19 @@ import { useHostStore } from '@/stores/hostStore';
 import { useIdentityStore } from '@/stores/identityStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useConnectionStore, type ConnectionState } from '@/stores/connectionStore';
-import { FileText, Folder, ArrowUp, RefreshCw, Upload, Download, Edit2, Trash2, Key, Pencil, ExternalLink, HardDrive, Server, Unplug, AlertCircle, FolderPlus, FilePlus, X } from 'lucide-react';
+import { Folder, ArrowUp, RefreshCw, Upload, Download, Edit2, Trash2, Key, Pencil, ExternalLink, HardDrive, Server, Unplug, AlertCircle, FolderPlus, FilePlus } from 'lucide-react';
 import { useSftpAi } from './ai/SftpAi';
-import { Button, Dialog, ConfirmDialog, IconButton, Menu, MenuEntry, Input, Field, Toggle, inputClass, cn, Select } from './ui';
+import { Button, Dialog, ConfirmDialog, IconButton, Menu, MenuEntry, Input, Field, cn, Select } from './ui';
 import { buildTarget } from '@/lib/connectConfig';
 import { RETRY_DELAYS } from '@/lib/reconnect';
-
-interface FileEntry {
-    name: string;
-    type: '-' | 'd';
-    size: number;
-    modifyTime: number;
-}
-
-type Pane = 'local' | 'remote';
-type Direction = 'upload' | 'download';
-
-interface SftpViewProps {
-    initialHostId?: string;
-    /** Whether this tab is the visible one. Auto-connect waits for the first activation. */
-    active?: boolean;
-}
-
-interface MenuState {
-    visible: boolean;
-    x: number;
-    y: number;
-    /** null: the menu for the pane's empty space. */
-    file: FileEntry | null;
-    type: Pane;
-}
-
-/** One file to transfer. Sources and destinations are full paths. */
-interface TransferJob {
-    transferId: string;
-    type: Direction;
-    name: string;
-    src: string;
-    dst: string;
-    dstDir: string;
-}
-
-interface TransferRow extends TransferJob {
-    transferred: number;
-    total: number;
-    status: 'queued' | 'active' | 'cancelling' | 'done' | 'error' | 'cancelled';
-    error?: string;
-}
-
-interface ConflictQuestion {
-    type: Direction;
-    existing: FileEntry;
-    incoming: FileEntry;
-    /** Conflicts left in this batch, including this one. */
-    remaining: number;
-    /** Files in the whole batch. */
-    batchSize: number;
-}
-
-type ConflictAnswer = { choice: 'replace' | 'skip' | 'cancel'; applyAll: boolean };
-
-interface CreateDialogState {
-    pane: Pane;
-    kind: 'folder' | 'file';
-    value: string;
-    error: string | null;
-    busy: boolean;
-}
-
-const remoteJoinPath = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir.replace(/\/+$/, '')}/${name}`);
-
-const newTransferId = () =>
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `t-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-/** Checks a new file or folder name against the rules and the current listing. */
-function validateName(name: string, files: FileEntry[]): string | null {
-    if (!name.trim()) return 'Enter a name.';
-    if (name.includes('/')) return 'Names can’t contain “/”.';
-    if (name === '.' || name === '..') return '“.” and “..” can’t be used as names.';
-    if (files.some((f) => f.name === name)) return `“${name}” already exists in this folder. Choose another name.`;
-    return null;
-}
-
-/**
- * Path bar: an input showing the current folder. Typing edits a draft; Enter navigates
- * (the listing only changes if the folder opens), Escape or leaving the field reverts.
- */
-function PathBar({ path, label, error, onNavigate, onClearError }: {
-    path: string;
-    label: string;
-    error: string | null;
-    onNavigate: (path: string) => Promise<boolean>;
-    onClearError: () => void;
-}) {
-    const [draft, setDraft] = useState(path);
-    const [editing, setEditing] = useState(false);
-    const inputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        if (!editing) setDraft(path);
-    }, [path, editing]);
-
-    const revert = () => {
-        setEditing(false);
-        setDraft(path);
-        onClearError();
-    };
-
-    return (
-        <input
-            ref={inputRef}
-            value={editing ? draft : path}
-            onFocus={() => { setEditing(true); setDraft(path); }}
-            onChange={(e) => {
-                setDraft(e.target.value);
-                if (error) onClearError();
-            }}
-            onKeyDown={async (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    const target = draft.trim() || path;
-                    if (await onNavigate(target)) {
-                        setEditing(false);
-                        inputRef.current?.blur();
-                    }
-                } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    revert();
-                    inputRef.current?.blur();
-                }
-            }}
-            onBlur={() => { if (editing) revert(); }}
-            className={cn(inputClass, 'h-7 flex-1 min-w-0 font-mono text-xs', error && 'border-danger/70 focus:border-danger/70')}
-            spellCheck={false}
-            aria-label={label}
-            aria-invalid={!!error}
-            title="Type a path and press Enter. Esc goes back."
-        />
-    );
-}
+import type { FileEntry, Pane, Direction, SftpViewProps, MenuState, TransferJob, ConflictQuestion, ConflictAnswer, CreateDialogState } from './sftp/types';
+import { remoteJoinPath, newTransferId, validateName } from './sftp/format';
+import { PathBar } from './sftp/PathBar';
+import { dragChip } from './sftp/dragChip';
+import { useTransferRows } from './sftp/useTransferRows';
+import { FileRows, ColumnHeader, PathErrorLine } from './sftp/FileRows';
+import { TransferList } from './sftp/TransferList';
+import { ConflictDialog } from './sftp/ConflictDialog';
 
 export function SftpView({ initialHostId, sessionId: propSessionId, active = true }: SftpViewProps & { sessionId: string }) {
     const hosts = useHostStore((state: any) => state.hosts);
@@ -216,71 +87,10 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     const conflictResolve = useRef<((answer: ConflictAnswer) => void) | null>(null);
 
     // Transfer State: rows for the panel; the queue itself lives in refs
-    const [transfers, setTransfers] = useState<Map<string, TransferRow>>(new Map());
+    const { transfers, setTransfers, patchTransfer, removeTransfer, removeLater } = useTransferRows(sessionId, mounted);
     const queue = useRef<string[]>([]);
     const jobs = useRef<Map<string, TransferJob>>(new Map());
     const running = useRef<string | null>(null);
-
-    const patchTransfer = (transferId: string, patch: Partial<TransferRow>) => {
-        setTransfers((prev) => {
-            const row = prev.get(transferId);
-            if (!row) return prev;
-            const next = new Map(prev);
-            next.set(transferId, { ...row, ...patch });
-            return next;
-        });
-    };
-
-    const removeTransfer = (transferId: string) => {
-        setTransfers((prev) => {
-            if (!prev.has(transferId)) return prev;
-            const next = new Map(prev);
-            next.delete(transferId);
-            return next;
-        });
-    };
-
-    /** Finished rows clear themselves after a moment; failed ones stay until dismissed. */
-    const removeLater = (transferId: string) => {
-        setTimeout(() => {
-            if (!mounted.current) return;
-            setTransfers((prev) => {
-                const row = prev.get(transferId);
-                if (!row || (row.status !== 'done' && row.status !== 'cancelled')) return prev;
-                const next = new Map(prev);
-                next.delete(transferId);
-                return next;
-            });
-        }, 3000);
-    };
-
-    useEffect(() => {
-        const handleProgress = (_: any, data: any) => {
-            // data: { id, transferId, type, file, transferred, total, status? }
-            if (data?.id !== sessionId || !data.transferId) return;
-            // The final state comes from the transfer's own result; events only move the bar
-            if (data.status) return;
-            setTransfers((prev) => {
-                const row = prev.get(data.transferId);
-                // Late events after a cancel are ignored
-                if (!row || row.status !== 'active') return prev;
-                const next = new Map(prev);
-                next.set(data.transferId, { ...row, transferred: data.transferred, total: data.total || row.total });
-                return next;
-            });
-        };
-
-        const unsubscribe = window.electron.on('sftp-transfer-progress', handleProgress);
-        return () => unsubscribe?.();
-    }, [sessionId]);
-
-    const formatBytes = (bytes: number) => {
-        if (!bytes) return '0 B';
-        const k = 1024;
-        const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-        const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-    };
 
     // Report "idle" until this tab is first shown (must run before the auto-connect effect)
     useEffect(() => {
@@ -1140,13 +950,6 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         ];
     };
 
-    const formatDate = (ms: number) => {
-        if (!ms) return '';
-        const d = new Date(ms);
-        return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' }) +
-            ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    };
-
     const isConnected = conn === 'connected';
     const isConnecting = conn === 'connecting';
     const isDown = conn === 'disconnected' || conn === 'error';
@@ -1160,77 +963,13 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     const baseText = isDown ? (conn === 'error' ? 'Connection failed' : 'Disconnected') : status;
     const statusText = retryIn !== null ? `${baseText} · retrying in ${retryIn}s` : baseText;
 
-    const rowClass = (isSelected: boolean) =>
-        clsx(
-            'flex items-center gap-2 h-7 px-3 text-[14px] text-fg cursor-default select-none transition-colors',
-            isSelected ? 'bg-accent-soft' : 'hover:bg-hover'
-        );
 
-    const columnHeader = (
-        <div className="flex items-center gap-2 h-7 px-3 border-b border-line text-xs text-subtle shrink-0 select-none">
-            <span className="w-3.5 shrink-0" />
-            <span className="flex-1">Name</span>
-            <span className="w-20 text-right">Size</span>
-            <span className="w-36 text-right">Modified</span>
-        </div>
-    );
 
-    const renderRows = (files: FileEntry[], pane: Pane, onOpenDir: (f: FileEntry) => void, onUp: () => void, showUp: boolean) => {
-        const names = selectionFor(pane);
-        return (
-            <>
-                {showUp && (
-                    <div className={rowClass(false)} onDoubleClick={onUp}>
-                        <Folder size={14} className="text-sftp shrink-0" />
-                        <span className="truncate flex-1">..</span>
-                    </div>
-                )}
-                {visibleFiles(files).map((f) => (
-                    <div
-                        key={f.name}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, f, pane)}
-                        onDragEnd={endDrag}
-                        onContextMenu={(e) => onContextMenu(e, f, pane)}
-                        onClick={(e) => onRowClick(e, f, pane)}
-                        className={rowClass(names.includes(f.name))}
-                        onDoubleClick={() => (f.type === 'd' ? onOpenDir(f) : undefined)}
-                    >
-                        {f.type === 'd' ? <Folder size={14} className="text-sftp shrink-0" /> : <FileText size={14} className="text-subtle shrink-0" />}
-                        <span className="truncate flex-1">{f.name}</span>
-                        <span className="w-20 text-right text-xs text-muted font-mono tabular-nums shrink-0">{f.type === 'd' ? '' : formatBytes(f.size)}</span>
-                        <span className="w-36 text-right text-xs text-subtle tabular-nums shrink-0 truncate">{formatDate(f.modifyTime)}</span>
-                    </div>
-                ))}
-            </>
-        );
-    };
 
-    const pathErrorLine = (message: string | null) =>
-        message ? (
-            <div role="alert" className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-line text-xs text-danger">
-                <AlertCircle size={13} className="shrink-0" />
-                <span className="min-w-0 truncate" title={message}>{message}</span>
-            </div>
-        ) : null;
 
     const dialogFormId = `sftp-dialog-${sessionId}`;
     const createFormId = `sftp-create-${sessionId}`;
 
-    const transferRows = Array.from(transfers.values());
-    const pendingCount = transferRows.filter((t) => t.status === 'queued' || t.status === 'active' || t.status === 'cancelling').length;
-    const transferStatusText = (t: TransferRow) => {
-        switch (t.status) {
-            case 'queued': return 'Queued';
-            case 'cancelling': return 'Cancelling…';
-            case 'cancelled': return 'Cancelled';
-            case 'done': return formatBytes(t.total);
-            case 'error': return 'Failed';
-            default: return `${formatBytes(t.transferred)} / ${formatBytes(t.total)}`;
-        }
-    };
-
-    const fileFacts = (f: FileEntry) => [formatBytes(f.size), formatDate(f.modifyTime)].filter(Boolean).join(' · ');
 
     return (
         <div className="flex flex-col h-full relative bg-canvas text-fg">
@@ -1303,23 +1042,28 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                             <RefreshCw size={14} />
                         </IconButton>
                     </div>
-                    {pathErrorLine(pathError.local)}
-                    {columnHeader}
+                    <PathErrorLine message={pathError.local} />
+                    <ColumnHeader />
                     <div
                         className="flex-1 overflow-y-auto py-0.5 custom-scrollbar"
                         onContextMenu={(e) => onBlankContextMenu(e, 'local')}
                         onClick={(e) => { if (e.target === e.currentTarget) setSelected({ pane: 'local', names: [] }); }}
                     >
-                        {renderRows(
-                            localFiles,
-                            'local',
-                            async (f) => {
+                        <FileRows
+                            files={visibleFiles(localFiles)}
+                            pane="local"
+                            onOpenDir={async (f) => {
                                 const newPath = await window.electron.invoke('local-path-join', localPath, f.name);
                                 listLocal(newPath);
-                            },
-                            goLocalUp,
-                            localPath !== '/'
-                        )}
+                            }}
+                            onUp={goLocalUp}
+                            showUp={localPath !== '/'}
+                            selectedNames={selectionFor('local')}
+                            onDragStart={handleDragStart}
+                            onDragEnd={endDrag}
+                            onContextMenu={onContextMenu}
+                            onRowClick={onRowClick}
+                        />
                     </div>
                 </div>
 
@@ -1356,8 +1100,8 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                             <RefreshCw size={14} />
                         </IconButton>
                     </div>
-                    {pathErrorLine(pathError.remote)}
-                    {columnHeader}
+                    <PathErrorLine message={pathError.remote} />
+                    <ColumnHeader />
                     {isDown && (
                         <div className={clsx(
                             'shrink-0 flex items-center gap-2.5 px-3 py-2 border-b border-line text-[13px]',
@@ -1380,13 +1124,18 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                         onClick={(e) => { if (e.target === e.currentTarget) setSelected({ pane: 'remote', names: [] }); }}
                     >
                         {isConnected || remoteFiles.length > 0 ? (
-                            renderRows(
-                                remoteFiles,
-                                'remote',
-                                (f) => listRemote(sessionId, remoteJoin(f.name)),
-                                goUp,
-                                remotePath !== '/'
-                            )
+                            <FileRows
+                                files={visibleFiles(remoteFiles)}
+                                pane="remote"
+                                onOpenDir={(f) => listRemote(sessionId, remoteJoin(f.name))}
+                                onUp={goUp}
+                                showUp={remotePath !== '/'}
+                                selectedNames={selectionFor('remote')}
+                                onDragStart={handleDragStart}
+                                onDragEnd={endDrag}
+                                onContextMenu={onContextMenu}
+                                onRowClick={onRowClick}
+                            />
                         ) : (
                             <div className="flex flex-col items-center justify-center h-full text-subtle gap-2">
                                 <Folder size={16} />
@@ -1397,63 +1146,15 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                 </div>
             </div>
 
+
             {/* Transfer queue */}
-            {transferRows.length > 0 && (
-                <div className="absolute bottom-3 right-3 w-96 max-w-[calc(100%-1.5rem)] bg-overlay border border-line-strong shadow-pop rounded-lg overflow-hidden">
-                    <div className="h-9 pl-3 pr-1.5 flex items-center gap-2 border-b border-line text-xs font-medium text-muted">
-                        <span>Transfers</span>
-                        <span className="tabular-nums text-subtle">{pendingCount > 0 ? `${pendingCount} left` : transferRows.length}</span>
-                        <span className="ml-auto" />
-                        {pendingCount > 0 ? (
-                            <Button size="sm" variant="ghost" onClick={cancelAllTransfers}>Cancel all</Button>
-                        ) : (
-                            <Button size="sm" variant="ghost" onClick={clearFinishedTransfers}>Clear</Button>
-                        )}
-                    </div>
-                    <div className="max-h-48 overflow-y-auto custom-scrollbar divide-y divide-line">
-                        {transferRows.map((t) => {
-                            const stoppable = t.status === 'queued' || t.status === 'active';
-                            return (
-                                <div key={t.transferId} className="pl-3 pr-1.5 py-2">
-                                    <div className="flex items-center gap-2 mb-1.5">
-                                        {t.type === 'upload'
-                                            ? <Upload size={14} className="text-sftp shrink-0" />
-                                            : <Download size={14} className="text-ssh shrink-0" />}
-                                        <span className="truncate flex-1 text-[13px] text-fg" title={t.dst}>{t.name}</span>
-                                        <span className={clsx('text-xs font-mono tabular-nums shrink-0', t.status === 'error' ? 'text-danger' : 'text-muted')}>
-                                            {transferStatusText(t)}
-                                        </span>
-                                        <IconButton
-                                            size="sm"
-                                            label={stoppable ? `Cancel ${t.type} of ${t.name}` : 'Dismiss'}
-                                            onClick={() => (stoppable ? cancelTransfer(t.transferId) : removeTransfer(t.transferId))}
-                                            disabled={t.status === 'cancelling'}
-                                            className="disabled:opacity-50 disabled:pointer-events-none"
-                                        >
-                                            <X size={12} />
-                                        </IconButton>
-                                    </div>
-                                    <div className="h-1 bg-raised rounded-full overflow-hidden">
-                                        <div
-                                            className={clsx(
-                                                'h-full rounded-full transition-[width,background-color] duration-300 ease-out',
-                                                t.status === 'done' ? 'bg-success'
-                                                    : t.status === 'error' ? 'bg-danger'
-                                                        : t.status === 'cancelled' || t.status === 'cancelling' ? 'bg-subtle'
-                                                            : 'bg-accent'
-                                            )}
-                                            style={{ width: `${t.status === 'done' ? 100 : t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0}%` }}
-                                        />
-                                    </div>
-                                    {t.status === 'error' && t.error && (
-                                        <div className="mt-1 text-xs text-danger truncate" title={t.error}>{t.error}</div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+            <TransferList
+                transferRows={Array.from(transfers.values())}
+                onCancel={cancelTransfer}
+                onDismiss={removeTransfer}
+                onCancelAll={cancelAllTransfers}
+                onClearFinished={clearFinishedTransfers}
+            />
 
             {/* Context menu */}
             {menu.visible && (
@@ -1547,49 +1248,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
 
             {/* Replace / skip */}
             {sftpAi.element}
-            <Dialog
-                open={!!conflict}
-                onClose={() => answerConflict('cancel')}
-                title="Replace file?"
-                width={460}
-                footer={
-                    <>
-                        <Button variant="ghost" onClick={() => answerConflict('cancel')}>Cancel</Button>
-                        <Button variant="secondary" onClick={() => answerConflict('skip')}>Skip</Button>
-                        <Button variant="primary" onClick={() => answerConflict('replace')} data-autofocus>Replace</Button>
-                    </>
-                }
-            >
-                {conflict && (
-                    <div className="space-y-4 text-[14px]">
-                        <p className="text-muted leading-relaxed">
-                            <span className="font-mono text-fg break-all">{conflict.incoming.name}</span> already exists
-                            {conflict.type === 'upload' ? ' on the server' : ' on this computer'}. Replace it with the one you are {conflict.type === 'upload' ? 'uploading' : 'downloading'}?
-                        </p>
-                        <div className="rounded-lg border border-line divide-y divide-line text-[13px]">
-                            <div className="flex items-center gap-3 px-3 py-2">
-                                <span className="w-28 shrink-0 text-muted">Existing</span>
-                                <span className="text-fg tabular-nums">{fileFacts(conflict.existing)}</span>
-                            </div>
-                            <div className="flex items-center gap-3 px-3 py-2">
-                                <span className="w-28 shrink-0 text-muted">{conflict.type === 'upload' ? 'Uploading' : 'Downloading'}</span>
-                                <span className="text-fg tabular-nums">{fileFacts(conflict.incoming)}</span>
-                            </div>
-                        </div>
-                        {conflict.remaining > 1 && (
-                            <div className="flex items-center gap-3">
-                                <Toggle checked={conflictApplyAll} onChange={setConflictApplyAll} label="Apply to all remaining" />
-                                <span className="text-[13px] text-fg cursor-default select-none" onClick={() => setConflictApplyAll((v) => !v)}>
-                                    Apply to all remaining ({conflict.remaining - 1} more)
-                                </span>
-                            </div>
-                        )}
-                        {conflict.batchSize > 1 && (
-                            <p className="text-xs text-subtle">Cancel stops this whole transfer; nothing more is copied.</p>
-                        )}
-                    </div>
-                )}
-            </Dialog>
+            <ConflictDialog conflict={conflict} applyAll={conflictApplyAll} setApplyAll={setConflictApplyAll} onAnswer={answerConflict} />
 
             {/* Delete confirmation */}
             <ConfirmDialog
@@ -1608,22 +1267,3 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     );
 }
 
-/**
- * A compact chip used as the drag image: the file name (or a count) with an arrow
- * showing which way it will go. The browser's default is a faint copy of the whole row.
- */
-function dragChip(names: string[], source: Pane): HTMLElement {
-    const el = document.createElement('div');
-    const label = names.length === 1 ? names[0] : `${names.length} items`;
-    el.textContent = `${source === 'local' ? '\u2191' : '\u2193'}  ${label}`;
-    Object.assign(el.style, {
-        position: 'fixed', top: '-1000px', left: '-1000px', padding: '6px 12px', borderRadius: '8px',
-        font: '500 13px/1.3 system-ui, sans-serif', whiteSpace: 'nowrap', maxWidth: '320px', overflow: 'hidden', textOverflow: 'ellipsis',
-        background: getComputedStyle(document.documentElement).getPropertyValue('--sftp').trim() || '#5fb2ff', color: '#0a0a0b',
-        boxShadow: '0 6px 20px rgba(0,0,0,.35)',
-    });
-    document.body.appendChild(el);
-    // The browser snapshots it during dragstart; remove it right after
-    setTimeout(() => el.remove(), 0);
-    return el;
-}
