@@ -322,7 +322,7 @@ test('run_command asks with the exact command; Deny runs nothing, Allow runs it 
     assert.equal(r.isError, true);
     assert.deepEqual(ran, []);
     assert.match(asks[0].detail, /systemctl restart nginx/);
-    assert.ok(asks[0].remember, 'an ordinary command can be allowed for 15 minutes');
+    assert.equal(asks[0].remember, undefined, 'a command that changes things is asked every time');
     answer = true;
     r = await call('run_command', { host: 'staging', command: 'systemctl restart nginx' });
     assert.equal(r.isError, false);
@@ -331,6 +331,40 @@ test('run_command asks with the exact command; Deny runs nothing, Allow runs it 
     await call('run_command', { host: 'staging', command: 'systemctl restart nginx ' });
     assert.equal(asks[0].key, asks[1].key, 'same command, same key');
     assert.notEqual(asks[1].key, asks[2].key, 'a different command is asked again');
+    // Only commands the read-only rules accept can be allowed for 15 minutes
+    asks.length = 0;
+    await call('run_command', { host: 'staging', command: 'df -h' });
+    assert.ok(asks[0].remember, 'a read-only command can be allowed for 15 minutes');
+    for (const command of ["python3 -c 'import shutil'", 'rm --rec /var/www', 'echo x > /etc/nginx/nginx.conf']) {
+        asks.length = 0;
+        await call('run_command', { host: 'staging', command });
+        assert.equal(asks.length, 0, `${command}: needs destructive access, so nothing is asked at tier 2`);
+    }
+});
+
+test('typing into a terminal: history expansion and agent forwarding are refused, the login is shown', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    let r = await call('send_to_terminal', { session_id: 'tab-1', text: 'echo hi!ls', enter: true });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /history/);
+    assert.equal(asked, 0);
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'echo hi', enter: true });
+    assert.equal(r.isError, false);
+    assert.match(asks[0].message + asks[0].detail, /tester@10\.0\.0\.5/);
+    hosts[0] = { ...hosts[0], agentForward: true } as any;
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'echo hi', enter: true });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /SSH agent/);
+});
+
+test('open_forward refuses the local model port', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    const r = await call('open_forward', { host: 'staging', remote_port: 80, local_port: 11434 });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /local AI model/);
+    assert.equal(asked, 0);
 });
 
 test('destructive commands need destructive access, are red and never remembered', async () => {

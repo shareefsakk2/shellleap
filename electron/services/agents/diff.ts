@@ -65,6 +65,14 @@ export function lineDiff(a: string, b: string, context = 3): DiffRow[] {
 
 /** Diff as text for a confirmation dialog: at most `maxLines` lines. */
 export function diffText(a: string, b: string, maxLines = 30): string {
+    return dialogDiff(a, b, maxLines).text;
+}
+
+/**
+ * The diff for a dialog, and how many changed lines didn't fit. A caller asking someone to
+ * approve a change must refuse when `hiddenChanges` isn't 0: what isn't seen isn't approved.
+ */
+export function dialogDiff(a: string, b: string, maxLines = 30): { text: string; hiddenChanges: number } {
     const rows = lineDiff(a, b, 2);
     // Unchanged lines may be cut short; changed lines are shown whole (callers refuse very long ones)
     const lines = rows.map((r) => (r.t === '…' ? `   … ${r.s}` : r.t === ' ' ? `   ${r.s.length > 160 ? r.s.slice(0, 160) + '…' : r.s}` : `${r.t}  ${r.s}`));
@@ -72,9 +80,9 @@ export function diffText(a: string, b: string, maxLines = 30): string {
     let used = 0;
     let n = 0;
     while (n < lines.length && used + screenLines(lines[n]) <= maxLines) used += screenLines(lines[n++]);
-    if (n === lines.length) return lines.join('\n');
+    if (n === lines.length) return { text: lines.join('\n'), hiddenChanges: 0 };
     const hidden = rows.slice(n).filter((r) => r.t === '+' || r.t === '-').length;
-    return [...lines.slice(0, n), `   … ${lines.length - n} more lines not shown${hidden ? `, ${hidden} of them changed` : ''}`].join('\n');
+    return { text: [...lines.slice(0, n), `   … ${lines.length - n} more lines not shown${hidden ? `, ${hidden} of them changed` : ''}`].join('\n'), hiddenChanges: hidden };
 }
 
 /** Lines a text takes in a dialog about 80 characters wide. */

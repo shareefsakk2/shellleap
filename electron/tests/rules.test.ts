@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReadonly, CommandRejected, destructiveReason, pathArguments, sanitizeForPrompt, splitAnswer, splitWords, shellQuote } from '../services/ai/commands';
-import { dataPolicy, deniedReason, isLoopbackUrl, isProduction, normalizeLocalUrl } from '../services/ai/policy';
+import { checkReadonly, CommandRejected, destructiveReason, historyExpansionRisk, pathArguments, sanitizeForPrompt, splitAnswer, splitWords, shellQuote } from '../services/ai/commands';
+import { changeRisk, dataPolicy, deniedReason, isLoopbackUrl, isNetworkPath, isProduction, normalizeLocalUrl } from '../services/ai/policy';
+import { hostSecretValues, SecretSet, StreamRedactor } from '../services/ai/redact';
+import { isReleaseUrl } from '../services/updateCheck';
+import { dialogDiff } from '../services/agents/diff';
+import { forwardedPorts, isForwardedUrl, registerForwardedPorts, reservedModelPorts, setLocalModelUrl, urlPort } from '../services/localPorts';
 
 test('read-only commands that are allowed', () => {
     for (const c of ['ls -la /var/log', 'tail -n 200 /var/log/syslog', 'systemctl status nginx', 'docker ps -a', 'df -h', "grep -n 'error' /var/log/app.log", 'journalctl -u nginx -n 100', 'git log --oneline -5']) {
@@ -175,4 +179,97 @@ test('an answer is split into prose and command blocks, and only one-line blocks
     assert.equal(esc.t === 'code' && esc.insert, 'echo hi[201~');
     // No fences: one text part
     assert.deepEqual(splitAnswer('plain'), [{ t: 'text', s: 'plain' }]);
+});
+
+test('ip: only show forms, with objects and verbs spelled exactly', () => {
+    // iproute2 takes any prefix of a word: these are set, delete, flush and deleteall
+    for (const c of ['ip link s eth0 down', 'ip a d 10.0.0.5/24 dev eth0', 'ip r fl all', 'ip xfrm state deleteall', 'ip xfrm state', 'ip route add default via 10.0.0.1', 'ip addr flush dev eth0', 'ip route update 10.0.0.0/8 dev eth0', 'ip -b /tmp/cmds', 'ip -batch /tmp/cmds', 'ip netns exec x sh', 'ip monitor', 'ip link sh eth0', 'ip addr show -force', 'ip', 'ip link eth0'])
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    for (const c of ['ip a', 'ip addr show', 'ip route', 'ip -br link', 'ip -4 -br a', 'ip addr show dev eth0', 'ip route get 1.1.1.1', 'ip -6 route list table main', 'ip neigh', 'ip -j link show eth0', 'ip rule list', 'ip r'])
+        assert.doesNotThrow(() => checkReadonly(c), c);
+});
+
+test('destructive: long-option prefixes, one-line programs and writes into system folders', () => {
+    for (const c of [
+        'rm --rec /var/www', 'rm --r /srv', 'rm --fo x', 'rm --no-pres -r /', 'rm --recursive=x /srv',
+        `python3 -c "import shutil;shutil.rmtree('/srv')"`, "python -c 'x'", "perl -e 'unlink glob q(*)'", "ruby -e 'x'", "node -e 'x'", "bash -c 'rm x'", "sh -c 'x'", "bash -lc 'x'",
+        "sudo python3 -c 'x'", "FOO=1 bash -c 'x'", "/usr/bin/perl -e 'x'", "ls; sh -c 'x'", "find . -exec sh -c 'x' ;", "xargs -0 sh -c 'x'", "php -r 'x'",
+        'echo x > /etc/nginx/nginx.conf', 'echo x >> /etc/profile', 'cat a > /usr/local/bin/tool', 'echo x | tee /etc/apt/sources.list', 'printf x >/boot/grub/grub.cfg', 'echo x > /var/lib/dpkg/status',
+    ]) assert.ok(destructiveReason(c), c);
+    for (const c of ['find / -name perl -type f', 'grep -c node app.log', 'python3 manage.py migrate', 'node app.js', 'bash deploy.sh', 'echo ok > out.txt', 'ls 2>/dev/null', 'python3 -m http.server', 'rm --verbose notes.txt', 'cat /etc/nginx/nginx.conf', 'grep -e x /etc/hosts'])
+        assert.equal(destructiveReason(c), null, c);
+});
+
+test('a "!" bash would expand from history is caught; quoted or harmless ones are not', () => {
+    for (const c of ['echo hi!ls', 'sudo !!', 'echo !$', 'cat !-1', `echo "it's !foo"`, 'echo "a!b"', 'x=!y'])
+        assert.ok(historyExpansionRisk(c), c);
+    for (const c of ["awk '!seen[$0]++' f", '[ ! -f x ] && echo no', 'test 1 != 2', 'echo hi!', 'echo "hi!"', 'if ! grep x f; then :; fi', 'echo \\!x', 'ls'])
+        assert.equal(historyExpansionRisk(c), false, c);
+    // Not offered for the prompt either
+    const [part] = splitAnswer('```sh\necho hi!ls\n```');
+    assert.equal(part.t === 'code' && part.insert, undefined);
+});
+
+test('network paths are recognised before any file call', () => {
+    for (const p of ['\\\\server\\share\\x', '//server/share/x', '\\\\?\\C:\\x', '\\\\.\\pipe\\x', '\\/server/x', '/\\server\\x', '\\??\\C:\\x'])
+        assert.ok(isNetworkPath(p), p);
+    for (const p of ['C:\\Users\\me\\x', '/home/me/x', '\\Users\\x', 'relative/x']) assert.equal(isNetworkPath(p), false, p);
+});
+
+test('release links must stay inside the project releases', () => {
+    assert.ok(isReleaseUrl('https://github.com/shareefsakk2/shellleap/releases/download/v1.2.3/Setup.exe', 'download/'));
+    assert.ok(isReleaseUrl('https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.3', 'tag/'));
+    for (const u of [
+        'https://github.com/shareefsakk2/shellleap/releases/download/../../../../evil/x/releases/download/v9.9.9/Setup.exe',
+        'https://github.com/shareefsakk2/shellleap/releases/download/%2e%2e/%2E%2E/evil/x.exe',
+        'https://github.com/shareefsakk2/shellleap/releases/download/./x.exe',
+        'https://github.com/shareefsakk2/shellleap/releases/download/a%2f..%2fx.exe',
+        'http://github.com/shareefsakk2/shellleap/releases/download/v1/x.exe',
+        'https://github.com:8443/shareefsakk2/shellleap/releases/download/v1/x.exe',
+        'https://github.com.evil.io/shareefsakk2/shellleap/releases/download/v1/x.exe',
+        'https://user@github.com/shareefsakk2/shellleap/releases/download/v1/x.exe',
+        'https://github.com/shareefsakk2/shellleap/releases/download/',
+        42,
+    ]) assert.equal(isReleaseUrl(u, 'download/'), false, String(u));
+});
+
+test('a diff for approval reports changed lines that did not fit', () => {
+    const a = Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n');
+    const b = a.replace('line 5', 'LINE 5').replace('line 55', 'LINE 55');
+    const small = dialogDiff(a, b, 8);
+    assert.ok(small.hiddenChanges > 0);
+    assert.match(small.text, /more lines not shown, \d+ of them changed/);
+    assert.equal(dialogDiff(a, b, 100).hiddenChanges, 0);
+});
+
+test('programs on PATH make something run later', () => {
+    for (const p of ['/usr/local/bin/x', '/usr/bin/ls', '/usr/sbin/sshd', '/bin/sh', '/sbin/init', '/usr/local/sbin/x']) assert.ok(changeRisk(p).destructive, p);
+    for (const p of ['/usr/share/doc/x', '/srv/bin/x', '/home/u/bin/x']) assert.equal(changeRisk(p).destructive, undefined, p);
+});
+
+test('host environment values and startup commands become secrets, plain ones do not', () => {
+    assert.deepEqual(hostSecretValues({ env: [{ key: 'API_TOKEN', value: 'tok_8f3k2j' }, { key: 'NODE_ENV', value: 'production' }, { key: 'X', value: 'abc' }, { key: 'P', value: '8080' }, { key: 'D', value: '/srv/app' }], startupCommand: 'export VAULT_TOKEN=s.abcdef' }), ['tok_8f3k2j', 'export VAULT_TOKEN=s.abcdef']);
+    assert.deepEqual(hostSecretValues({ startupCommand: 'ls' }), []);
+    assert.deepEqual(hostSecretValues({ env: 'bad' }), []);
+});
+
+test('a stream redactor picks up secrets added after it started', () => {
+    const r = new StreamRedactor(new SecretSet());
+    r.setSecrets(new SecretSet(['latepassword1']));
+    const out = r.push('pw latepassword1 here\n') + r.flush();
+    assert.doesNotMatch(out, /latepassword1/);
+});
+
+test('the local model port is reserved, and a model behind a forward is not local', () => {
+    setLocalModelUrl(() => 'http://127.0.0.1:1234/v1');
+    assert.deepEqual(reservedModelPorts().sort((x, y) => x - y), [1234, 11434]);
+    assert.equal(urlPort('http://127.0.0.1/v1'), 80);
+    let ports = [5555];
+    registerForwardedPorts(() => ports);
+    assert.ok(forwardedPorts().includes(5555));
+    assert.ok(isForwardedUrl('http://127.0.0.1:5555/v1'));
+    assert.equal(isForwardedUrl('http://127.0.0.1:1234/v1'), false);
+    ports = [];
+    assert.equal(isForwardedUrl('http://127.0.0.1:5555/v1'), false);
+    setLocalModelUrl(() => undefined);
 });

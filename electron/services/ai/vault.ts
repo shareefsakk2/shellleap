@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import { readStore } from '../storage';
 import { typedPasswordValues, Target } from '../connect';
-import { SecretSet } from './redact';
+import { hostSecretValues, SecretSet } from './redact';
 import type { DataPolicy, PolicyGroup, PolicyHost } from './policy';
 
 /**
@@ -36,6 +36,9 @@ export interface VaultHost extends PolicyHost {
     production?: boolean;
     /** Files on this host that agents may read even though they match the denied list. */
     unblockedPaths?: string[];
+    /** Variables sent when a shell opens, and a command typed once it does: often hold tokens. */
+    env?: { key: string; value: string }[];
+    startupCommand?: string;
 }
 
 interface VaultIdentity {
@@ -157,6 +160,7 @@ export function knownSecrets(): SecretSet {
         set.add(id.passphrase);
     }
     typedPasswordValues().forEach((p) => set.add(p));
+    for (const h of hostsAndGroups().hosts) for (const v of hostSecretValues(h)) set.add(v);
     extraSecrets().forEach((s) => set.add(s));
     cache = { at: Date.now(), set };
     return set;

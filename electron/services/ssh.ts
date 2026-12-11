@@ -1,4 +1,5 @@
 import { onVaultLock } from './storage';
+import { registerForwardedPorts } from './localPorts';
 import { OutputPipe } from './outputPipe';
 import { Client } from 'ssh2';
 import { ipcMain, app } from 'electron';
@@ -35,17 +36,21 @@ interface SshSession {
     pipe?: OutputPipe;
     closed?: boolean;
     /** Where it is connected, as the main process saw it (for agent terminal tools). */
-    target?: { address: string; port: number; username: string; label?: string };
+    target?: { address: string; port: number; username: string; label?: string; agentForward?: boolean };
 }
 
 const sessions = new Map<string, SshSession>();
+// Local and dynamic tunnels listen on this computer: a "local" model URL must not lead into one
+registerForwardedPorts(() =>
+    [...sessions.values()].flatMap((s) => (s.closed ? [] : s.tunnels.filter((t) => t.type !== 'remote' && t.state !== 'error').map((t) => Number(t.srcPort))))
+);
 const pendingConnects = new Map<string, Promise<any>>();
 const connectGeneration = new Map<string, number>();
 
 const BUFFER_LIMIT = 2 * 1024 * 1024;
 
 /** The person's open shell tabs, for agent terminal tools. */
-export function openShells(): { id: string; address: string; port: number; username: string; label?: string }[] {
+export function openShells(): { id: string; address: string; port: number; username: string; label?: string; agentForward?: boolean }[] {
     return [...sessions.entries()].filter(([, s]) => s.stream && !s.closed && s.target).map(([id, s]) => ({ id, ...s.target! }));
 }
 
@@ -247,7 +252,7 @@ export function setupSSHHandlers() {
         const session: SshSession = { conn, jumps, tunnels: [], servers: [], remotePorts: [] };
         const previous = sessions.get(id);
         if (previous) closeSession(id, previous);
-        session.target = { address: String(target.host ?? ''), port: Number(target.port) || 22, username: String(target.username ?? ''), label: typeof label === 'string' ? label : undefined };
+        session.target = { address: String(target.host ?? ''), port: Number(target.port) || 22, username: String(target.username ?? ''), label: typeof label === 'string' ? label : undefined, agentForward: !!target.agentForward };
         sessions.set(id, session);
         if (log?.enabled) session.log = openLog(log.dir, label || target.host);
 

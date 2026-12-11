@@ -7,11 +7,12 @@ import { openShells } from '../ssh';
 import { isLocalShell } from '../pty';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy, deniedReason, normalizeLocalUrl } from './policy';
-import { destructiveReason, sanitizeForPrompt, splitAnswer } from './commands';
+import { destructiveReason, historyExpansionRisk, sanitizeForPrompt, splitAnswer } from './commands';
 import { complete, DEFAULT_MODELS, isLocalProvider, providerUrl, ProviderConfig, ProviderError, ProviderKind, Turn } from './providers';
 import { audit, readAll } from './audit';
 import { findHost, hostsAndGroups, hostsForLogin, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
 import { ask, visible } from '../agents/approvals';
+import { isForwardedUrl, setLocalModelUrl } from '../localPorts';
 
 /**
  * The one place where text leaves ShellLeap for a model. The window asks to *prepare* a
@@ -64,6 +65,9 @@ function saveConfig(cfg: AiConfig) {
     if (!writePrivateStore(STORE, cfg)) throw new Error('Could not save AI settings (is ShellLeap unlocked?)');
     forgetSecretCache();
 }
+
+// Agents may not forward the local model's port (and the model may not sit behind a forward)
+setLocalModelUrl(() => (isVaultUnlocked() ? aiConfig().localUrl : DEFAULTS.localUrl));
 
 // API keys are secrets too: they must never appear in anything sent out
 registerSecretSource(() => {
@@ -168,6 +172,8 @@ interface Prepared {
     /** A follow-up: the earlier turns of the conversation, already redacted when first sent. */
     history?: Turn[];
     threadId?: string;
+    /** For follow-ups: where the conversation's earlier turns went. */
+    destination?: string;
 }
 
 /** Answers that can be asked about further. Each turn was redacted when it was first sent. */
@@ -180,6 +186,8 @@ interface Thread {
     hostLabel?: string;
     messages: Turn[];
     expires: number;
+    /** Where the conversation was sent: a follow-up goes only to the same place. */
+    destination: string;
 }
 const threads = new Map<string, Thread>();
 
@@ -212,6 +220,9 @@ export function gate(hostId: string | undefined) {
     const p = providerConfig(cfg);
     const local = isLocalProvider(p);
     if (p.kind !== 'local' && !p.apiKey) throw new Blocked('No API key is saved for this provider.');
+    // A loopback address that is one of ShellLeap's own forwards leads to a server, not this computer
+    if (local && isForwardedUrl(providerUrl(p)))
+        throw new Blocked(`The local model address (${safeHost(providerUrl(p))}) is a port ShellLeap is forwarding to a server, so requests would leave this computer. Close that forward or change the address in Settings → AI and agents.`);
     if (cfg.localOnly && !local) throw new Blocked('"Local models only" is on, and this provider is not on this computer.');
     const { groups } = hostsAndGroups();
     const host = hostId ? findHost(hostId) : undefined;
@@ -292,12 +303,21 @@ function destinationOf(provider: ProviderConfig, local: boolean) {
     return local ? 'this computer' : provider.kind === 'anthropic' ? 'Anthropic (api.anthropic.com)' : safeHost(providerUrl(provider));
 }
 
+/** Exactly where a request goes: provider, address, model, and whether it is local. */
+function destinationKey(provider: ProviderConfig, local: boolean) {
+    return JSON.stringify([provider.kind, providerUrl(provider), provider.model, local]);
+}
+
+const PROVIDER_CHANGED = 'The AI provider changed since this conversation started; start a new conversation.';
+
 /** A follow-up question goes to the same hosts' rules again; earlier turns are resent as they were. */
 function prepareFollowUp(f: { threadId: string; question: string }) {
     const t = threads.get(String(f?.threadId));
     if (!t || t.expires < Date.now()) throw new Blocked('This conversation expired. Ask again from the terminal or SFTP.');
     if (t.messages.length >= MAX_TURNS * 2) throw new Blocked('This conversation is long. Start a new one from the terminal or SFTP.');
     const { cfg, provider, local } = gateAll(t.checkIds);
+    // Earlier turns were sent to one place; they are never resent somewhere else
+    if (destinationKey(provider, local) !== t.destination) throw new Blocked(PROVIDER_CHANGED);
     const q = String(f.question ?? '').trim().slice(0, 2000);
     if (!q) throw new Blocked('Type a question first.');
     const red = redact(q, knownSecrets());
@@ -313,6 +333,7 @@ function prepareFollowUp(f: { threadId: string; question: string }) {
         expires: Date.now() + 10 * 60_000,
         history: t.messages,
         threadId: f.threadId,
+        destination: t.destination,
     };
     prepared.set(p.id, p);
     return {
@@ -384,6 +405,9 @@ async function run(id: string, actor = 'You') {
     if (!p || p.expires < Date.now()) throw new Blocked('This request expired. Try again.');
     prepared.delete(id);
     const { provider, local } = gateAll(p.checkIds);
+    const destination = destinationKey(provider, local);
+    // The settings may have changed while this waited (up to 10 minutes)
+    if (p.history && p.destination !== destination) throw new Blocked(PROVIDER_CHANGED);
     const ctl = new AbortController();
     running.set(id, ctl);
     const lim = LIMITS[p.purpose];
@@ -401,6 +425,10 @@ async function run(id: string, actor = 'You') {
         let text = res.text.trim();
         if (p.purpose === 'command') {
             const command = sanitizeForPrompt(text);
+            if (historyExpansionRisk(command)) {
+                const why = `The suggested command has a "!" that bash would replace with something from your history, so it wasn’t put at the prompt. Ask again, or type it yourself:\n\n${command}`;
+                return { kind: 'text', text: why, parts: [{ t: 'text', s: why }], model: res.model };
+            }
             return { kind: 'command', command, danger: destructiveReason(command), model: res.model };
         }
         if (p.purpose === 'file-edit' && p.file) {
@@ -414,7 +442,7 @@ async function run(id: string, actor = 'You') {
         if (FOLLOW_UP.includes(p.purpose)) {
             threadId = p.threadId ?? randomUUID();
             const messages: Turn[] = [...(p.history ?? []), { role: 'user', content: p.userText }, { role: 'assistant', content: text }];
-            threads.set(threadId, { purpose: p.purpose, checkIds: p.checkIds, hostId: p.hostId, hostLabel: p.hostLabel, messages, expires: Date.now() + 30 * 60_000 });
+            threads.set(threadId, { purpose: p.purpose, checkIds: p.checkIds, hostId: p.hostId, hostLabel: p.hostLabel, messages, expires: Date.now() + 30 * 60_000, destination: p.destination ?? destination });
             for (const [k, x] of threads) if (x.expires < Date.now()) threads.delete(k);
         }
         return { kind: 'text', text, parts: splitAnswer(text), threadId, model: res.model };
@@ -481,6 +509,18 @@ export function setupAiHandlers() {
                 title: 'Change the AI provider address',
                 message: 'Send your saved OpenAI-compatible API key to a new address?',
                 detail: `${visible(safeHost(nextUrl))}\n\nEvery request, with your API key, will go to this address from now on.`,
+                allowLabel: 'Change address',
+            });
+            if (!ok) throw new Blocked('The address wasn’t changed.');
+        }
+        // The same for a key saved for the local model: a new address may not be on this computer
+        const nextLocal = 'localUrl' in patch ? normalizeLocalUrl(String(patch.localUrl || DEFAULTS.localUrl)) : normalizeLocalUrl(String(cfg.localUrl || DEFAULTS.localUrl));
+        if (cfg.keys.local && nextLocal !== normalizeLocalUrl(String(cfg.localUrl || DEFAULTS.localUrl))) {
+            const ok = await ask({
+                key: `ai-local-url:${Date.now()}`,
+                title: 'Change the local model address',
+                message: 'Send your saved local model API key to a new address?',
+                detail: `${visible(safeHost(nextLocal))}\n\nEvery request to the local model, with your API key, will go to this address from now on.`,
                 allowLabel: 'Change address',
             });
             if (!ok) throw new Blocked('The address wasn’t changed.');

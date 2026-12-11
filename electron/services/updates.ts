@@ -113,14 +113,20 @@ export async function checkForUpdates(): Promise<UpdateState> {
     return updateState();
 }
 
+/** Bumped on every reschedule, so a check that was already running can't install a stale timer. */
+let generation = 0;
+
 function schedule() {
     if (timer) clearTimeout(timer);
     timer = undefined;
+    const gen = ++generation;
     if (!prefs.auto) return;
     const since = Date.now() - (prefs.lastChecked || 0);
     const wait = since >= MIN_GAP_MS ? FIRST_CHECK_MS : MIN_GAP_MS - since;
     timer = setTimeout(async () => {
         await checkForUpdates();
+        // Turned off (or rescheduled) while that check ran: leave it to the newer schedule
+        if (gen !== generation || !prefs.auto) return;
         timer = setInterval(() => void checkForUpdates(), EVERY_MS) as any;
     }, wait);
     timer.unref?.();

@@ -40,6 +40,7 @@ function end(s: Stream, why: string) {
     if (s.ended) return;
     s.ended = why;
     clearTimeout(s.timer);
+    try { s.redactor.setSecrets(knownSecrets()); } catch { /* locked: keep the list it had */ }
     const rest = s.redactor.flush() + '';
     if (rest) add(s, rest, true);
     try { s.stop?.(); } catch { /* gone */ }
@@ -79,10 +80,12 @@ export async function openStream(agentId: string, connId: string, hostId: string
         s.stop = await spawn(
             agentId,
             hostId,
-            `tail -n 0 -F -- ${shellQuote(realPath)}`,
+            // -f follows the file that was checked, not whatever is renamed into its place later
+            `tail -n 0 -f -- ${shellQuote(realPath)}`,
             (chunk) => {
                 if (s.ended) return;
                 s.bytes += Buffer.byteLength(chunk);
+                s.redactor.setSecrets(knownSecrets()); // cached for 2 s; picks up secrets saved since the stream began
                 const safe = s.redactor.push(chunk);
                 if (safe) add(s, safe);
                 if (s.bytes > MAX_BYTES) end(s, 'reached 4 MB');
@@ -101,6 +104,7 @@ export function readStream(agentId: string, id: string, cursor: number | undefin
     const s = streams.get(id);
     if (!s || s.agentId !== agentId) throw new Error('Unknown stream id');
     if (!s.ended) {
+        s.redactor.setSecrets(knownSecrets());
         const ready = s.redactor.drain();
         if (ready) add(s, ready);
     }

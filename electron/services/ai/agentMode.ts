@@ -5,7 +5,7 @@ import { openShells, shellBuffer, shellWrite, tapShell } from '../ssh';
 import { ask, fitsOnScreen, visible } from '../agents/approvals';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy } from './policy';
-import { destructiveReason, sanitizeForPrompt } from './commands';
+import { destructiveReason, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE, sanitizeForPrompt } from './commands';
 import { complete, ProviderError, Turn } from './providers';
 import { audit } from './audit';
 import { hostsAndGroups, hostsForLogin, knownSecrets, VaultHost } from './vault';
@@ -133,8 +133,8 @@ function parse(reply: string): { run?: string; done?: string } {
 async function loop(r: Run, goal: string, consentKey: string) {
     const { label, host } = hostOfShell(r.sessionId);
     const { provider, local } = gate(host?.id);
-    const secrets = knownSecrets();
-    const shownGoal = redact(goal.slice(0, 2000), secrets).text;
+    // Fetched again at each use (cached for 2 s): a secret remembered or typed mid-task counts too
+    const shownGoal = redact(goal.slice(0, 2000), knownSecrets()).text;
     const destination = local ? 'a model on this computer' : provider.kind === 'anthropic' ? 'Anthropic' : 'your AI provider';
 
     const ok = await ask({
@@ -165,6 +165,8 @@ async function loop(r: Run, goal: string, consentKey: string) {
         const command = next.run;
         history.push({ role: 'assistant', content: `RUN: ${command}` });
 
+        // Bash would rewrite a "!" from the tab's history: the command wouldn't run as approved
+        if (historyExpansionRisk(command)) return emit(r, { type: 'end', reason: `The model proposed a command with "!" in it: ${HISTORY_EXPANSION_MESSAGE} Stopped.` });
         const danger = destructiveReason(command);
         emit(r, { type: 'propose', step, command, danger });
         const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
@@ -178,7 +180,7 @@ async function loop(r: Run, goal: string, consentKey: string) {
             danger: !!danger,
             signal: r.ctl.signal,
         });
-        audit({ actor: 'You', action: 'ai-agent:command', host: label, detail: redact(command, secrets).text.slice(0, 300), decision: allowed ? 'approved' : 'denied' });
+        audit({ actor: 'You', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: allowed ? 'approved' : 'denied' });
         if (!allowed) return emit(r, { type: 'end', reason: r.ctl.signal.aborted ? 'Stopped.' : 'You denied the command, so the task stopped.' });
         gate(host?.id);
 
@@ -187,7 +189,7 @@ async function loop(r: Run, goal: string, consentKey: string) {
         const out = await runInTab(r, command);
         if (r.ctl.signal.aborted) return emit(r, { type: 'end', reason: 'Stopped. The last command may still be running in your terminal.' });
         // Redact the whole capture first, then keep the end: cutting first could halve a secret
-        let shown = redactTerminal(clean(out.text), secrets).text;
+        let shown = redactTerminal(clean(out.text), knownSecrets()).text;
         if (shown.length > OUTPUT_KEEP) shown = shown.slice(shown.indexOf('\n', shown.length - OUTPUT_KEEP) + 1);
         emit(r, { type: 'output', step, text: shown });
         if (!out.finished)

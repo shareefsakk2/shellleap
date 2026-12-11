@@ -170,6 +170,10 @@ const RUNS_LATER: RegExp[] = [
     /(^|\/)Library\/(LaunchAgents|LaunchDaemons)(\/|$)/,
     /\/Start Menu\/Programs\/Startup(\/|$)/i,
     /(^|\/)\.claude\/(settings(\.local)?\.json|hooks)(\/|$)?/,
+    // Programs on everyone's PATH: replacing one runs the new one the next time anybody uses it
+    /^\/usr\/local\/(s)?bin(\/|$)/,
+    /^\/usr\/(s)?bin(\/|$)/,
+    /^\/(s)?bin(\/|$)/,
 ];
 
 /**
@@ -185,6 +189,16 @@ export function changeRisk(realPath: string, unblocked = false): { refuse?: stri
     if (ACCESS_CONTROL.some((r) => r.test(p))) return { refuse: `${p} controls who can log in or become root. Agents can’t change it` };
     if (RUNS_LATER.some((r) => r.test(p))) return { destructive: `${p} makes something run later (at login, at boot or on a timer)` };
     return {};
+}
+
+/**
+ * A local path that names another computer: \\server\share, //server/share, or the
+ * \\?\ and \\.\ device forms (which can reach a share too). On Windows, merely looking
+ * at one (realpath, stat) connects to that server and offers it the person's login hash,
+ * so these are refused before any file call. Checked on every system, in any mix of slashes.
+ */
+export function isNetworkPath(p: string): boolean {
+    return /^[\\/]{2}/.test(p) || /^\\\?\?\\/.test(p);
 }
 
 /** File names that look like secrets, for the upload warning (local files). */

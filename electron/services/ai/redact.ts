@@ -263,12 +263,21 @@ export function redactTerminal(text: string, secrets?: SecretSet): RedactResult 
  */
 export class StreamRedactor {
     private carry = '';
-    private readonly hold: number;
+    private hold: number;
     total = 0;
 
-    constructor(private secrets?: SecretSet, hold?: number) {
+    constructor(private secrets?: SecretSet, private readonly minHold?: number) {
         // Enough for any known secret and for a full PEM header line
-        this.hold = Math.min(Math.max(hold ?? 0, (secrets?.maxLength ?? 0) + 8, 256), 8192);
+        this.hold = Math.min(Math.max(minHold ?? 0, (secrets?.maxLength ?? 0) + 8, 256), 8192);
+    }
+
+    /**
+     * Use the current secret list from now on (a stream can run for minutes, and a secret
+     * saved meanwhile must be caught too). Held text is checked against the new list.
+     */
+    setSecrets(secrets: SecretSet | undefined) {
+        this.secrets = secrets;
+        this.hold = Math.min(Math.max(this.minHold ?? 0, (secrets?.maxLength ?? 0) + 8, 256), 8192);
     }
 
     push(chunk: string): string {
@@ -315,4 +324,23 @@ export class StreamRedactor {
         this.total += res.total;
         return res.text;
     }
+}
+
+/**
+ * A host's environment values and startup command, which people use for tokens
+ * (API_TOKEN=..., `export VAULT_TOKEN=...`). Short or obviously plain values are left out:
+ * each one becomes text that is masked everywhere, and "production" or "true" would mask
+ * ordinary words in every file and log.
+ */
+export function hostSecretValues(h: { env?: unknown; startupCommand?: unknown }): string[] {
+    const out: string[] = [];
+    const plain = /^(true|false|yes|no|on|off|null|none|production|development|staging|test|debug|info|warn|error|localhost|utf-?8|en_[A-Z]{2}(\.utf-?8)?)$/i;
+    const keep = (v: unknown) => {
+        const s = typeof v === 'string' ? v.trim() : '';
+        if (s.length < 6 || plain.test(s) || /^[\d.:,-]+$/.test(s) || /^\/[\w./-]*$/.test(s)) return;
+        out.push(s);
+    };
+    if (Array.isArray(h.env)) for (const e of h.env) keep((e as any)?.value);
+    keep(h.startupCommand);
+    return out;
 }

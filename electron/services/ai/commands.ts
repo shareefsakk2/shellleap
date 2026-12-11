@@ -5,7 +5,8 @@
 
 /** Commands that can destroy data or take a server down. Always shown in red, always asked. */
 const DESTRUCTIVE: { re: RegExp; why: string }[] = [
-    { re: /\b(rm|rmdir)\b[^\n;|&]*\s(-[a-zA-Z]*[rRf][a-zA-Z]*|--recursive|--force|--no-preserve-root)\b/, why: 'deletes files recursively or by force' },
+    // GNU rm takes any unambiguous prefix of a long option: --rec, --r, --fo, --no-p
+    { re: /\b(rm|rmdir)\b[^\n;|&]*\s(-[a-zA-Z]*[rRf][a-zA-Z]*|--(r|f|n)[a-z-]*)\b/, why: 'deletes files recursively or by force' },
     { re: /\b(shred|srm|wipe)\b/, why: 'destroys file contents' },
     { re: /\bxargs\b[^\n]*\brm\b/, why: 'deletes a list of files' },
     { re: /\bfind\b[^\n]*\s-(delete|exec(dir)?\s+(\S*\/)?(rm|shred|truncate))\b/, why: 'deletes files found by find' },
@@ -39,6 +40,13 @@ const DESTRUCTIVE: { re: RegExp; why: string }[] = [
     { re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da|k|fi)?sh\b|\b(ba)?sh\s+<\s*\(\s*(curl|wget)\b/, why: 'runs a script downloaded from the internet' },
     { re: /\b(apt(-get)?|yum|dnf|zypper|pacman)\b[^\n]*\s(remove|purge|autoremove|erase|-R\w*)\b/, why: 'removes installed software' },
     { re: /\bsed\b[^\n]*\s-i[^\n]*\/etc\/(passwd|shadow|sudoers|fstab|ssh\/sshd_config)\b/, why: 'edits a system file in place' },
+    // A one-line program can do anything at all, and what it does can't be read from patterns
+    {
+        re: /(^|[;&|(`]\s*|\b(sudo|doas|env|exec|nohup|time|nice|setsid|xargs)\s+(-\S+\s+)*|\btimeout\s+(-\S+\s+)*\S+\s+|\s-exec(dir)?\s+|\b[A-Za-z_]\w*=\S*\s+)(\S*\/)?(python[\d.]*|pypy[\d.]*|perl[\d.]*|ruby|node|nodejs|deno|bun|php[\d.]*|lua[\d.]*|Rscript|bash|sh|zsh|dash|ksh|mksh|fish|busybox\s+sh)\s+(-\S+\s+)*-[a-zA-Z]*[ce][a-zA-Z]*(\s|$)/,
+        why: 'runs a one-line program, which can change or delete anything',
+    },
+    { re: /\bphp[\d.]*\s+(-\S+\s+)*-[a-zA-Z]*r\b/, why: 'runs a one-line program, which can change or delete anything' },
+    { re: />\|?\s*\/(etc|usr|bin|sbin|boot|lib|lib32|lib64|var\/lib)(\/|\s|$)|\btee\b[^\n;|&]*\s\/(etc|usr|bin|sbin|boot|lib|lib32|lib64|var\/lib)\//, why: 'overwrites a system file' },
 ];
 
 /**
@@ -73,6 +81,38 @@ export function sanitizeForPrompt(cmd: string): string {
     return s.trim();
 }
 
+/**
+ * Bash, when interactive, rewrites "!" followed by a word from the history before running
+ * a line: `echo hi!ls` runs whatever was last typed starting with ls. A command typed into
+ * a person's terminal must run as approved, so a "!" that could expand (outside single
+ * quotes, followed by something other than a space, "=", "(" or a closing quote) refuses it.
+ */
+export function historyExpansionRisk(cmd: string): boolean {
+    let quote: '' | "'" | '"' = '';
+    for (let i = 0; i < cmd.length; i++) {
+        const c = cmd[i];
+        if (quote === "'") {
+            if (c === "'") quote = '';
+            continue;
+        }
+        if (c === '\\') {
+            i++;
+            continue;
+        }
+        if (c === "'" && !quote) quote = "'";
+        else if (c === '"') quote = quote ? '' : '"';
+        else if (c === '!') {
+            const next = cmd[i + 1];
+            if (next === undefined || /\s/.test(next) || next === '=' || next === '(') continue;
+            if (next === '"' && quote === '"') continue;
+            return true;
+        }
+    }
+    return false;
+}
+
+export const HISTORY_EXPANSION_MESSAGE = 'The command has a "!" that bash would replace with something from the terminal’s history before running it, so it wouldn’t run as shown. Write it without "!" (for example, put that part in single quotes).';
+
 export type AnswerPart =
     | { t: 'text'; s: string }
     /** `insert` is set when the block is one command that can be typed at a prompt. */
@@ -93,7 +133,8 @@ export function splitAnswer(text: string): AnswerPart[] {
         const code = m[1].replace(/[\x00-\x08\x0b-\x1f\x7f\x9b]/g, '').replace(/\s+$/, '');
         if (code.trim()) {
             const joined = code.replace(/\s*\\\r?\n\s*/g, ' ').trim();
-            const one = !/\n/.test(joined) ? sanitizeForPrompt(joined) : '';
+            // A "!" bash would expand from history can't be inserted: it wouldn't run as shown
+            const one = !/\n/.test(joined) && !historyExpansionRisk(joined) ? sanitizeForPrompt(joined) : '';
             parts.push(one ? { t: 'code', s: code, insert: one, danger: destructiveReason(one) } : { t: 'code', s: code });
         }
         last = fence.lastIndex;
@@ -303,6 +344,38 @@ function ps(args: string[]): string | null {
     return null;
 }
 
+/**
+ * iproute2 takes any prefix of an object or command word (`ip link s` is `ip link set`,
+ * `ip r fl` is `ip route flush`), so writes can't be blocked by name. Only these exact
+ * object spellings are allowed, followed by nothing or by one exact read verb. Objects are
+ * resolved by prefix in iproute2's own table order, which is why `a`, `l`, `r` and `n`
+ * mean address, link, route and neighbour. xfrm is left out: its state lists keys.
+ */
+const IP_OBJECTS = new Set([
+    'a', 'ad', 'addr', 'addre', 'addres', 'address',
+    'l', 'li', 'lin', 'link',
+    'r', 'ro', 'rou', 'rout', 'route',
+    'ru', 'rul', 'rule',
+    'n', 'ne', 'nei', 'neig', 'neigh', 'neighbor', 'neighbour',
+    'maddr', 'maddress',
+]);
+const IP_OPTIONS = ['-4', '-6', '-s', '-d', '-c', '-br', '-brief', '-j', '-json', '-p', '-pretty', '-o', '-oneline', '-details', '-stats', '-color'];
+function ip(args: string[]): string | null {
+    let i = 0;
+    while (i < args.length && args[i].startsWith('-')) {
+        if (!IP_OPTIONS.includes(args[i])) return `option ${args[i]} is not allowed`;
+        i++;
+    }
+    if (i >= args.length) return 'name what to show: ip addr, ip link, ip route';
+    if (!IP_OBJECTS.has(args[i])) return `only ip address, link, route, rule, neigh and maddress are allowed, spelled out`;
+    const verb = args[i + 1];
+    if (verb === undefined) return null;
+    if (!['show', 'list', 'get'].includes(verb)) return 'only show, list and get are allowed, spelled out';
+    // Filters after the verb; an option there would be read by iproute2 as a global one
+    if (args.slice(i + 2).some((a) => a.startsWith('-'))) return 'options go before the object';
+    return null;
+}
+
 const KUBE_SECRET = /^secrets?$|^secrets?\/|(^|,)secrets?(,|\/|$)/i;
 
 /** Read-only commands an agent may run with tier 1 access, with exactly the options allowed. */
@@ -345,13 +418,7 @@ const READONLY: Record<string, ArgCheck> = {
     },
     ss: opts({ flags: 'tulnpasx46eimoHrw', long: ['tcp', 'udp', 'listening', 'numeric', 'processes', 'all', 'summary', 'unix', 'extended', 'info', 'memory', 'options', 'no-header', 'resolve', 'raw'] }),
     netstat: opts({ flags: 'tulnpasrie46gW', long: ['tcp', 'udp', 'listening', 'numeric', 'program', 'all', 'statistics', 'route', 'interfaces', 'extend', 'groups', 'wide'] }),
-    ip: (args) => {
-        for (const a of args) {
-            if (a.startsWith('-') && !['-4', '-6', '-s', '-d', '-c', '-br', '-brief', '-j', '-json', '-p', '-pretty', '-o', '-oneline', '-details', '-stats', '-color'].includes(a)) return `option ${a} is not allowed`;
-            if (/^(add|del|delete|set|flush|change|replace|append|prepend|exec|netns|monitor|save|restore)$/.test(a)) return 'only show commands are allowed';
-        }
-        return null;
-    },
+    ip,
     lsblk: opts({ flags: 'afmpbdlJnS', vals: 'o', long: ['all', 'fs', 'perms', 'paths', 'bytes', 'nodeps', 'list', 'json', 'noheadings'], longVals: ['output'] }),
     lscpu: opts({ flags: 'J', long: ['json'], maxPositional: 0 }),
     lsof: opts({ flags: 'nPlRtUVwa', vals: 'pucig', long: [] }),

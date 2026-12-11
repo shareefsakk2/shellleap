@@ -25,7 +25,25 @@ export function isNewer(candidate: string, current: string): boolean {
     return false;
 }
 
-export const isReleaseUrl = (u: unknown, sub: string) => typeof u === 'string' && u.startsWith(`${RELEASES}/${sub}`) && !/[\s"'<>\\]/.test(u);
+/**
+ * A link into this project's releases. Checked on the raw text (URL parsing would fold
+ * "/../" and "%2e%2e" away, so a prefix check alone can be walked out of) and then parsed:
+ * https only, github.com exactly, no port or login, and the path under releases/tag/ or
+ * releases/download/.
+ */
+export function isReleaseUrl(u: unknown, sub: 'tag/' | 'download/'): u is string {
+    if (typeof u !== 'string' || u.length > 2000) return false;
+    if (/[\s"'<>\\]/.test(u) || /%2e|%2f|%5c/i.test(u) || /(^|\/)\.\.?(\/|$|[?#])/.test(u)) return false;
+    let url: URL;
+    try {
+        url = new URL(u);
+    } catch {
+        return false;
+    }
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.port || url.username || url.password) return false;
+    const prefix = `/shareefsakk2/shellleap/releases/${sub}`;
+    return url.pathname.startsWith(prefix) && url.pathname.length > prefix.length && u.startsWith(`${RELEASES}/${sub}`);
+}
 
 export function validRelease(r: any): r is Release {
     return !!r && !!parseVersion(r.version) && isReleaseUrl(r.pageUrl, 'tag/')

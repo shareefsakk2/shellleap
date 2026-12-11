@@ -457,14 +457,15 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         // Locked or stopped while it ran: what came back is not handed over
         if (signal.aborted || !isVaultUnlocked()) throw new ToolRefused('Stopped: ShellLeap was locked or the call was cancelled.');
         const count = { n: 0 };
-        const clean = redactDeep(out, secrets, count);
+        // The list again: a secret saved while an approval waited must be caught too (cached for 2 s)
+        const clean = redactDeep(out, knownSecrets(), count);
         let text = typeof clean === 'string' ? clean : JSON.stringify(clean, null, 1);
         if (text.length > MAX_RESULT) text = text.slice(0, MAX_RESULT) + '\n[ShellLeap: result cut at 256 KB]';
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
         return { text, isError: false };
     } catch (e: any) {
         const refused = e instanceof ToolRefused || e instanceof files.PathRefused;
-        const message = redact(String(e?.message || e).slice(0, 1000), secrets).text;
+        const message = redact(String(e?.message || e).slice(0, 1000), knownSecrets()).text;
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel, detail: detail(), decision: refused ? 'denied' : 'failed', reason: message });
         return { text: message, isError: true };
     } finally {

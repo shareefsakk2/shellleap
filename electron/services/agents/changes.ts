@@ -4,14 +4,15 @@ import net from 'net';
 import crypto from 'crypto';
 import type { SFTPWrapper, Stats } from 'ssh2';
 import { hostsAndGroups, hostsForLogin, snippets } from '../ai/vault';
-import { changeRisk, deniedReason } from '../ai/policy';
+import { changeRisk, deniedReason, isNetworkPath } from '../ai/policy';
 import { redact, redactTerminal } from '../ai/redact';
-import { destructiveReason } from '../ai/commands';
-import { onVaultLock } from '../storage';
+import { checkReadonly, destructiveReason, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE } from '../ai/commands';
+import { dataDir, onVaultLock } from '../storage';
+import { registerForwardedPorts, reservedModelPorts } from '../localPorts';
 import { openShells, shellBuffer, shellWrite } from '../ssh';
 import * as files from './files';
 import { connection, exec } from './pool';
-import { changedLines, diffText, screenLines } from './diff';
+import { changedLines, dialogDiff, screenLines } from './diff';
 import { dialogLineBudget } from './approvals';
 import { Ctx, Json, Tool, ToolRefused, HOST, str, int, bool, schema, approve, isObscure, visible, effectiveTier, visibleHosts, requireTier, blocked } from './toolkit';
 
@@ -36,10 +37,23 @@ function cleanCommand(cmd: unknown): string {
     return c;
 }
 
+/** Whether a command is one the read-only list allows. */
+function readOnly(command: string): boolean {
+    try {
+        checkReadonly(command);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** Approval for a shell command, then run it on the agent's own connection. */
 async function runCommand(ctx: Ctx, command: string, label: string) {
     const destructive = destructiveReason(command);
     const obscure = isObscure(command);
+    // "Allow for 15 minutes" only for commands the read-only rules accept: pattern checks
+    // for danger can be talked past, and a remembered approval is never looked at again
+    const rememberable = !destructive && !obscure && readOnly(command);
     await approve(ctx, {
         what: `run\n${command}`,
         message: destructive ? `“${ctx.agent.name}” wants to run a command that ${destructive}:` : `“${ctx.agent.name}” wants to run ${label} on ${ctx.host!.label}:`,
@@ -49,7 +63,7 @@ async function runCommand(ctx: Ctx, command: string, label: string) {
             (destructive ? '\n\nThis can’t be undone.' : ''),
         allowLabel: destructive ? 'Run it' : 'Run once',
         danger: !!destructive,
-        remember: !destructive && !obscure,
+        remember: rememberable,
         need: destructive ? 3 : 2,
     });
     const r = await exec(ctx.agent.id, ctx.host!.id, command, { timeoutMs: RUN_TIMEOUT, maxBytes: RUN_OUTPUT, signal: ctx.signal });
@@ -88,13 +102,41 @@ async function walkTree(s: SFTPWrapper, root: string): Promise<{ plan: { p: stri
     return { plan, risk };
 }
 
-/** Kinds of secret in a text file's content (none for binary files). */
+/** Looks binary: a zero byte near the start. Binary files can't be checked for secrets. */
+const isBinary = (buf: Buffer) => buf.subarray(0, 8000).includes(0);
+
+const BINARY_NOTE = '\n\nThis is a binary file, so ShellLeap couldn’t check it for keys, passwords or tokens. Allow it only if you know what it is.';
+
+/** ShellLeap's own data folder (the vault, keys, settings): never moved by agents in either direction. */
+function inDataDir(local: string): boolean {
+    const norm = (x: string) => (process.platform === 'win32' || process.platform === 'darwin' ? x.toLowerCase() : x);
+    const roots = new Set<string>();
+    const d = dataDir();
+    roots.add(path.resolve(d));
+    try { roots.add(fs.realpathSync(d)); } catch { /* not there yet */ }
+    for (const root of roots) {
+        const rel = path.relative(norm(root), norm(local));
+        if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return true;
+    }
+    return false;
+}
+
+/** A local path an agent gave: absolute, on this computer, never a network share. */
+function localPath(given: unknown): string {
+    const p = String(given ?? '');
+    // Before any file call: on Windows even a stat of \\server\share sends the login hash there
+    if (isNetworkPath(p)) throw new ToolRefused('local_path can’t be a network path (\\\\server\\share)');
+    if (!path.isAbsolute(p)) throw new ToolRefused('local_path must be absolute');
+    return p;
+}
+
 /**
  * Kinds of secret in a text file. Scanned 256 KB at a time (overlapping, so a key across a
  * cut is still seen whole), yielding between pieces so a large file never freezes the app.
+ * Binary files aren't scanned: callers treat them as unknown and warn.
  */
 async function secretKinds(buf: Buffer, ctx: Ctx): Promise<string[]> {
-    if (buf.subarray(0, 8000).includes(0)) return [];
+    if (isBinary(buf)) return [];
     const text = buf.toString('utf8');
     const STEP = 256 * 1024;
     const OVERLAP = 16 * 1024;
@@ -216,6 +258,7 @@ export function agentForwards(agentId: string) {
 }
 
 onVaultLock(() => closeForwardsWhere(() => true));
+registerForwardedPorts(() => [...forwards.values()].map((f) => f.localPort));
 
 /* ------------------------------------------------------------------ */
 /* Terminals                                                           */
@@ -255,7 +298,7 @@ export const CHANGE_TOOLS: Tool[] = [
         name: 'run_command',
         title: 'Run command',
         description:
-            'Run a shell command on a host. The person sees the exact command and approves it (once, or for 15 minutes for the same command). Commands that delete data, format disks, reboot and similar need destructive access and are asked every time. Times out after 60 s; output capped at 256 KB.',
+            'Run a shell command on a host. The person sees the exact command and approves it (once; read-only commands can also be allowed for 15 minutes). Commands that delete data, format disks, reboot and similar need destructive access and are asked every time. Times out after 60 s; output capped at 256 KB.',
         tier: 2,
         needs: (a) => (destructiveReason(String(a.command ?? '')) ? 3 : 2),
         hostScoped: true,
@@ -314,10 +357,14 @@ export const CHANGE_TOOLS: Tool[] = [
             const message = exists ? `“${ctx.agent.name}” wants to change ${real}:` : `“${ctx.agent.name}” wants to create ${real}:`;
             // As much of the diff as this screen can show, with the message, note and host line
             const room = dialogLineBudget() - screenLines(message) - screenLines(rk.note) - 3;
+            const diff = dialogDiff(shownOld, shownNew, Math.max(4, room));
+            // Every changed line must be on screen: what isn't seen isn't approved
+            if (diff.hiddenChanges > 0)
+                throw new ToolRefused(`This change is too big to show the person in one approval window (${diff.hiddenChanges} changed lines wouldn’t fit). Make it in smaller steps.`);
             await approve(ctx, {
                 what: `write\n${real}\n${crypto.createHash('sha256').update(content).digest('hex')}`,
                 message,
-                detail: visible(diffText(shownOld, shownNew, Math.max(4, room))) + rk.note,
+                detail: visible(diff.text) + rk.note,
                 allowLabel: exists ? 'Save changes' : 'Create file',
                 danger: rk.danger,
                 need: rk.need,
@@ -416,8 +463,7 @@ export const CHANGE_TOOLS: Tool[] = [
         hostScoped: true,
         input: schema({ host: HOST, local_path: str('Absolute path of the file on this computer'), remote_path: str('Destination path on the host') }, ['host', 'local_path', 'remote_path']),
         run: async (a, ctx) => {
-            const local = String(a.local_path);
-            if (!path.isAbsolute(local)) throw new ToolRefused('local_path must be absolute');
+            const local = localPath(a.local_path);
             let real: string;
             let st: fs.Stats;
             try {
@@ -426,6 +472,8 @@ export const CHANGE_TOOLS: Tool[] = [
             } catch {
                 throw new ToolRefused(`${local} does not exist on this computer`);
             }
+            if (isNetworkPath(real)) throw new ToolRefused('local_path can’t be on a network share');
+            if (inDataDir(real) || inDataDir(local)) throw new ToolRefused('Refused: that is in ShellLeap’s own data folder, which holds the vault and keys.');
             if (!st.isFile()) throw new ToolRefused(`${local} is not a regular file`);
             if (st.size > MAX_TRANSFER) throw new ToolRefused('Files over 100 MB can’t be uploaded by agents');
             const data = fs.readFileSync(real); // read once: what was checked is what is sent
@@ -439,7 +487,7 @@ export const CHANGE_TOOLS: Tool[] = [
             await approve(ctx, {
                 what: `upload\n${real}\n${dst.real}`,
                 message: `“${ctx.agent.name}” wants to upload a file from this computer${dst.exists ? `, replacing ${dst.real}` : ''}:`,
-                detail: visible(`${real} (${st.size} bytes)\n→ ${dst.real}`) + rk.note,
+                detail: visible(`${real} (${st.size} bytes)\n→ ${dst.real}`) + (isBinary(data) ? BINARY_NOTE : '') + rk.note,
                 allowLabel: 'Upload',
                 danger: rk.danger,
                 need: rk.need,
@@ -468,15 +516,16 @@ export const CHANGE_TOOLS: Tool[] = [
         hostScoped: true,
         input: schema({ host: HOST, remote_path: str('File on the host'), local_path: str('Absolute destination path on this computer') }, ['host', 'remote_path', 'local_path']),
         run: async (a, ctx) => {
-            if (!path.isAbsolute(String(a.local_path))) throw new ToolRefused('local_path must be absolute');
-            const given = path.resolve(String(a.local_path));
+            const given = path.resolve(localPath(a.local_path));
             let folder: string;
             try {
                 folder = fs.realpathSync(path.dirname(given)); // a linked folder is checked where it really is
             } catch {
                 throw new ToolRefused(`${path.dirname(given)} does not exist`);
             }
+            if (isNetworkPath(folder)) throw new ToolRefused('local_path can’t be on a network share');
             const local = path.join(folder, path.basename(given));
+            if (inDataDir(local) || inDataDir(given)) throw new ToolRefused('Refused: that is in ShellLeap’s own data folder, which holds the vault and keys.');
             let there = true;
             try { fs.lstatSync(local); } catch { there = false; }
             if (there) throw new ToolRefused(`${local} already exists`);
@@ -486,10 +535,13 @@ export const CHANGE_TOOLS: Tool[] = [
             const st = await statOf(s, real);
             if (!st?.isFile()) throw new ToolRefused(`${real} is not a regular file`);
             if (st.size > MAX_TRANSFER) throw new ToolRefused('Files over 100 MB can’t be downloaded by agents');
+            // Look at the start first: a binary file can't be checked, so the person is told before allowing
+            const head = await files.readRange(s, real, 0, Math.min(8000, st.size)).catch((e) => Promise.reject(sftpError(e, real)));
+            const binary = isBinary(head);
             await approve(ctx, {
                 what: `download\n${real}\n${local}`,
                 message: `“${ctx.agent.name}” wants to download a file to this computer:`,
-                detail: visible(`${real} (${st.size} bytes)\n→ ${local}`),
+                detail: visible(`${real} (${st.size} bytes)\n→ ${local}`) + (binary ? BINARY_NOTE : ''),
                 allowLabel: 'Download',
                 need: 2,
             });
@@ -497,6 +549,7 @@ export const CHANGE_TOOLS: Tool[] = [
             const tmp = path.join(folder, `.shellleap-dl-${crypto.randomBytes(6).toString('hex')}`);
             try {
                 const buf = await files.readRange(s, real, 0, st.size).catch((e) => Promise.reject(sftpError(e, real)));
+                if (isBinary(buf) !== binary) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was downloaded.`);
                 const kinds = await secretKinds(buf, ctx);
                 if (kinds.length) throw new ToolRefused(`Refused: ${real} contains what look like ${kinds.join(', ')}, and a downloaded file isn’t redacted.`);
                 fs.writeFileSync(tmp, buf, { mode: 0o600, flag: 'wx' });
@@ -539,6 +592,10 @@ export const CHANGE_TOOLS: Tool[] = [
             const toHost = String(a.remote_host || '127.0.0.1');
             if (!/^[A-Za-z0-9.:_-]{1,253}$/.test(toHost)) throw new ToolRefused('That is not a host name');
             const to = `${toHost}:${a.remote_port}`;
+            // The local model's port: a forward there would carry "local only" requests to a server
+            const reserved = reservedModelPorts();
+            if (a.local_port !== undefined && reserved.includes(a.local_port))
+                throw new ToolRefused(`Port ${a.local_port} is the local AI model’s port; agents can’t forward it. Leave local_port out for any free port.`);
             await approve(ctx, {
                 what: `forward\n${a.local_port ?? 'any'}\n${to}`,
                 message: `“${ctx.agent.name}” wants to forward a port through ${ctx.host!.label}:`,
@@ -576,6 +633,11 @@ export const CHANGE_TOOLS: Tool[] = [
                 server.once('error', (e: any) => rej(new ToolRefused(e.code === 'EADDRINUSE' ? `Port ${a.local_port} is in use on this computer` : e.message)));
                 server.listen(a.local_port ?? 0, '127.0.0.1', () => res());
             });
+            const bound = (server.address() as net.AddressInfo).port;
+            if (reservedModelPorts().includes(bound)) {
+                server.close();
+                throw new ToolRefused(`Port ${bound} is the local AI model’s port; agents can’t forward it.`);
+            }
             c.busy++; // keeps the connection from closing as idle
             let released = false;
             const f: Forward = {
@@ -692,15 +754,23 @@ export const CHANGE_TOOLS: Tool[] = [
             const text = String(a.text);
             if (!text.trim()) throw new ToolRefused('Give the text to type');
             if (/[\u0000-\u001f\u007f-\u009f]/.test(text)) throw new ToolRefused('One line of text, without tabs or control characters');
+            if (historyExpansionRisk(text)) throw new ToolRefused(HISTORY_EXPANSION_MESSAGE);
             const sh = shellFor(ctx, a.session_id);
+            const tab = openShells().find((x) => x.id === sh.id);
+            if (!tab) throw new ToolRefused('That terminal is closed');
+            // A tab that forwards the person's SSH agent lets whatever runs there use every key in it
+            if (tab.agentForward || hostsForLogin(tab).some((h) => h.agentForward))
+                throw new ToolRefused('That terminal forwards the person’s SSH agent (their keys) to the server, so agents can’t type in it. Use run_command, which runs on the agent’s own connection.');
+            const login = `${tab.username}@${tab.address}${Number(tab.port) && Number(tab.port) !== 22 ? `:${tab.port}` : ''}`;
             // Judged as a command even without Enter: whatever is typed may be run by the next Enter
             const destructive = destructiveReason(text);
             requireTier(ctx.agent, sh.host, destructive ? 3 : 2);
             await approve(ctx, {
                 what: `type\n${sh.id}\n${text}\n${a.enter ? 'enter' : ''}`,
-                message: `“${ctx.agent.name}” wants to type in your ${sh.host.label} terminal${a.enter ? ' and press Enter' : ''}:`,
+                message: `“${ctx.agent.name}” wants to type in your ${sh.host.label} terminal (logged in as ${login})${a.enter ? ' and press Enter' : ''}:`,
                 detail:
                     visible(text) +
+                    `\n\nThe tab is logged in as ${login}: it runs with that login’s access, not the agent’s.` +
                     '\n\nAnything already typed on that line is cleared first. If a program like an editor is open in that tab, the text goes to it instead.' +
                     (destructive ? `\n\nThis ${destructive}. It can’t be undone.` : ''),
                 allowLabel: a.enter ? 'Type and run' : 'Type it',
