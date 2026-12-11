@@ -2,7 +2,7 @@
 
 # ShellLeap
 
-A free SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer, encrypted with a master password.
+A free, open-source (GPL v3) SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer, encrypted with a master password.
 
 Download it from [shellleap.com](https://shellleap.com) or the [releases page](https://github.com/shareefsakk2/shellleap/releases).
 

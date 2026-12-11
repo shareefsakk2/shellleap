@@ -38,18 +38,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# agent files
-.agent
-.opencode
+# editor
 .vscode
 
 # dist files
 dist
-
-# openspec
-openspec
-
-AGENTS.md
 
 # release script
 scripts/release.sh
