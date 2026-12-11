@@ -216,6 +216,36 @@ export function redact(text: string, secrets?: SecretSet): RedactResult {
 }
 
 /**
+ * Terminal text: a shell wraps a long line it echoes (a typed command) with a real line
+ * break, which can fall inside a secret. Matches are also looked for with the line
+ * breaks taken out; a match that crosses one is removed from every line it touches.
+ */
+export function redactTerminal(text: string, secrets?: SecretSet): RedactResult {
+    const ranges = findAll(text, secrets);
+    const map: number[] = [];
+    let joined = '';
+    for (let i = 0; i < text.length; i++) {
+        if (text[i] === '\n' || text[i] === '\r') continue;
+        map.push(i);
+        joined += text[i];
+    }
+    for (const r of findAll(joined, secrets)) {
+        const start = map[r.start];
+        const end = map[r.end - 1] + 1;
+        const piece = text.slice(start, end);
+        if (!/[\r\n]/.test(piece)) continue; // the plain pass already has it
+        // A "looks random" run made of two short lines is more likely two values than one
+        if (r.kind === 'random-token' && piece.split(/[\r\n]+/).some((p) => p.length < 24)) continue;
+        let at = start;
+        for (const part of piece.split(/([\r\n]+)/)) {
+            if (part && !/^[\r\n]+$/.test(part)) ranges.push({ start: at, end: at + part.length, kind: r.kind });
+            at += part.length;
+        }
+    }
+    return apply(text, merge(ranges));
+}
+
+/**
  * Redacts a stream (log follow, long command output). Holds back the tail of each chunk
  * so a secret split across two chunks is still seen whole.
  */

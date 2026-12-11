@@ -3,9 +3,10 @@
 import React, { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Terminal as XTerm } from '@xterm/xterm';
-import { ClipboardPaste, Copy, FileText, Sparkles, Wand2, X } from 'lucide-react';
+import { Bot, ClipboardPaste, Copy, FileText, Sparkles, Wand2, X } from 'lucide-react';
 import { Button, IconButton, Kbd, Menu, MenuEntry } from '../ui';
 import { AiDialog } from './AiDialog';
+import { AgentTask } from './AgentTask';
 import { AiRequest, aiDiscoverable, aiReady, recentLines, useAi } from '@/lib/ai';
 import { sendInput } from '@/lib/terminalInput';
 
@@ -33,6 +34,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     const [ask, setAsk] = useState('');
     const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
     const [dialog, setDialog] = useState<{ req: AiRequest; title: string } | null>(null);
+    const [mode, setMode] = useState<'command' | 'task'>('command');
+    const [task, setTask] = useState<{ goal: string; key: number } | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -79,7 +82,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         if (!request || !term.current) return;
         setBar(false);
         setAsk('');
-        setDialog({ title: 'Write a command', req: { purpose: 'command', hostId, request, text: recentLines(term.current, 15) } });
+        if (mode === 'task') setTask({ goal: request, key: Date.now() });
+        else setDialog({ title: 'Write a command', req: { purpose: 'command', hostId, request, text: recentLines(term.current, 15) } });
     };
 
     const ready = aiReady(status);
@@ -114,7 +118,13 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     icon: <FileText size={14} />,
                     onSelect: () => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, text: recentLines(term.current, 400) } }),
                 },
-                { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => (setBar(true), requestAnimationFrame(() => inputRef.current?.focus())) }
+                { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => (setMode('command'), setBar(true), requestAnimationFrame(() => inputRef.current?.focus())) },
+                {
+                    label: 'Run a task with AI…',
+                    icon: <Bot size={14} />,
+                    disabled: !!task,
+                    onSelect: () => (setMode('task'), setBar(true), requestAnimationFrame(() => inputRef.current?.focus())),
+                }
             );
         } else if (discover) {
             items.push('separator', { label: 'Set up AI…', icon: <Sparkles size={14} />, onSelect: () => router.push('/settings?tab=ai') });
@@ -125,7 +135,19 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         <>
             {bar && (
                 <div className="absolute left-3 right-3 bottom-3 z-40 flex items-center gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-pop">
-                    <Wand2 size={14} className="text-accent shrink-0" />
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMode(mode === 'command' ? 'task' : 'command');
+                            inputRef.current?.focus();
+                        }}
+                        disabled={!!task && mode === 'command'}
+                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, each one approved by you' : 'Switch to writing one command'}
+                        className="flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-md text-[12px] text-muted hover:text-fg hover:bg-hover shrink-0"
+                    >
+                        {mode === 'command' ? <Wand2 size={14} className="text-accent" /> : <Bot size={14} className="text-accent" />}
+                        {mode === 'command' ? 'Command' : 'Task'}
+                    </button>
                     <input
                         ref={inputRef}
                         value={ask}
@@ -136,8 +158,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                 closeBar();
                             } else if (e.key === 'Enter') submit();
                         }}
-                        placeholder="Describe the command, like “find files over 1 GB in this folder”"
-                        aria-label="Describe the command you want"
+                        placeholder={mode === 'command' ? 'Describe the command, like “find files over 1 GB in this folder”' : 'Describe a task, like “find out why nginx won’t start”'}
+                        aria-label={mode === 'command' ? 'Describe the command you want' : 'Describe the task for AI'}
                         className="flex-1 min-w-0 h-7 bg-transparent text-[14px] text-fg placeholder:text-subtle outline-none"
                     />
                     <span className="hidden sm:flex items-center gap-1 text-[12px] text-subtle shrink-0">
@@ -198,6 +220,18 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
             )}
 
             {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
+
+            {task && (
+                <AgentTask
+                    key={task.key}
+                    sessionId={sessionId}
+                    goal={task.goal}
+                    onClose={() => {
+                        setTask(null);
+                        focusTerm();
+                    }}
+                />
+            )}
 
             <AiDialog
                 request={dialog?.req ?? null}

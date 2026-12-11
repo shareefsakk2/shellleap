@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { redact, SecretSet, StreamRedactor, REDACTED } from '../services/ai/redact';
+import { redact, redactTerminal, SecretSet, StreamRedactor, REDACTED } from '../services/ai/redact';
 
 const KEY = `-----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
@@ -135,4 +135,17 @@ test('stream drain releases finished lines but never half a secret or an open ke
     assert.equal(out, 'a\n');
     const end = k.push('AAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n') + k.drain() + k.flush();
     assert.ok(!end.includes('b3BlbnNzaC1rZXktdjEAAAAA'), end);
+});
+
+test('terminal text: a secret the shell wrapped across lines is removed from both lines', () => {
+    const s = new SecretSet();
+    s.add('secretpw');
+    // What busybox ash echoed for a long typed command: the wrap fell inside the password
+    const r = redactTerminal('$ echo token PGPASSWORD=sec\r\r\nretpw done\r\ntoken PGPASSWORD=secretpw done\r\n', s);
+    assert.doesNotMatch(r.text, /sec\r|retpw|secretpw/);
+    assert.match(r.text, /done\r\ntoken/, 'the rest of the lines stay');
+    const k = redactTerminal('key AKIAIOSFOD\nNN7EXAMPLE here\n');
+    assert.doesNotMatch(k.text, /AKIAIOSFOD|NN7EXAMPLE/);
+    // Two ordinary short lines aren't joined into one "random" value
+    assert.equal(redactTerminal('ab12cd\nef34gh\n').text, 'ab12cd\nef34gh\n');
 });

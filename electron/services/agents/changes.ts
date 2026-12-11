@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import type { SFTPWrapper, Stats } from 'ssh2';
 import { hostsAndGroups, snippets } from '../ai/vault';
 import { changeRisk } from '../ai/policy';
-import { redact } from '../ai/redact';
+import { redact, redactTerminal } from '../ai/redact';
 import { destructiveReason } from '../ai/commands';
 import { scanLocalFiles } from '../ai/gateway';
 import { onVaultLock } from '../storage';
@@ -625,7 +625,9 @@ export const CHANGE_TOOLS: Tool[] = [
             requireTier(ctx.agent, sh.host, 1);
             const buf = shellBuffer(sh.id);
             if (buf === null) throw new ToolRefused('That terminal is closed');
-            const lines = buf.replace(ANSI, '').replace(/\r(?!\n)/g, '\n').replace(/\r/g, '').split('\n');
+            // Redacted as one text before it is cut into lines, so a secret the shell wrapped isn't split
+            const tail = buf.length > 512 * 1024 ? buf.slice(buf.indexOf('\n', buf.length - 512 * 1024) + 1) : buf;
+            const lines = redactTerminal(tail.replace(ANSI, '').replace(/\r(?!\n)/g, '\n').replace(/\r/g, ''), ctx.secrets).text.split('\n');
             while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
             return { host: sh.host.label, lines: lines.slice(-(a.lines ?? 100)) };
         },

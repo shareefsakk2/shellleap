@@ -3,7 +3,7 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { readStore, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
 import { readRemoteText, writeRemoteText } from '../sftp';
-import { redact } from './redact';
+import { redact, redactTerminal } from './redact';
 import { dataPolicy, deniedReason, normalizeLocalUrl } from './policy';
 import { destructiveReason, sanitizeForPrompt } from './commands';
 import { complete, DEFAULT_MODELS, isLocalProvider, providerUrl, ProviderConfig, ProviderError, ProviderKind } from './providers';
@@ -167,9 +167,9 @@ onVaultLock(() => {
     running.clear();
 });
 
-class Blocked extends Error {}
+export class Blocked extends Error {}
 
-function gate(hostId: string | undefined) {
+export function gate(hostId: string | undefined) {
     if (!isVaultUnlocked()) throw new Blocked('ShellLeap is locked.');
     const cfg = aiConfig();
     if (!cfg.enabled) throw new Blocked('AI is turned off. Turn it on in Settings → AI and agents.');
@@ -186,7 +186,8 @@ function gate(hostId: string | undefined) {
     return { cfg, provider: p, local, host };
 }
 
-const clip = (s: string, n: number) => (s.length > n ? s.slice(s.length - n) : s);
+/** The last n characters, starting at a line, so nothing is cut mid-way (a [REDACTED] marker included). */
+const clipLines = (s: string, n: number) => (s.length > n ? s.slice(s.indexOf('\n', s.length - n) + 1 || s.length - n) : s);
 
 function frame(purpose: Purpose, text: string, request?: string, hostLabel?: string): string {
     const where = hostLabel ? `Server: ${hostLabel}\n` : 'Shell on the user’s own computer\n';
@@ -231,7 +232,11 @@ async function prepare(args: PrepareArgs) {
         raw = r.text;
         file = { sessionId: args.file.sessionId, realPath: r.realPath, modifyTime: r.modifyTime, original: r.text };
     }
-    const red = redact(clip(raw, LIMITS[purpose].input), secrets);
+    // Redact before cutting to the size limit, so the cut can't halve a secret; terminal text
+    // also gets secrets the shell wrapped across lines
+    const terminal = purpose === 'command' || purpose === 'explain' || purpose === 'summarise';
+    const whole = (terminal ? redactTerminal : redact)(raw.length > 4 * LIMITS[purpose].input ? raw.slice(raw.indexOf('\n', raw.length - 4 * LIMITS[purpose].input) + 1) : raw, secrets);
+    const red = { ...whole, text: clipLines(whole.text, LIMITS[purpose].input) };
     if (file && red.total > 0 && purpose === 'file-edit') {
         // Editing a file with redactions would write [REDACTED] back over real values
         throw new Blocked('This file contains secrets, so ShellLeap won’t send it for editing. Edit it by hand, or remove the secrets first.');

@@ -54,6 +54,21 @@ export function shellBuffer(id: string): string | null {
     return s && !s.closed ? s.pipe?.buffer() ?? '' : null;
 }
 
+/** Listen to one shell's output as it arrives (AI agent mode). Returns the unsubscribe. */
+const taps = new Map<string, Set<(text: string) => void>>();
+export function tapShell(id: string, fn: (text: string) => void): () => void {
+    if (!taps.has(id)) taps.set(id, new Set());
+    taps.get(id)!.add(fn);
+    return () => {
+        taps.get(id)?.delete(fn);
+        if (!taps.get(id)?.size) taps.delete(id);
+    };
+}
+const tapped = (id: string, data: Buffer | string) => {
+    const fns = taps.get(id);
+    if (fns) for (const fn of fns) try { fn(data.toString()); } catch { /* listener */ }
+};
+
 export function shellWrite(id: string, data: string): boolean {
     const s = sessions.get(id);
     if (!s?.stream || s.closed) return false;
@@ -269,8 +284,8 @@ export function setupSSHHandlers() {
                     const pipe = new OutputPipe(`ssh-data-${id}`, sender, stream, BUFFER_LIMIT);
                     pipe.log = session.log;
                     session.pipe = pipe;
-                    stream.on('data', (data: Buffer) => pipe.push(data));
-                    stream.stderr?.on('data', (data: Buffer) => pipe.push(data.toString()));
+                    stream.on('data', (data: Buffer) => (pipe.push(data), tapped(id, data)));
+                    stream.stderr?.on('data', (data: Buffer) => (pipe.push(data.toString()), tapped(id, data)));
                     stream.on('close', () => notifyClosed('exit', 'Session ended'));
                     if (startupCommand && String(startupCommand).trim()) stream.write(String(startupCommand).trim() + '\n');
                     resolve();

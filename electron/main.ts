@@ -10,6 +10,7 @@ import { setupSshConfigHandlers } from './services/sshConfig';
 import { setupBackupHandlers } from './services/backup';
 import { setupPtyHandlers } from './services/pty';
 import { setupAiHandlers } from './services/ai/gateway';
+import { setupAgentModeHandlers } from './services/ai/agentMode';
 import { setupAgentHandlers } from './services/agents/ipc';
 import { stopServer } from './services/agents/server';
 
@@ -220,6 +221,7 @@ app.on('ready', () => {
     setupBackupHandlers();
     setupPtyHandlers();
     setupAiHandlers();
+    setupAgentModeHandlers();
     setupAgentHandlers();
 
     createWindow();
