@@ -1,3 +1,9 @@
+# ShellLeap 1.0.2
+
+ShellLeap is now open source under the GNU General Public License v3.0 or later. You can use it anywhere, read and change the code, and share it, as long as changed versions you distribute stay open source too.
+
+The app itself is the same as 1.0.1. 1.0.0 and 1.0.1 keep the licence they were released with.
+
 # ShellLeap 1.0.1
 
 ## Improved
