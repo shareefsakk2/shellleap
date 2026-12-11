@@ -41,6 +41,7 @@ mock('../services/ai/vault', {
         return s;
     },
     buildTarget: () => ({}),
+    hostsForLogin: (t: any) => hosts.filter((h) => h.address === t.address && h.username === t.username && (t.port ?? 22) === 22),
 });
 
 const audits: any[] = [];
@@ -436,6 +437,12 @@ test('terminals: reading needs read access and is redacted; typing asks every ti
     assert.equal(r.isError, true, 'destructive needs tier 3, Enter or not');
     for (const text of ['', ' ', 'ls\t']) assert.equal((await call('send_to_terminal', { session_id: 'tab-1', text, enter: true })).isError, true);
     assert.equal(typed.length, 1);
+    // A hidden production host with the same login hides the tab
+    hosts.push({ id: 'h-prod-same', label: 'prod-same', address: '10.0.0.5', username: 'tester', production: true });
+    const hidden = JSON.parse((await call('list_sessions')).text);
+    assert.equal(hidden.terminals.length, 0);
+    assert.equal((await call('read_terminal', { session_id: 'tab-1' })).isError, true);
+    hosts.pop();
 });
 
 test('files that make something run later need destructive access; login files are never changed', async () => {

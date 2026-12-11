@@ -13,6 +13,8 @@ const unreadable = new Set<string>();
 const SECRET_KEYS = /host|identit/i;
 /** Stores only the main process may read or write: AI keys, agent tokens, the audit log. */
 const PRIVATE_KEYS = /^(ai|agent|audit)[-_]/i;
+/** Store names the window may use: a plain name, no folders, never a main-only store. */
+const windowKey = (key: unknown) => typeof key === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(key) && !PRIVATE_KEYS.test(key);
 const lockListeners = new Set<() => void>();
 const unlockListeners = new Set<() => void>();
 const decryptedCache = new Map<string, { mtime: number; value: any }>();
@@ -142,7 +144,7 @@ export function readStore(key: string): any {
 
 /** Write a main-only store. Always encrypted; refused while locked. */
 export function writePrivateStore(key: string, value: any): boolean {
-    if (!masterPassword || !PRIVATE_KEYS.test(key)) return false;
+    if (!masterPassword || !PRIVATE_KEYS.test(key) || path.basename(key) !== key) return false;
     try {
         const content = JSON.stringify(encryptionService.encrypt(JSON.stringify(value), masterPassword));
         const filePath = storeFile(key);
@@ -225,7 +227,7 @@ export function setupStorageHandlers() {
     });
 
     ipcMain.handle('storage-read', async (_, key: string) => {
-        if (PRIVATE_KEYS.test(String(key))) return null;
+        if (!windowKey(key)) return null;
         const filePath = storeFile(key);
         let raw: string;
         try {
@@ -261,7 +263,7 @@ export function setupStorageHandlers() {
     });
 
     ipcMain.handle('storage-write', async (_, key: string, value: any) => {
-        if (PRIVATE_KEYS.test(String(key))) return false;
+        if (!windowKey(key)) return false;
         // A file we could not read is kept as it is, rather than replaced by an empty store
         if (unreadable.has(key)) return false;
         try {

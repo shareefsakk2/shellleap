@@ -113,110 +113,265 @@ export function splitWords(cmd: string): string[] {
 
 type ArgCheck = (args: string[]) => string | null;
 
-const noneOf = (...bad: (string | RegExp)[]): ArgCheck => (args) => {
-    for (const a of args) {
-        for (const b of bad) {
-            if (typeof b === 'string' ? a === b || a.startsWith(b + '=') : b.test(a)) return `option ${a} is not allowed`;
+/**
+ * The options a read-only command may take, listed exactly. Anything else is refused:
+ * GNU tools accept any unambiguous abbreviation of a long option (--compress-prog for
+ * --compress-program), so blocking named options can't work; allowing named ones can.
+ */
+interface Spec {
+    /** Short flags that take no value. */
+    flags?: string;
+    /** Short options that take a value (attached, -n5, or the next word). */
+    vals?: string;
+    /** Long options without a value. */
+    long?: string[];
+    /** Long options with a value (--opt=v or --opt v). */
+    longVals?: string[];
+    /** Legacy -20 counts (head, tail). */
+    numeric?: boolean;
+    /** Most words that aren't options (undefined: any number). */
+    maxPositional?: number;
+    /** The first word must be one of these (no options before it). */
+    sub?: string[];
+    /** Extra checks on the words that aren't options. */
+    positional?: (p: string[]) => string | null;
+}
+
+function parse(spec: Spec, args: string[]): { positional: string[] } | string {
+    const positional: string[] = [];
+    let i = 0;
+    if (spec.sub) {
+        if (!args.length || !spec.sub.includes(args[0])) return `only ${spec.sub.join(', ')} are allowed, as the first word`;
+        positional.push(args[0]);
+        i = 1;
+    }
+    let ended = false;
+    for (; i < args.length; i++) {
+        const a = args[i];
+        if (ended || a === '-' || !a.startsWith('-')) {
+            positional.push(a);
+            continue;
+        }
+        if (a === '--') {
+            ended = true;
+            continue;
+        }
+        if (a.startsWith('--')) {
+            const eq = a.indexOf('=');
+            const name = a.slice(2, eq < 0 ? undefined : eq);
+            if (spec.long?.includes(name) && eq < 0) continue;
+            if (spec.longVals?.includes(name)) {
+                if (eq < 0) {
+                    if (i + 1 >= args.length) return `option ${a} needs a value`;
+                    i++;
+                }
+                continue;
+            }
+            return `option --${name} is not allowed`;
+        }
+        if (spec.numeric && /^-\d+$/.test(a)) continue;
+        for (let j = 1; j < a.length; j++) {
+            const c = a[j];
+            if (spec.flags?.includes(c)) continue;
+            if (spec.vals?.includes(c)) {
+                if (j === a.length - 1) {
+                    if (i + 1 >= args.length) return `option -${c} needs a value`;
+                    i++;
+                }
+                break; // the rest of the word is the value
+            }
+            return `option -${c} is not allowed`;
         }
     }
-    return null;
+    if (spec.maxPositional !== undefined && positional.length - (spec.sub ? 1 : 0) > spec.maxPositional) return 'too many arguments';
+    return { positional };
+}
+
+const opts = (spec: Spec): ArgCheck => (args) => {
+    const r = parse(spec, args);
+    if (typeof r === 'string') return r;
+    return spec.positional ? spec.positional(r.positional) : null;
 };
-const firstIn = (...ok: string[]): ArgCheck => (args) => {
-    const sub = args.find((a) => !a.startsWith('-'));
-    return sub && ok.includes(sub) ? null : `only ${ok.join(', ')} are allowed`;
-};
-const all = (...checks: ArgCheck[]): ArgCheck => (args) => {
-    for (const c of checks) {
-        const r = c(args);
-        if (r) return r;
-    }
-    return null;
-};
+const exactly = (...forms: string[][]): ArgCheck => (args) => (forms.some((f) => f.length === args.length && f.every((x, i) => x === args[i])) ? null : 'only these forms are allowed: ' + forms.map((f) => f.join(' ') || '(no arguments)').join('; '));
 const any: ArgCheck = () => null;
 const noArgs: ArgCheck = (args) => (args.length ? 'takes no arguments here' : null);
 
-const NO_RECURSE: (string | RegExp)[] = ['-r', '-R', '--recursive', '--dereference-recursive', /^-[a-zA-Z]*[rR]/, /^(-d|--directories)(=recurse)?$/, '--include', '--exclude-dir'];
+const GREP: Spec = {
+    flags: 'iInvlLchHFEwxsaZT',
+    vals: 'emABC',
+    long: ['ignore-case', 'invert-match', 'files-with-matches', 'files-without-match', 'count', 'with-filename', 'no-filename', 'fixed-strings', 'extended-regexp', 'basic-regexp', 'word-regexp', 'line-regexp', 'no-messages', 'line-number', 'text', 'null'],
+    longVals: ['regexp', 'max-count', 'after-context', 'before-context', 'context'],
+};
+const HEAD_TAIL: Spec = { flags: 'qv', vals: 'n', numeric: true, long: ['quiet', 'silent', 'verbose'], longVals: ['lines'] };
+const NUMBERS = (p: string[]) => (p.every((x) => /^\d{1,4}$/.test(x)) ? null : 'only an interval and a count are allowed');
 
-/** Read-only commands an agent may run with tier 1 access, with their argument rules. */
+const GIT: Record<string, Spec> = {
+    status: { flags: 'sb', long: ['short', 'branch', 'long', 'ignored'], maxPositional: 0 },
+    log: { flags: '', vals: 'n', numeric: true, long: ['oneline', 'stat', 'shortstat', 'name-only', 'name-status', 'graph', 'decorate', 'all', 'no-merges', 'first-parent', 'reverse', 'abbrev-commit'], longVals: ['max-count', 'since', 'until', 'after', 'before', 'author', 'committer', 'grep', 'format', 'pretty', 'date'] },
+    // Only file names and counts: a diff of a tracked .env would print it
+    diff: { long: ['stat', 'shortstat', 'numstat', 'name-only', 'name-status', 'cached', 'staged'] },
+    branch: { flags: 'arv', long: ['all', 'remotes', 'verbose', 'list', 'show-current', 'merged', 'no-merged'], maxPositional: 0 },
+    tag: { flags: 'l', long: ['list'], longVals: ['sort', 'contains', 'points-at'] },
+    remote: { flags: 'v', long: ['verbose'], maxPositional: 0 },
+    'rev-parse': { long: ['abbrev-ref', 'show-toplevel', 'git-dir', 'is-inside-work-tree', 'short', 'verify', 'symbolic-full-name', 'show-prefix'] },
+    describe: { long: ['tags', 'always', 'dirty', 'all', 'long'], longVals: ['abbrev', 'match'] },
+    'ls-files': { flags: 'cdmoz', long: ['cached', 'deleted', 'modified', 'others', 'exclude-standard'] },
+    blame: { flags: 'swe', vals: 'L', long: ['show-email', 'date'] },
+};
+function git(args: string[]): string | null {
+    const sub = args[0];
+    const spec = GIT[sub];
+    if (!spec) return `only git ${Object.keys(GIT).join(', ')} are allowed, as the first word`;
+    const r = parse(spec, args.slice(1));
+    if (typeof r === 'string') return r;
+    // rev:path reads a file around the denied list
+    if (r.positional.some((a) => a.includes(':'))) return 'rev:path reads a file around the denied list';
+    if (sub === 'diff' && !args.some((a) => /^--(stat|shortstat|numstat|name-only|name-status)$/.test(a))) return 'only git diff --stat, --name-only or --name-status are allowed';
+    if (sub === 'tag' && r.positional.length && !args.some((a) => a === '-l' || a === '--list')) return 'git tag with a name creates a tag';
+    return null;
+}
+
+/** BSD-style ps words, and the dash options, that never print environments. */
+function ps(args: string[]): string | null {
+    const BSD = new Set(['aux', 'auxf', 'auxww', 'auxwww', 'axu', 'ax', 'axjf', 'faux']);
+    for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (BSD.has(a)) continue;
+        if (/^-[eAfFlyHjw]+$/.test(a)) continue;
+        if (/^-[eAfFlyHjw]*[opuUCgGq]$/.test(a) || /^--(sort|pid|ppid|user|format)$/.test(a)) {
+            const v = args[++i];
+            if (v === undefined) return `option ${a} needs a value`;
+            if (/environ/i.test(v)) return 'showing process environments is not allowed';
+            continue;
+        }
+        return `option ${a} is not allowed`;
+    }
+    return null;
+}
+
+const KUBE_SECRET = /^secrets?$|^secrets?\/|(^|,)secrets?(,|\/|$)/i;
+
+/** Read-only commands an agent may run with tier 1 access, with exactly the options allowed. */
 const READONLY: Record<string, ArgCheck> = {
-    ls: any,
-    cat: any,
+    ls: opts({ flags: 'aAlhrtSRdF1iInsgGoucXvp', long: ['all', 'almost-all', 'human-readable', 'reverse', 'recursive', 'directory', 'classify', 'inode', 'numeric-uid-gid', 'size', 'full-time'], longVals: ['sort', 'time-style', 'time'] }),
+    cat: opts({ flags: 'nbAvETse', long: ['number', 'number-nonblank', 'show-all', 'show-ends', 'show-tabs', 'squeeze-blank', 'show-nonprinting'] }),
     // Byte and character slicing would let an agent read a secret a few characters at a
     // time, past redaction (which needs to see the whole value or its name)
-    head: noneOf('-c', '--bytes', /^-[a-zA-Z]*c/),
-    tail: noneOf('-f', '-F', '--follow', /^-[a-zA-Z]*[fF]/, '-c', '--bytes', /^-[a-zA-Z]*c/),
-    wc: any,
-    // Recursive search would read files the denied-path check never sees
-    grep: noneOf(...NO_RECURSE, '-o', '--only-matching', '-P', '--perl-regexp', /^-[a-zA-Z]*[oP]/),
-    egrep: noneOf(...NO_RECURSE, '-o', '--only-matching', '-P', '--perl-regexp', /^-[a-zA-Z]*[oP]/),
-    fgrep: noneOf(...NO_RECURSE, '-o', '--only-matching', '-P', '--perl-regexp', /^-[a-zA-Z]*[oP]/),
-    zgrep: noneOf(...NO_RECURSE, '-o', '--only-matching', '-P', '--perl-regexp', /^-[a-zA-Z]*[oP]/),
-    find: noneOf('-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls'),
-    stat: any,
-    file: noneOf('-C', '--compile'),
-    du: any,
-    df: any,
-    free: any,
-    uptime: any,
-    uname: any,
+    head: opts(HEAD_TAIL),
+    tail: opts(HEAD_TAIL),
+    wc: opts({ flags: 'lwcmL', long: ['lines', 'words', 'bytes', 'chars', 'max-line-length'] }),
+    // No recursion (it reads files the denied-path check never sees), no -o or -P (slicing)
+    grep: opts(GREP),
+    egrep: opts(GREP),
+    fgrep: opts(GREP),
+    zgrep: opts(GREP),
+    // find's expression isn't getopt: its words are matched exactly
+    find: (args) => {
+        const bad = ['-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls', '-files0-from', '-D'];
+        const a = args.find((x) => bad.includes(x) || /^-(f|exec|ok)/.test(x) && !['-false', '-fstype'].includes(x));
+        return a ? `${a} is not allowed` : null;
+    },
+    stat: opts({ flags: 'Lft', vals: 'c', long: ['dereference', 'file-system', 'terse'], longVals: ['format', 'printf'] }),
+    file: opts({ flags: 'bLiNkzhs', long: ['brief', 'dereference', 'mime', 'mime-type', 'no-pad', 'keep-going'] }),
+    du: opts({ flags: 'ahsxcLkmb', vals: 'd', long: ['all', 'human-readable', 'summarize', 'one-file-system', 'total', 'apparent-size'], longVals: ['max-depth'] }),
+    df: opts({ flags: 'hTiHkPal', vals: 'tx', long: ['human-readable', 'print-type', 'inodes', 'all', 'local', 'si'], longVals: ['type', 'exclude-type', 'output'] }),
+    free: opts({ flags: 'hmgkbtwl', long: ['human', 'mega', 'giga', 'kilo', 'total', 'wide'], maxPositional: 0 }),
+    uptime: opts({ flags: 'ps', long: ['pretty', 'since'], maxPositional: 0 }),
+    uname: opts({ flags: 'asnrvmpio', long: ['all'], maxPositional: 0 }),
     whoami: noArgs,
-    id: any,
+    id: opts({ flags: 'ugGnr', maxPositional: 1 }),
     hostname: noArgs,
-    hostnamectl: firstIn('status'),
-    // BSD-style "e" prints each process's environment
-    ps: (args) => ((args[0] && !args[0].startsWith('-') && /e/.test(args[0])) || args.some((a) => /^-[a-zA-Z]*E|environ/.test(a)) ? 'showing process environments is not allowed' : null),
-    pgrep: any,
-    top: (args) => (args.includes('-b') ? null : 'use top -b -n 1'),
-    ss: noneOf('-K', '--kill'),
-    netstat: any,
-    ip: (args) => (args.some((a) => /^(add|del|delete|set|flush|change|replace|append|prepend|exec|netns)$/.test(a)) ? 'only show commands are allowed' : null),
-    lsblk: any,
-    lscpu: any,
-    lsof: any,
+    hostnamectl: exactly([], ['status']),
+    ps,
+    pgrep: opts({ flags: 'lafinxv', vals: 'uUgPs', maxPositional: 1 }),
+    top: (args) => {
+        const r = parse({ flags: 'bcHi', vals: 'npuw' }, args);
+        if (typeof r === 'string') return r;
+        return args.includes('-b') && args.some((a) => /^-[bcHi]*n/.test(a)) && !r.positional.length ? null : 'use top -b -n 1';
+    },
+    ss: opts({ flags: 'tulnpasx46eimoHrw', long: ['tcp', 'udp', 'listening', 'numeric', 'processes', 'all', 'summary', 'unix', 'extended', 'info', 'memory', 'options', 'no-header', 'resolve', 'raw'] }),
+    netstat: opts({ flags: 'tulnpasrie46gW', long: ['tcp', 'udp', 'listening', 'numeric', 'program', 'all', 'statistics', 'route', 'interfaces', 'extend', 'groups', 'wide'] }),
+    ip: (args) => {
+        for (const a of args) {
+            if (a.startsWith('-') && !['-4', '-6', '-s', '-d', '-c', '-br', '-brief', '-j', '-json', '-p', '-pretty', '-o', '-oneline', '-details', '-stats', '-color'].includes(a)) return `option ${a} is not allowed`;
+            if (/^(add|del|delete|set|flush|change|replace|append|prepend|exec|netns|monitor|save|restore)$/.test(a)) return 'only show commands are allowed';
+        }
+        return null;
+    },
+    lsblk: opts({ flags: 'afmpbdlJnS', vals: 'o', long: ['all', 'fs', 'perms', 'paths', 'bytes', 'nodeps', 'list', 'json', 'noheadings'], longVals: ['output'] }),
+    lscpu: opts({ flags: 'J', long: ['json'], maxPositional: 0 }),
+    lsof: opts({ flags: 'nPlRtUVwa', vals: 'pucig', long: [] }),
     mount: noArgs,
-    findmnt: any,
-    date: noneOf('-s', '--set'),
-    timedatectl: firstIn('status', 'show'),
+    findmnt: opts({ flags: 'lnrJDaAbu', vals: 'tTSO', long: ['list', 'noheadings', 'raw', 'json', 'df', 'all', 'ascii', 'bytes'], longVals: ['types', 'target', 'source', 'options', 'output'] }),
+    date: opts({ flags: 'uR', vals: 'd', long: ['utc', 'rfc-email'], longVals: ['date'], positional: (p) => (p.every((x) => x.startsWith('+')) ? null : 'only a +FORMAT is allowed') }),
+    timedatectl: exactly([], ['status'], ['show']),
     pwd: noArgs,
-    which: any,
-    whereis: any,
-    echo: any,
-    journalctl: noneOf('--vacuum-size', '--vacuum-time', '--vacuum-files', '--rotate', '--flush', '--relinquish-var', '--smart-relinquish-var', '--setup-keys', '--update-catalog', '-f', '--follow'),
-    systemctl: firstIn('status', 'is-active', 'is-enabled', 'is-failed', 'list-units', 'list-unit-files', 'list-timers', 'show', 'cat'),
-    dmesg: noneOf('-c', '-C', '--clear', '--read-clear', '-D', '--console-off', '-E', '--console-on', '-n', '--console-level', '-w', '--follow'),
-    docker: all(firstIn('ps', 'images', 'logs', 'stats', 'version', 'info', 'top', 'port'), noneOf('-f', '--follow')),
-    kubectl: all(firstIn('get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources'), noneOf('-f', '--follow', '-w', '--watch', /^secrets?(\/|$)/i, /(^|,)secrets?(,|$)/i)),
-    git: all(firstIn('status', 'log', 'diff', 'show', 'branch', 'remote', 'rev-parse', 'describe', 'tag', 'ls-files', 'blame'), noneOf('-c', '--exec-path', '-d', '-D', '-m', '-M', '--delete', '--move', 'add', 'remove', 'rm', 'rename', 'set-url', '--output', /^--ext-diff/, /^--textconv/), (args) => (args.some((a) => !a.startsWith('-') && a.includes(':')) ? 'rev:path reads a file around the denied list' : null)),
-    'dpkg-query': any,
+    which: opts({ flags: 'a' }),
+    whereis: opts({ flags: 'bms' }),
+    echo: opts({ flags: 'neE' }),
+    journalctl: opts({
+        flags: 'krxqaeb',
+        vals: 'unpSUtgo',
+        long: ['no-pager', 'reverse', 'catalog', 'quiet', 'all', 'pager-end', 'dmesg', 'boot', 'utc', 'no-hostname', 'list-boots', 'disk-usage', 'system', 'user', 'merge', 'no-full', 'full'],
+        longVals: ['unit', 'user-unit', 'lines', 'since', 'until', 'priority', 'identifier', 'output', 'grep', 'facility'],
+        maxPositional: 0,
+    }),
+    // No --host / --machine: those reach other servers with this one's keys
+    systemctl: opts({ sub: ['status', 'is-active', 'is-enabled', 'is-failed', 'list-units', 'list-unit-files', 'list-timers', 'show', 'cat'], flags: 'alq', vals: 'pnt', long: ['all', 'no-pager', 'full', 'plain', 'no-legend', 'failed', 'user', 'system', 'quiet', 'value'], longVals: ['type', 'state', 'property', 'lines', 'output'] }),
+    dmesg: opts({ flags: 'Ttkxr', vals: 'l', long: ['ctime', 'human', 'kernel', 'decode', 'raw', 'notime'], longVals: ['level', 'facility'], maxPositional: 0 }),
+    docker: (args) => {
+        const r = opts({ sub: ['ps', 'images', 'logs', 'stats', 'version', 'info', 'top', 'port'], flags: 'aqt', vals: 'n', long: ['all', 'quiet', 'no-trunc', 'timestamps', 'no-stream', 'details'], longVals: ['tail', 'since', 'until', 'format', 'filter', 'last'] })(args);
+        if (r) return r;
+        return args[0] === 'stats' && !args.includes('--no-stream') ? 'use docker stats --no-stream' : null;
+    },
+    kubectl: opts({
+        sub: ['get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources'],
+        flags: 'A',
+        vals: 'nolc',
+        long: ['all-namespaces', 'show-labels', 'no-headers', 'previous', 'timestamps', 'show-kind'],
+        longVals: ['namespace', 'output', 'selector', 'container', 'tail', 'since', 'sort-by', 'field-selector', 'label-columns'],
+        positional: (p) => (p.some((x) => KUBE_SECRET.test(x)) ? 'secrets are not allowed' : null),
+    }),
+    git,
+    'dpkg-query': opts({ flags: 'lWLs', vals: 'f', long: ['list', 'show', 'listfiles', 'status', 'search'], longVals: ['showformat'] }),
     dpkg: (args) => (args.every((a) => /^-(l|L|s|S|p)$|^--(list|listfiles|status|search|print-avail)$/.test(a) || !a.startsWith('-')) && args.some((a) => a.startsWith('-')) ? null : 'only query options are allowed'),
-    rpm: (args) => (args.some((a) => /^-q/.test(a)) && !args.some((a) => /^-(e|i|U|F)|^--(erase|install|upgrade|freshen|import|rebuilddb)/.test(a)) ? null : 'only rpm -q is allowed'),
-    apt: firstIn('list', 'show', 'policy', 'search'),
-    'apt-cache': any,
-    nginx: (args) => (args.length === 1 && (args[0] === '-t' || args[0] === '-T' || args[0] === '-v' || args[0] === '-V') ? null : 'only nginx -t, -T, -v are allowed'),
-    sort: noneOf('-o', '--output', '--compress-program'),
-    uniq: (args) => (args.filter((a) => !a.startsWith('-')).length > 1 ? 'uniq with an output file is not allowed' : null),
-    md5sum: any,
-    sha256sum: any,
-    sha1sum: any,
-    readlink: any,
-    realpath: any,
-    basename: any,
-    dirname: any,
-    getent: noneOf('shadow', 'gshadow'),
-    last: any,
-    w: any,
-    who: any,
-    vmstat: any,
-    iostat: any,
+    // Query letters only; rpm's long options include --eval and --pipe, which run code
+    rpm: (args) => (args.length && /^-q[aifliRcdsp]*$/.test(args[0]) && args.slice(1).every((a) => !a.startsWith('-')) ? null : 'only rpm -q (with query letters, then package names) is allowed'),
+    apt: opts({ sub: ['list', 'show', 'policy', 'search'], long: ['installed', 'upgradable', 'all-versions'] }),
+    'apt-cache': opts({ sub: ['show', 'policy', 'search', 'depends', 'rdepends', 'showpkg', 'madison', 'stats'], long: ['names-only', 'full', 'installed'] }),
+    nginx: exactly(['-t'], ['-T'], ['-v'], ['-V']),
+    sort: opts({ flags: 'nrhubfVMgdi', vals: 'kt', long: ['numeric-sort', 'reverse', 'human-numeric-sort', 'unique', 'ignore-case', 'version-sort', 'month-sort', 'general-numeric-sort', 'stable', 'ignore-leading-blanks', 'dictionary-order'], longVals: ['key', 'field-separator'] }),
+    uniq: opts({ flags: 'cduiz', vals: 'fsw', long: ['count', 'repeated', 'unique', 'ignore-case'], maxPositional: 1 }),
+    md5sum: opts({ flags: 'bt' }),
+    sha256sum: opts({ flags: 'bt' }),
+    sha1sum: opts({ flags: 'bt' }),
+    readlink: opts({ flags: 'femnqsvz' }),
+    realpath: opts({ flags: 'eLPmsqz' }),
+    basename: opts({ flags: 'az', vals: 's' }),
+    dirname: opts({ flags: 'z' }),
+    getent: (args) => (args.length >= 1 && args.length <= 2 && ['passwd', 'group', 'hosts', 'services', 'protocols', 'networks', 'ahosts', 'ahostsv4', 'ahostsv6'].includes(args[0]) && !args.slice(1).some((a) => a.startsWith('-')) ? null : 'only getent passwd, group, hosts and similar are allowed'),
+    last: opts({ flags: 'aiFwx', vals: 'n', numeric: true }),
+    w: opts({ flags: 'hsi', maxPositional: 1 }),
+    who: opts({ flags: 'abHlmqruT', maxPositional: 0 }),
+    vmstat: opts({ flags: 'aSsdDtw', vals: 'S', positional: NUMBERS }),
+    iostat: opts({ flags: 'cdhkmNtxyz', positional: NUMBERS }),
     nproc: noArgs,
     lsmod: noArgs,
-    sysctl: (args) => (args.some((a) => a.includes('=') || a === '-w' || a === '--write' || a === '-p' || a === '--load' || a === '--system') ? 'only reading sysctl values is allowed' : null),
-    zcat: any,
-    tac: any,
-    nl: any,
-    column: any,
-    jq: noneOf('--rawfile', '--slurpfile', '-L'),
-    openssl: (args) => (args[0] === 'x509' || (args[0] === 's_client' && args.includes('-connect')) || args[0] === 'version' ? (args.includes('-out') ? 'writing output files is not allowed' : null) : 'only openssl x509, s_client and version are allowed'),
+    sysctl: opts({ flags: 'anNe', long: ['all', 'values', 'names'], positional: (p) => (p.some((x) => x.includes('=')) ? 'only reading sysctl values is allowed' : null) }),
+    zcat: opts({}),
+    tac: opts({}),
+    nl: opts({}),
+    column: opts({ flags: 'tx', vals: 's' }),
+    openssl: (args) => {
+        if (args.length === 1 && args[0] === 'version') return null;
+        if (args[0] !== 'x509') return 'only openssl x509 and version are allowed';
+        const ok = ['-noout', '-text', '-dates', '-subject', '-issuer', '-fingerprint', '-serial', '-enddate', '-startdate', '-ext', '-nameopt', '-sha256'];
+        for (let i = 1; i < args.length; i++) {
+            if (args[i] === '-in' || args[i] === '-inform' || args[i] === '-ext' || args[i] === '-nameopt') i++;
+            else if (!ok.includes(args[i])) return `option ${args[i]} is not allowed`;
+        }
+        return null;
+    },
 };
 
 /** Check a command for tier 1. Returns the quoted command to run, or throws why not. */
@@ -238,14 +393,17 @@ export const READONLY_COMMANDS = Object.keys(READONLY).sort();
 
 /**
  * Words of a checked command that might name files, for the denied-path check: every
- * argument that isn't an option, plus the value of --opt=value.
+ * argument, the value of --opt=value, and the value attached to a short option (-fFILE).
+ * Words that don't name an existing file are skipped by the check, so this can be generous.
  */
 export function pathArguments(cmd: string): string[] {
     const [, ...args] = splitWords(cmd.trim());
     const out: string[] = [];
     for (const a of args) {
         if (!a.startsWith('-')) out.push(a);
-        else if (a.includes('=')) out.push(a.slice(a.indexOf('=') + 1));
+        else if (a.startsWith('--')) {
+            if (a.includes('=')) out.push(a.slice(a.indexOf('=') + 1));
+        } else if (a.length > 2) out.push(a.slice(2));
     }
     return out.filter(Boolean);
 }

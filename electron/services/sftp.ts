@@ -300,6 +300,21 @@ function localPathError(err: any, path: string) {
     return err?.message || `Cannot open ${path}`;
 }
 
+/** A file name that stays inside whatever local folder it is joined to, on this OS. */
+export function safeRemoteName(name: string): boolean {
+    if (!name || name === '.' || name === '..' || name.length > 255 || /[\/\0]/.test(name)) return false;
+    if (process.platform === 'win32' && /[\\:<>"|?*\u0000-\u001f]/.test(name)) return false;
+    return true;
+}
+
+/** On this OS, opening these runs them instead of showing them in an editor. */
+const RUNS_WHEN_OPENED =
+    process.platform === 'win32'
+        ? /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|scr|pif|cpl|lnk|url|reg|jar|appref-ms|settingcontent-ms)$/i
+        : process.platform === 'darwin'
+          ? /\.(app|command|tool|workflow|terminal|jar|pkg|mpkg|webloc|inetloc|fileloc)$/i
+          : /\.(desktop|appimage|jar|run)$/i;
+
 export function setupSFTPHandlers() {
     onVaultLock(() => {
         for (const [id, session] of [...sftpSessions]) {
@@ -404,7 +419,9 @@ export function setupSFTPHandlers() {
             let wanted: string = (path || '.').trim() || '.';
             if (wanted === '~') wanted = '.';
             else if (wanted.startsWith('~/')) wanted = '.' + wanted.slice(1);
-            const data = await sftp.list(wanted);
+            // A name with a path separator (or . / ..) would land outside the chosen folder when
+            // downloaded: a real server never sends one, so a hostile one's are dropped
+            const data = (await sftp.list(wanted)).filter((f: any) => safeRemoteName(String(f?.name ?? '')));
             const resolved = await sftp.realPath(wanted).catch(() => wanted);
             return { success: true, data, path: resolved };
         })
@@ -608,12 +625,20 @@ export function setupSFTPHandlers() {
             const fs = require('fs');
             const os = require('os');
             const { shell } = require('electron');
-            const tempDir = join(os.tmpdir(), 'shellleap_sync_' + id);
-            fs.mkdirSync(tempDir, { recursive: true });
-            const localPath = join(tempDir, fileName);
+            // The server's name, reduced to a plain file name that stays in the temp folder
+            const name = String(fileName || String(remotePath).split('/').pop() || '');
+            if (!safeRemoteName(name)) throw new Error('This file name can’t be opened safely.');
+            if (RUNS_WHEN_OPENED.test(name)) throw new Error(`${name} would be run, not opened in an editor. Download it and open it yourself if you trust it.`);
+            // Private to this user: other accounts on this computer can't read opened files
+            const tempDir = join(os.tmpdir(), `shellleap_sync_${process.getuid?.() ?? 'u'}_${String(id).replace(/[^A-Za-z0-9_-]/g, '')}`);
+            fs.mkdirSync(tempDir, { recursive: true, mode: 0o700 });
+            const st = fs.lstatSync(tempDir);
+            if (!st.isDirectory() || st.isSymbolicLink() || (process.getuid && st.uid !== process.getuid())) throw new Error('The temporary folder isn’t safe to use.');
+            fs.chmodSync(tempDir, 0o700);
+            const localPath = join(tempDir, name);
 
             // Download fully (flushed) before handing the file to the editor
-            const writeStream = fs.createWriteStream(localPath);
+            const writeStream = fs.createWriteStream(localPath, { mode: 0o600 });
             const flushed = new Promise<void>((resolve, reject) => {
                 writeStream.once('finish', resolve);
                 writeStream.once('error', reject);

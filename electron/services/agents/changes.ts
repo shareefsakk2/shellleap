@@ -3,7 +3,7 @@ import path from 'path';
 import net from 'net';
 import crypto from 'crypto';
 import type { SFTPWrapper, Stats } from 'ssh2';
-import { hostsAndGroups, snippets } from '../ai/vault';
+import { hostsAndGroups, hostsForLogin, snippets } from '../ai/vault';
 import { changeRisk, deniedReason } from '../ai/policy';
 import { redact, redactTerminal } from '../ai/redact';
 import { destructiveReason } from '../ai/commands';
@@ -226,11 +226,13 @@ export function agentShells(ctx: Ctx) {
     const { hosts, groups } = visibleHosts(ctx.agent);
     return openShells()
         .map((sh) => {
-            // Same address, port and user. When several saved hosts match, the one with the least access counts.
-            const match = hosts
-                .filter((h) => String(h.address) === sh.address && (Number(h.port) || 22) === sh.port && String(h.username) === sh.username)
-                .sort((a, b) => effectiveTier(ctx.agent, a, groups) - effectiveTier(ctx.agent, b, groups));
-            return match.length ? { id: sh.id, host: match[0] } : null;
+            // Same address, port and user. Every saved host with that login counts: if one of
+            // them is hidden from this agent (production, say), so is the tab. Otherwise the
+            // one with the least access counts.
+            const all = hostsForLogin(sh);
+            if (!all.length || all.some((h) => !hosts.some((v) => v.id === h.id))) return null;
+            const match = hosts.filter((h) => all.some((x) => x.id === h.id)).sort((a, b) => effectiveTier(ctx.agent, a, groups) - effectiveTier(ctx.agent, b, groups));
+            return { id: sh.id, host: match[0] };
         })
         .filter((x): x is NonNullable<typeof x> => !!x);
 }

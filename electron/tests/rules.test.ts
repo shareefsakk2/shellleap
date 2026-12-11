@@ -93,7 +93,48 @@ test('agent read-only list refuses environment dumps and recursive reads', () =>
     }
 });
 
+test('read-only options are allowed by exact name only: abbreviations and write options are refused', () => {
+    for (const c of [
+        "rpm -q --eval '%(id)'",
+        "rpm -qa --pipe sh",
+        'sort -S 1K --compress-prog=sh app.log',
+        'sort -o/home/u/.profile app.log',
+        'journalctl --cursor-file=/home/u/.ssh/authorized_keys -n 1',
+        'ss -D /home/u/.bashrc',
+        'openssl x509 -in a.crt -writerand /home/u/.bashrc',
+        'openssl s_client -connect internal:443',
+        'git -C /srv/app ls-files -s',
+        'git --config-env=diff.external=SHELL diff',
+        'git show HEAD',
+        'git log -p',
+        'git diff',
+        'git branch evil',
+        'git tag v9',
+        'grep --rec -h -e . /srv',
+        'grep --dir=recurse x /srv',
+        'ps ax e',
+        'jq .password config.json',
+        'head --by=21 f',
+        'tail --by=7 f',
+        'kubectl get --raw /api/v1/secrets',
+        'kubectl --context=prod get pods',
+        'systemctl --host=root@prod cat app.service',
+        'docker --host=ssh://u@other logs x',
+        'date -f/srv/app/.env',
+        'date --se=2020-01-01',
+        'journalctl --vacuum-s=1K',
+        'dmesg --cl',
+        'sysctl -p/etc/x.conf',
+        'grep --color=always x f',
+        'docker stats',
+        'apt-cache -c /tmp/x show nginx',
+    ]) assert.throws(() => checkReadonly(c), CommandRejected, c);
+    for (const c of ['ps -eo user,pid,cmd', 'ps auxf', 'git diff --stat', 'git status -sb', 'rpm -qa', 'rpm -qf /usr/bin/ls', 'docker stats --no-stream', 'docker logs --tail 50 web', 'systemctl list-units --type service', 'kubectl get pods -n prod -o wide', 'date +%s', 'sort -k 2 -n app.log', 'top -b -n 1', 'ss -tlnp', 'openssl x509 -noout -dates -in site.crt', 'journalctl -u nginx --since today --no-pager'])
+        assert.doesNotThrow(() => checkReadonly(c), c);
+});
+
 test('path arguments include option values', () => {
+    assert.deepEqual(pathArguments('date -f/srv/app/.env'), ['/srv/app/.env']);
     assert.deepEqual(pathArguments('cat /etc/hosts --file=/root/.ssh/id_rsa -n'), ['/etc/hosts', '/root/.ssh/id_rsa']);
 });
 
@@ -101,5 +142,5 @@ test('agents cannot slice a secret out past redaction', () => {
     for (const c of ['head -c 5 app.ini', 'head -c5 app.ini', 'head --bytes=4 app.ini', 'tail -c 5 app.ini', 'cut -c1-4 app.ini', 'cut -d= -f2 app.ini', 'git show HEAD:.env', 'grep -o pass app.ini', "grep -oP 'pw=\\K.*' app.ini", 'grep -Po x app.ini']) {
         assert.throws(() => checkReadonly(c), CommandRejected, c);
     }
-    for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'git show HEAD --stat', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
+    for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'git log -1 --stat', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
 });

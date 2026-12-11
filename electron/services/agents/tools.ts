@@ -347,13 +347,18 @@ const TOOLS: Tool[] = [
             }
             await files.checkPathArgs(ctx.agent.id, ctx.host!.id, pathArguments(String(a.command)), unblocked(ctx.host));
             const r = await exec(ctx.agent.id, ctx.host!.id, quoted, { timeoutMs: CMD_TIMEOUT, maxBytes: CMD_OUTPUT, signal: ctx.signal });
-            return { exit_code: r.code, stdout: r.stdout, stderr: r.stderr, truncated: r.truncated || undefined, timed_out: r.timedOut || undefined };
+            // Colour codes inside a value would hide it from redaction (which runs on the result)
+            return { exit_code: r.code, stdout: stripAnsi(r.stdout), stderr: stripAnsi(r.stderr), truncated: r.truncated || undefined, timed_out: r.timedOut || undefined };
         },
         detail: (a) => String(a.command ?? ''),
     },
 ];
 
 const ALL: Tool[] = [...TOOLS, ...CHANGE_TOOLS];
+
+function stripAnsi(s: string): string {
+    return String(s ?? '').replace(/\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(\u0007|\u001b\\)|\u001b[@-Z\\-_]|\u009b[0-?]*[ -/]*[@-~]/g, '');
+}
 
 export function toolList() {
     return ALL.map((t) => ({
