@@ -694,7 +694,7 @@ export const CHANGE_TOOLS: Tool[] = [
             const plan: { p: string; dir: boolean }[] = [];
             if (st.isDirectory()) {
                 if (!a.recursive) {
-                    const list = await p<any[]>((cb) => s.readdir(target, cb)).catch((e) => Promise.reject(sftpError(e, target)));
+                    const list = await p<any[]>((cb) => s.readdir(target, cb)).catch(() => []); // unlistable: rmdir below refuses a non-empty folder itself
                     if (list.length) throw new ToolRefused(`${target} isn’t empty. Pass recursive: true to delete it with its contents.`);
                     plan.push({ p: target, dir: true });
                 } else {

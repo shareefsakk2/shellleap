@@ -446,7 +446,7 @@ export function setupSFTPHandlers() {
                         modifyTime: stats.mtime.getTime(),
                     };
                 } catch {
-                    return null;
+                    return null; // vanished or unreadable entry: left out of the listing
                 }
             }));
             return { success: true, data: data.filter(Boolean), currentPath: targetPath };

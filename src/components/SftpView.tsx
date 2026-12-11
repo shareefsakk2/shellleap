@@ -890,7 +890,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         try {
             names = JSON.parse(e.dataTransfer.getData('names') || '[]');
         } catch {
-            return;
+            return; // not one of our drags
         }
         if (names.length) void startTransfer(target === 'remote' ? 'upload' : 'download', names);
     };

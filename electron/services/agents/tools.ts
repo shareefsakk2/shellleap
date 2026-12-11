@@ -467,7 +467,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         try {
             return redact(String(t.detail(args ?? {}) ?? '').slice(0, 300), secrets).text;
         } catch {
-            return undefined;
+            return undefined; // a summary that can't be built is left out
         }
     };
     running.set(agentId, (running.get(agentId) ?? 0) + 1);

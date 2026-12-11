@@ -44,7 +44,7 @@ function loadPrefs(): Prefs {
             latest: p.latest && validRelease(p.latest) ? p.latest : undefined,
         };
     } catch {
-        return { auto: true };
+        return { auto: true }; // no saved preferences yet
     }
 }
 

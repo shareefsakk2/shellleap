@@ -99,7 +99,8 @@ export function useSftpAi({ sessionId, hostId, remotePath, onEdited }: { session
         let findings: { path: string; reason: string }[] = [];
         try {
             findings = (await aiCall<{ findings: { path: string; reason: string }[] }>('ai-scan-upload', { paths })).findings;
-        } catch {
+        } catch (e) {
+            console.warn('[AI] Secret scan before upload failed; uploading without it:', (e as Error)?.message);
             return true;
         }
         if (!findings.length) return true;

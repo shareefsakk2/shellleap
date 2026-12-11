@@ -122,7 +122,8 @@ export function ask(q: Question): Promise<boolean> {
             if (q.remember && res.response === 2) remembered.set(q.key, Date.now() + REMEMBER_MS);
             if (!ok) recentDenials.set(q.key, Date.now());
             return ok;
-        } catch {
+        } catch (e) {
+            console.warn('[Agents] Approval dialog failed, treating it as denied:', (e as Error)?.message);
             return false;
         } finally {
             clearTimeout(timer);
@@ -156,7 +157,8 @@ export function choose(q: { title: string; message: string; detail: string; butt
         try {
             const res = await dialog.showMessageBox(win, { type: 'question', title: q.title, message: visible(q.message), detail: visible(q.detail), buttons: q.buttons, defaultId: 0, cancelId: 0, noLink: true, signal: ctl.signal });
             return q.signal?.aborted || ctl.signal.aborted ? -1 : res.response;
-        } catch {
+        } catch (e) {
+            console.warn('[Agents] Question dialog failed, treating it as cancelled:', (e as Error)?.message);
             return -1;
         } finally {
             clearTimeout(timer);

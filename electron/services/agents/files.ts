@@ -106,13 +106,13 @@ export async function checkPathArgs(agentId: string, hostId: string, args: strin
         try {
             real = await p<string>((cb) => s.realpath(a, cb));
         } catch {
-            continue;
+            continue; // not on the host: nothing to check
         }
         // realpath of a missing file can still succeed on some servers; only existing paths matter
         try {
             await p<Stats>((cb) => s.stat(real, cb));
         } catch {
-            continue;
+            continue; // not on the host: nothing to check
         }
         const why = unblocked.includes(real) ? null : deniedReason(real);
         if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read files that can hold secrets.`);
@@ -199,7 +199,7 @@ export async function searchFiles(agentId: string, hostId: string, root: string,
         try {
             list = await p<any[]>((cb) => s.readdir(dir, cb));
         } catch {
-            continue;
+            continue; // unreadable folder: skipped
         }
         for (const f of list) {
             const full = dir === '/' ? `/${f.filename}` : `${dir}/${f.filename}`;

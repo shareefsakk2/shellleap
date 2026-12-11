@@ -58,7 +58,7 @@ export const useAi = create<AiState>((set) => ({
             const r = await aiCall<{ status: AiStatus }>('ai-status');
             set({ status: r.status });
         } catch {
-            set({ status: { unlocked: false } });
+            set({ status: { unlocked: false } }); // main process not ready or locked: show it as locked
         }
     },
     configure: async (patch) => {

@@ -82,7 +82,7 @@ function detectRemoteOs(session: SshSession, id: string) {
                     stream.on('error', () => resolve(''));
                 });
             } catch {
-                resolve('');
+                resolve(''); // the OS probe is optional
             }
         });
     void (async () => {

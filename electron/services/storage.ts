@@ -34,7 +34,7 @@ function keychainUsable() {
         const backend = safeStorage.getSelectedStorageBackend?.();
         return backend !== 'basic_text';
     } catch {
-        return true;
+        return true; // backend unknown: trust isEncryptionAvailable() above
     }
 }
 
@@ -102,7 +102,8 @@ export function verifyMasterPassword(password: string): boolean {
     try {
         const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
         return counted(encryptionService.validatePassword(validation, password));
-    } catch {
+    } catch (e) {
+        console.error('[Security] Could not read the vault check file:', (e as Error)?.message);
         return false;
     }
 }
@@ -127,7 +128,7 @@ export function readStore(key: string): any {
     try {
         mtime = fs.statSync(filePath).mtimeMs;
     } catch {
-        return null;
+        return null; // no store saved yet
     }
     const hit = decryptedCache.get(key);
     if (hit && hit.mtime === mtime) return hit.value;

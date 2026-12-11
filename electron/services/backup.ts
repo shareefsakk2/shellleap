@@ -125,7 +125,7 @@ function embedKeyFiles(payload: any, home: string) {
             if (!looksLikeKeyText(text)) throw new Error('not a key');
             keyFiles[i.id] = text;
         } catch {
-            unreadable.push(i.secret);
+            unreadable.push(i.secret); // reported to the person as a key that wasn't included
         }
     }
     return { keyFiles, unreadable };
