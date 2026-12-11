@@ -140,7 +140,7 @@ export async function secretKinds(buf: Buffer, ctx: Ctx): Promise<string[]> {
     return [...kinds];
 }
 
-export async function statOf(s: SFTPWrapper, real: string): Promise<Stats | null> {
+export async function statOf(s: SFTPWrapper, real: string): Promise<Stats> {
     return p<Stats>((cb) => s.lstat(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
 }
 
