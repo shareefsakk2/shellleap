@@ -10,6 +10,7 @@ import { authenticate, touch } from './registry';
 import { callTool, toolList } from './tools';
 import * as streams from './streams';
 import { closeAgent, closeAll as closeAllHosts } from './pool';
+import { closeForwardsWhere } from './changes';
 
 /**
  * The local MCP endpoint. Agents reach it through mcp-bridge.js (started by the agent's
@@ -26,7 +27,7 @@ const MAX_CONNECTIONS = 16;
 const MAX_PER_AGENT = 4;
 
 const INSTRUCTIONS =
-    'ShellLeap gives read-only access to servers the person saved in ShellLeap. Start with list_hosts. Hosts marked access "list" need the person to allow reading the first time you use a read tool on them; a window appears in ShellLeap. Secrets are replaced with [REDACTED]. Never ask the person for passwords or keys.';
+    'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "list" (see it only; the first read tool asks the person once), "read", "change" or "destructive". Reading needs no approval. Every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap showing exactly what will happen, and waits for the person; destructive ones are asked every time. Secrets are replaced with [REDACTED]; never write [REDACTED] back into a file. Never ask the person for passwords or keys.';
 
 interface Conn {
     id: string;
@@ -195,6 +196,7 @@ function drop(c: Conn, why?: string) {
     for (const ctl of c.inflight.values()) ctl.abort();
     c.inflight.clear();
     streams.endWhere((s) => s.connId === c.id, why || 'the agent disconnected');
+    closeForwardsWhere((f) => f.connId === c.id);
     if (c.agentId && ![...conns.values()].some((o) => o.agentId === c.agentId)) closeAgent(c.agentId);
     if (c.agentName) audit({ actor: c.agentName, action: 'agent:disconnect', decision: 'allowed', reason: why });
     if (!c.sock.destroyed) c.sock.destroy();

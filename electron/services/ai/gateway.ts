@@ -316,6 +316,33 @@ function handle(channel: string, fn: (...args: any[]) => any) {
     });
 }
 
+/** Local files that look like they hold secrets (by name, or by content up to 2 MB). */
+export function scanLocalFiles(paths: string[]): { path: string; reason: string }[] {
+    const findings: { path: string; reason: string }[] = [];
+    for (const p of paths.slice(0, 200)) {
+        const name = p.split(/[\\/]/).pop() || p;
+        const byName = deniedReason(p.replace(/\\/g, '/'));
+        if (byName) {
+            findings.push({ path: p, reason: byName });
+            continue;
+        }
+        try {
+            const st = fs.statSync(p);
+            if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+            const buf = fs.readFileSync(p);
+            if (buf.subarray(0, 8000).includes(0)) continue;
+            const res = redact(buf.toString('utf8'));
+            if (res.total > 0) {
+                const kinds = Object.keys(res.counts).filter((k) => k !== 'random-token');
+                if (kinds.length) findings.push({ path: p, reason: `${name} contains what look like ${kinds.join(', ').replace(/-/g, ' ')}` });
+            }
+        } catch {
+            /* unreadable: nothing to warn about */
+        }
+    }
+    return findings;
+}
+
 export function setupAiHandlers() {
     handle('ai-status', () => ({ status: publicStatus() }));
 
@@ -399,29 +426,5 @@ export function setupAiHandlers() {
     });
 
     // Upload check: does a local file look like it holds secrets? Works with AI off.
-    handle('ai-scan-upload', async ({ paths }: { paths: string[] }) => {
-        const findings: { path: string; reason: string }[] = [];
-        for (const p of (paths || []).slice(0, 200)) {
-            const name = p.split(/[\\/]/).pop() || p;
-            const byName = deniedReason(p.replace(/\\/g, '/'));
-            if (byName) {
-                findings.push({ path: p, reason: byName });
-                continue;
-            }
-            try {
-                const st = fs.statSync(p);
-                if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
-                const buf = fs.readFileSync(p);
-                if (buf.subarray(0, 8000).includes(0)) continue;
-                const res = redact(buf.toString('utf8'));
-                if (res.total > 0) {
-                    const kinds = Object.keys(res.counts).filter((k) => k !== 'random-token');
-                    if (kinds.length) findings.push({ path: p, reason: `${name} contains what look like ${kinds.join(', ').replace(/-/g, ' ')}` });
-                }
-            } catch {
-                /* unreadable: nothing to warn about */
-            }
-        }
-        return { findings };
-    });
+    handle('ai-scan-upload', async ({ paths }: { paths: string[] }) => ({ findings: scanLocalFiles(paths || []) }));
 }

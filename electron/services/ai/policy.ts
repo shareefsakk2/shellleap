@@ -117,6 +117,33 @@ export function deniedReason(realPath: string): string | null {
     return null;
 }
 
+/** Who may log in or become root: agents may read these but never change them. */
+const ACCESS_CONTROL: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /^\/etc\/ssh(\/|$)/, /^\/etc\/sudoers(\.d(\/|$)|$)/, /^\/etc\/(passwd|group|shadow|gshadow)-?$/, /^\/etc\/pam\.d(\/|$)/, /^\/etc\/security(\/|$)/, /^\/etc\/polkit-1(\/|$)/];
+/** Files that make something run later (at login, at boot, on a timer): changing them needs destructive access. */
+const RUNS_LATER: RegExp[] = [
+    /^\/etc\/(cron|anacrontab)/,
+    /^\/var\/spool\/cron(\/|$)/,
+    /^\/etc\/systemd(\/|$)/,
+    /^\/(usr\/)?lib\/systemd(\/|$)/,
+    /(^|\/)\.config\/(systemd|autostart)(\/|$)/,
+    /^\/etc\/(profile|bash\.bashrc|environment|ld\.so\.preload|rc\.local|zshenv|zprofile|zshrc)$/,
+    /^\/etc\/(profile\.d|init\.d|rc\d\.d|update-motd\.d|xdg\/autostart)(\/|$)/,
+    /(^|\/)\.(bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|zshenv|zlogin)$/,
+];
+
+/**
+ * Check a resolved path an agent wants to create, change, move or delete. `refuse` means
+ * never; `destructive` means it needs destructive access and is asked in red.
+ */
+export function changeRisk(realPath: string): { refuse?: string; destructive?: string } {
+    const p = realPath.replace(/\\/g, '/');
+    const denied = deniedReason(p);
+    if (denied) return { refuse: `${denied}. Agents can’t change files that can hold secrets` };
+    if (ACCESS_CONTROL.some((r) => r.test(p))) return { refuse: `${p} controls who can log in or become root. Agents can’t change it` };
+    if (RUNS_LATER.some((r) => r.test(p))) return { destructive: `${p} makes something run later (at login, at boot or on a timer)` };
+    return {};
+}
+
 /** File names that look like secrets, for the upload warning (local files). */
 export function looksLikeSecretFile(name: string): boolean {
     return deniedReason(name) !== null || /^(id_|.*_rsa$)/.test(name);

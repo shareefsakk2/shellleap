@@ -6,8 +6,8 @@ import { readStore, writePrivateStore, isVaultUnlocked } from '../storage';
  * stored as SHA-256 hashes; the token itself is shown once, at pairing.
  */
 
-/** -1 none, 0 app data, 1 read. 2 and 3 arrive with change and destructive tools. */
-export type GrantTier = -1 | 0 | 1;
+/** -1 none, 0 app data, 1 read, 2 change (asks each call), 3 destructive (asks each call, in red). */
+export type GrantTier = -1 | 0 | 1 | 2 | 3;
 
 export interface HostGrant {
     tier: GrantTier;

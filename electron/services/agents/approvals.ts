@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog } from 'electron';
+import { onVaultLock } from '../storage';
 
 /**
  * Questions for the person, asked with a native dialog owned by the main process. The
@@ -28,10 +29,29 @@ export interface Question {
     detail: string;
     allowLabel: string;
     danger?: boolean;
+    /** Closes the dialog (as Deny) when the call is cancelled or its agent is cut off. */
+    signal?: AbortSignal;
+    /** A third button: allow this exact request again without asking for 15 minutes. */
+    remember?: { label: string };
+}
+
+const REMEMBER_MS = 15 * 60_000;
+/** Exact requests (agent, host, command hash) the person allowed for a while. */
+const remembered = new Map<string, number>();
+
+/** Forget every remembered approval (lock, Stop all, revoke, grant change). */
+export function forgetApprovals(prefix = '') {
+    for (const k of [...remembered.keys()]) if (k.startsWith(prefix)) remembered.delete(k);
 }
 
 /** True only when the person clicked the allow button. No window, a timeout or closing all deny. */
 export function ask(q: Question): Promise<boolean> {
+    if (q.remember) {
+        const until = remembered.get(q.key);
+        if (until && until > Date.now()) return Promise.resolve(true);
+        remembered.delete(q.key);
+    }
+    if (q.signal?.aborted) return Promise.resolve(false);
     const denied = recentDenials.get(q.key);
     if (denied && Date.now() - denied < 60_000) return Promise.resolve(false);
     const run = async () => {
@@ -39,27 +59,33 @@ export function ask(q: Question): Promise<boolean> {
         if (!win) return false;
         if (win.isMinimized()) win.restore();
         win.flashFrame(true);
+        if (q.signal?.aborted) return false;
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+        const onAbort = () => ctl.abort();
+        q.signal?.addEventListener('abort', onAbort);
         try {
             const res = await dialog.showMessageBox(win, {
                 type: q.danger ? 'warning' : 'question',
                 title: q.title,
                 message: visible(q.message),
                 detail: visible(q.detail),
-                buttons: ['Deny', q.allowLabel],
+                buttons: q.remember ? ['Deny', q.allowLabel, q.remember.label] : ['Deny', q.allowLabel],
                 defaultId: 0,
                 cancelId: 0,
                 noLink: true,
                 signal: ctl.signal,
             });
-            const ok = res.response === 1;
+            if (q.signal?.aborted) return false;
+            const ok = res.response === 1 || (!!q.remember && res.response === 2);
+            if (q.remember && res.response === 2) remembered.set(q.key, Date.now() + REMEMBER_MS);
             if (!ok) recentDenials.set(q.key, Date.now());
             return ok;
         } catch {
             return false;
         } finally {
             clearTimeout(timer);
+            q.signal?.removeEventListener('abort', onAbort);
             if (!win.isDestroyed()) win.flashFrame(false);
         }
     };
@@ -68,3 +94,5 @@ export function ask(q: Question): Promise<boolean> {
     queue = p.catch(() => undefined);
     return p;
 }
+
+onVaultLock(() => forgetApprovals());

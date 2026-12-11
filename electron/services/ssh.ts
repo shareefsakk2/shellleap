@@ -34,6 +34,8 @@ interface SshSession {
     /** Batched, flow-controlled output to the window; also the reattach buffer and log. */
     pipe?: OutputPipe;
     closed?: boolean;
+    /** Where it is connected, as the main process saw it (for agent terminal tools). */
+    target?: { address: string; port: number; username: string; label?: string };
 }
 
 const sessions = new Map<string, SshSession>();
@@ -41,6 +43,23 @@ const pendingConnects = new Map<string, Promise<any>>();
 const connectGeneration = new Map<string, number>();
 
 const BUFFER_LIMIT = 2 * 1024 * 1024;
+
+/** The person's open shell tabs, for agent terminal tools. */
+export function openShells(): { id: string; address: string; port: number; username: string; label?: string }[] {
+    return [...sessions.entries()].filter(([, s]) => s.stream && !s.closed && s.target).map(([id, s]) => ({ id, ...s.target! }));
+}
+
+export function shellBuffer(id: string): string | null {
+    const s = sessions.get(id);
+    return s && !s.closed ? s.pipe?.buffer() ?? '' : null;
+}
+
+export function shellWrite(id: string, data: string): boolean {
+    const s = sessions.get(id);
+    if (!s?.stream || s.closed) return false;
+    s.stream.write(data);
+    return true;
+}
 
 function closeSession(id: string, session: SshSession) {
     if (sessions.get(id) === session) sessions.delete(id);
@@ -213,6 +232,7 @@ export function setupSSHHandlers() {
         const session: SshSession = { conn, jumps, tunnels: [], servers: [], remotePorts: [] };
         const previous = sessions.get(id);
         if (previous) closeSession(id, previous);
+        session.target = { address: String(target.host ?? ''), port: Number(target.port) || 22, username: String(target.username ?? ''), label: typeof label === 'string' ? label : undefined };
         sessions.set(id, session);
         if (log?.enabled) session.log = openLog(log.dir, label || target.host);
 

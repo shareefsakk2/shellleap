@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { aiCall } from './ai';
 
 /** -1 hidden, 0 listed, 1 read. */
-export type AgentTier = -1 | 0 | 1;
+export type AgentTier = -1 | 0 | 1 | 2 | 3;
 
 export interface AgentGrant {
     tier?: AgentTier;

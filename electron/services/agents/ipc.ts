@@ -6,9 +6,10 @@ import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { addAgent, registry, update, GrantTier, AgentRecord } from './registry';
-import { ask } from './approvals';
+import { ask, forgetApprovals } from './approvals';
 import { effectiveTier } from './tools';
 import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
+import { closeForwardsWhere } from './changes';
 import { connectedAgents, disconnect, onServerChange, socketPath, startServer } from './server';
 import * as streams from './streams';
 
@@ -71,6 +72,8 @@ function cutOff(agentId: string, why: string) {
     disconnect((id) => id === agentId, why);
     streams.endWhere((s) => s.agentId === agentId, why);
     closeAgent(agentId);
+    closeForwardsWhere((f) => f.agentId === agentId);
+    forgetApprovals(`act:${agentId}:`);
 }
 
 function status() {
@@ -184,7 +187,7 @@ export function setupAgentHandlers() {
         const host = hosts.find((h) => h.id === hostId);
         if (!host) throw new Refused('That host is no longer saved.');
         const want = Number(tier) as GrantTier;
-        if (![-1, 0, 1].includes(want)) throw new Refused('Unknown access level.');
+        if (![-1, 0, 1, 2, 3].includes(want)) throw new Refused('Unknown access level.');
         const prod = isProduction(host, groups);
         const cur = a.grants[host.id];
         const curTier = effectiveTier(a, host, groups);
@@ -193,22 +196,24 @@ export function setupAgentHandlers() {
         if (prod && allowProd && !cur?.productionAllowed) requirePassword(password, 'production');
         if (want >= 1 && dataPolicy(host, groups) !== 'allow') throw new Refused(`${host.label} is set not to send data to cloud AI, so agents can only see it in the list.`);
         if (want > curTier && !(prod && allowProd && !cur?.productionAllowed)) {
-            await confirm(
-                'Give an agent more access',
-                `Let “${a.name}” ${want === 1 ? 'read from' : 'see'} ${host.label}?`,
-                want === 1
-                    ? `It will be able to list folders, read files, follow logs and run read-only commands on ${host.label} without asking you first. It can’t change anything.`
-                    : `It will see ${host.label} in its host list (name, address, user and port). It can’t read anything on the server.`,
-                want === 1 ? 'Allow reading' : 'Allow'
-            );
+            const words: Record<number, [string, string, string]> = {
+                0: ['see', `It will see ${host.label} in its host list (name, address, user and port). It can’t read anything on the server.`, 'Allow'],
+                1: ['read from', `It will be able to list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} without asking you first. It can’t change anything.`, 'Allow reading'],
+                2: ['make changes on', `It can ask to run commands, edit files, transfer files, open port forwards and type in your ${host.label} terminals. You approve each change in a window like this one. Reading needs no approval.`, 'Allow changes'],
+                3: ['delete and run destructive commands on', `It can ask to delete files and run commands that can’t be undone on ${host.label}. Each one is shown to you in red and asked every time. Reading needs no approval.`, 'Allow destructive'],
+            };
+            const [verb, detail, label] = words[want];
+            await confirm('Give an agent more access', `Let “${a.name}” ${verb} ${host.label}?`, detail, label);
         }
         update((r) => {
             const x = r.agents.find((y) => y.id === a.id);
             if (!x) return;
             x.grants[host.id] = { tier: want, approvedAt: want >= 1 ? new Date().toISOString() : undefined, productionAllowed: prod ? allowProd : undefined };
         });
+        forgetApprovals(`act:${a.id}:${host.id}:`);
         if (want < curTier || (prod && !allowProd)) {
             streams.endWhere((s) => s.agentId === a.id && s.hostId === host.id, 'access to the host was reduced');
+            if (want < 2 || (prod && !allowProd)) closeForwardsWhere((f) => f.agentId === a.id && f.hostId === host.id);
         }
         audit({ actor: 'person', action: 'agents:grant', host: host.label, detail: `${a.name}: ${want}${prod ? (allowProd ? ' (production allowed)' : ' (production hidden)') : ''}`, decision: 'allowed' });
     });
@@ -231,6 +236,8 @@ export function setupAgentHandlers() {
         });
         disconnect(() => true, 'Stop all');
         streams.endWhere(() => true, 'Stop all');
+        closeForwardsWhere(() => true);
+        forgetApprovals('act:');
         closeAll();
         audit({ actor: 'person', action: 'agents:stop-all', decision: 'allowed' });
     });

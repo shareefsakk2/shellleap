@@ -13,6 +13,8 @@ const TIER_OPTIONS = [
     { value: '-1', label: 'Hidden' },
     { value: '0', label: 'Listed' },
     { value: '1', label: 'Read' },
+    { value: '2', label: 'Change' },
+    { value: '3', label: 'Destructive' },
 ];
 
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
@@ -245,7 +247,7 @@ function AgentCard({
                                           ? 'Read is off: this host never sends data to AI'
                                           : 'Read is off: this host only sends data to local models'
                                       : g?.approvedAt && g.effective >= 1
-                                        ? `Read allowed ${when(g.approvedAt)}`
+                                        ? `${g.effective >= 3 ? 'Destructive changes' : g.effective === 2 ? 'Changes (each one asked)' : 'Read'} allowed ${when(g.approvedAt)}`
                                         : g?.tier === 0
                                           ? 'Listed only: reads are refused'
                                           : g?.effective === 0

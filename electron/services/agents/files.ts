@@ -1,6 +1,6 @@
 import type { SFTPWrapper, Stats } from 'ssh2';
 import { sftp } from './pool';
-import { deniedReason } from '../ai/policy';
+import { changeRisk, deniedReason } from '../ai/policy';
 
 /**
  * File access for agents over their own SFTP channel. Every path is resolved on the
@@ -10,11 +10,11 @@ import { deniedReason } from '../ai/policy';
 
 export const MAX_READ = 1024 * 1024;
 
-const p = <T>(fn: (cb: (err: any, v: T) => void) => void) => new Promise<T>((resolve, reject) => fn((err, v) => (err ? reject(err) : resolve(v))));
+export const p = <T>(fn: (cb: (err: any, v: T) => void) => void) => new Promise<T>((resolve, reject) => fn((err, v) => (err ? reject(err) : resolve(v))));
 
 export class PathRefused extends Error {}
 
-function sftpError(e: any, path: string): Error {
+export function sftpError(e: any, path: string): Error {
     const code = e?.code;
     if (code === 2) return new Error(`${path} does not exist`);
     if (code === 3) return new Error(`Permission denied: ${path}`);
@@ -37,6 +37,60 @@ export async function checked(agentId: string, hostId: string, path: string, unb
     const why = unblocked.includes(real) ? null : deniedReason(real);
     if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read files that can hold secrets.`);
     return { s, real };
+}
+
+/**
+ * Resolve a path that may not exist yet (a file to create, a move's destination): its
+ * folder must exist and is resolved on the server; the name is checked as given.
+ */
+export async function checkedTarget(agentId: string, hostId: string, path: string, unblocked: string[] = []): Promise<{ s: SFTPWrapper; real: string; exists: boolean; risk?: string }> {
+    const s = await sftp(agentId, hostId);
+    if (typeof path !== 'string' || !path || path.length > 4096 || path.includes('\0')) throw new PathRefused('Give a file path');
+    let real: string;
+    let exists = true;
+    try {
+        real = await p<string>((cb) => s.realpath(path, cb));
+        await p<Stats>((cb) => s.lstat(real, cb));
+    } catch {
+        exists = false;
+        const cut = path.replace(/\/+$/, '').lastIndexOf('/');
+        const dir = cut < 0 ? '.' : cut === 0 ? '/' : path.slice(0, cut);
+        const name = path.replace(/\/+$/, '').slice(cut + 1);
+        if (!name || name === '.' || name === '..') throw new PathRefused(`${path} is not a file name`);
+        const parent = await resolve(s, dir);
+        real = parent === '/' ? `/${name}` : `${parent}/${name}`;
+        // A link whose target is missing: writing through it would land somewhere unchecked
+        const dangling = await p<Stats>((cb) => s.lstat(real, cb)).then(() => true, () => false);
+        if (dangling) throw new PathRefused(`${real} is a link to something that doesn’t exist`);
+    }
+    const r = unblocked.includes(real) ? {} : changeRisk(real);
+    if (r.refuse) throw new PathRefused(`Refused: ${r.refuse}.`);
+    return { s, real, exists, risk: r.destructive };
+}
+
+/**
+ * An existing entry as itself: the folder is resolved, the last name is not, so a link
+ * is the link (deleting or moving it leaves its target alone). Both the entry and,
+ * for a link, what it points at are checked.
+ */
+export async function checkedEntry(agentId: string, hostId: string, path: string, unblocked: string[] = []): Promise<{ s: SFTPWrapper; real: string; st: Stats; risk?: string }> {
+    const s = await sftp(agentId, hostId);
+    if (typeof path !== 'string' || !path || path.length > 4096 || path.includes('\0')) throw new PathRefused('Give a file path');
+    const trimmed = path.replace(/\/+$/, '') || '/';
+    const cut = trimmed.lastIndexOf('/');
+    const name = trimmed.slice(cut + 1);
+    if (!name || name === '.' || name === '..') throw new PathRefused(`${path} is not a file name`);
+    const parent = await resolve(s, cut < 0 ? '.' : cut === 0 ? '/' : trimmed.slice(0, cut));
+    const real = parent === '/' ? `/${name}` : `${parent}/${name}`;
+    const st = await p<Stats>((cb) => s.lstat(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
+    const check = (x: string) => (unblocked.includes(x) ? {} : changeRisk(x));
+    const r = check(real);
+    if (!r.refuse && st.isSymbolicLink()) {
+        const target = await p<string>((cb) => s.realpath(real, cb)).catch(() => null);
+        if (target) r.refuse = check(target).refuse;
+    }
+    if (r.refuse) throw new PathRefused(`Refused: ${r.refuse}.`);
+    return { s, real, st, risk: r.destructive };
 }
 
 /**
@@ -85,7 +139,7 @@ export async function listDir(agentId: string, hostId: string, path: string, lim
     return { path: real, entries, more: list.length > limit ? list.length - limit : 0 };
 }
 
-async function readRange(s: SFTPWrapper, real: string, start: number, length: number): Promise<Buffer> {
+export async function readRange(s: SFTPWrapper, real: string, start: number, length: number): Promise<Buffer> {
     const handle = await p<Buffer>((cb) => s.open(real, 'r', cb));
     try {
         const buf = Buffer.alloc(length);

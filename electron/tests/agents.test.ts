@@ -49,14 +49,26 @@ mock('../services/ai/audit', { audit: (e: any) => audits.push(e) });
 let answer = false;
 let asked = 0;
 let onAsk: () => void = () => {};
+const asks: any[] = [];
 mock('../services/agents/approvals', {
-    ask: async () => {
+    ask: async (o: any) => {
         asked++;
+        asks.push(o);
         onAsk();
         return answer;
     },
     visible: (s: string) => s,
+    forgetApprovals: () => {},
 });
+
+/* ---------- the person's terminal tabs ---------- */
+const typed: string[] = [];
+mock('../services/ssh', {
+    openShells: () => [{ id: 'tab-1', address: '10.0.0.5', port: 22, username: 'tester', label: 'staging' }],
+    shellBuffer: (id: string) => (id === 'tab-1' ? '\u001b[32m$\u001b[0m export PGPASSWORD=secretpw\r\n$ ls\r\nfile\r\n' : null),
+    shellWrite: (id: string, d: string) => (id === 'tab-1' ? (typed.push(d), true) : false),
+});
+mock('../services/ai/gateway', { scanLocalFiles: () => [] });
 
 /* ---------- fake server: files and commands ---------- */
 const FILES: Record<string, string> = {
@@ -67,12 +79,32 @@ const FILES: Record<string, string> = {
     '/home/tester/quote.txt': 'pw is pa"ss\\wd here\n',
 };
 const LINKS: Record<string, string> = { '/home/tester/notes.txt': '/home/tester/.ssh/id_rsa' };
-const abs = (p: string) => (p.startsWith('/') ? p : `/home/tester/${p}`);
+const abs = (p: string) => require('path').posix.normalize(p.startsWith('/') ? p : `/home/tester/${p}`);
+const DIRS = new Set(['/', '/home', '/home/tester', '/home/tester/.ssh']);
 const stat = (p: string) => ({ size: Buffer.byteLength(FILES[p]), mode: 0o100644, mtime: 0, uid: 1000, gid: 1000, isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false });
+const kind = (dir: boolean, link: boolean) => ({ size: 0, mode: 0o40755, mtime: 0, uid: 1000, gid: 1000, isFile: () => false, isDirectory: () => dir, isSymbolicLink: () => link });
+const removed: string[] = [];
 const fakeSftp = {
     realpath: (p: string, cb: any) => cb(null, LINKS[abs(p)] ?? abs(p)),
     stat: (p: string, cb: any) => (FILES[p] !== undefined ? cb(null, stat(p)) : cb({ code: 2 })),
-    open: (p: string, _m: string, cb: any) => cb(null, Buffer.from(p)),
+    lstat: (p: string, cb: any) => (LINKS[p] ? cb(null, kind(false, true)) : DIRS.has(p) ? cb(null, kind(true, false)) : FILES[p] !== undefined ? cb(null, stat(p)) : cb({ code: 2 })),
+    open: (p: string, m: string, ...rest: any[]) => {
+        if (m.includes('w')) FILES[p] = '';
+        rest[rest.length - 1](null, Buffer.from(p));
+    },
+    write: (h: Buffer, data: Buffer, off: number, len: number, _pos: number, cb: any) => {
+        FILES[h.toString()] += data.subarray(off, off + len).toString();
+        cb();
+    },
+    chmod: (_p: string, _m: number, cb: any) => cb(),
+    ext_openssh_rename: (a: string, b: string, cb: any) => {
+        FILES[b] = FILES[a];
+        delete FILES[a];
+        cb();
+    },
+    unlink: (p: string, cb: any) => (removed.push(p), cb()),
+    rmdir: (p: string, cb: any) => (removed.push(p), cb()),
+    mkdir: (p: string, cb: any) => (DIRS.add(p), cb()),
     read: (h: Buffer, buf: Buffer, off: number, len: number, pos: number, cb: any) => {
         const data = Buffer.from(FILES[h.toString()]).subarray(pos, pos + len);
         data.copy(buf, off);
@@ -106,6 +138,9 @@ beforeEach(() => {
     onAsk = () => {};
     audits.length = 0;
     ran.length = 0;
+    asks.length = 0;
+    typed.length = 0;
+    removed.length = 0;
     for (const k of Object.keys(stores)) delete stores[k];
     stores['agent-registry'] = { enabled: true, paused: false, agents: [] };
     hosts = [
@@ -263,5 +298,179 @@ test('nothing runs when access is stopped while the approval was open', async ()
     const r = await call('run_readonly', { host: 'staging', command: 'ls' });
     assert.equal(r.isError, true);
     assert.match(r.text, /paused/);
+    assert.deepEqual(ran, []);
+});
+
+/* ---------- tier 2 and 3 ---------- */
+
+test('run_command needs change access; read access is refused without asking', async () => {
+    grant('h-stg', { tier: 1 });
+    const r = await call('run_command', { host: 'staging', command: 'systemctl restart nginx' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /change access/);
+    assert.equal(asked, 0);
+    assert.deepEqual(ran, []);
+});
+
+test('run_command asks with the exact command; Deny runs nothing, Allow runs it and redacts', async () => {
+    grant('h-stg', { tier: 2 });
+    let r = await call('run_command', { host: 'staging', command: 'systemctl restart nginx' });
+    assert.equal(r.isError, true);
+    assert.deepEqual(ran, []);
+    assert.match(asks[0].detail, /systemctl restart nginx/);
+    assert.ok(asks[0].remember, 'an ordinary command can be allowed for 15 minutes');
+    answer = true;
+    r = await call('run_command', { host: 'staging', command: 'systemctl restart nginx' });
+    assert.equal(r.isError, false);
+    assert.deepEqual(ran, ['systemctl restart nginx']);
+    assert.doesNotMatch(r.text, /secretpw/);
+    await call('run_command', { host: 'staging', command: 'systemctl restart nginx ' });
+    assert.equal(asks[0].key, asks[1].key, 'same command, same key');
+    assert.notEqual(asks[1].key, asks[2].key, 'a different command is asked again');
+});
+
+test('destructive commands need destructive access, are red and never remembered', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    let r = await call('run_command', { host: 'staging', command: 'rm -rf /var/www/old' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 0);
+    assert.deepEqual(ran, []);
+    grant('h-stg', { tier: 3 });
+    r = await call('run_command', { host: 'staging', command: 'rm -rf /var/www/old' });
+    assert.equal(r.isError, false);
+    assert.equal(asks[0].danger, true);
+    assert.equal(asks[0].remember, undefined);
+});
+
+test('commands that build what they run are never remembered; control characters are refused', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    await call('run_command', { host: 'staging', command: 'echo $(whoami)' });
+    assert.equal(asks[0].remember, undefined);
+    assert.match(asks[0].detail, /Check it carefully/);
+    const r = await call('run_command', { host: 'staging', command: 'ls\u001b[2K' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 1);
+});
+
+test('access taken away while the approval is open: nothing runs', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    onAsk = () => grant('h-stg', { tier: 1 });
+    const r = await call('run_command', { host: 'staging', command: 'uptime' });
+    assert.equal(r.isError, true);
+    assert.deepEqual(ran, []);
+});
+
+test('write_file: shows a redacted diff, refuses [REDACTED] and secret files', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    let r = await call('write_file', { host: 'staging', path: 'app.log', content: 'login ok password=[REDACTED]\n' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 0);
+    for (const path of ['.env', 'notes.txt', '.ssh/authorized_keys']) {
+        r = await call('write_file', { host: 'staging', path, content: 'x\n' });
+        assert.equal(r.isError, true, path);
+        assert.match(r.text, /Refused/, path);
+    }
+    assert.equal(asked, 0);
+    const next = 'started\nlogin ok password=secretpw\nkey AKIAIOSFODNN7EXAMPLE\nmore\n';
+    r = await call('write_file', { host: 'staging', path: 'app.log', content: next });
+    assert.equal(r.isError, false, r.text);
+    assert.doesNotMatch(asks[0].detail, /secretpw|AKIA/);
+    assert.match(asks[0].detail, /\+  more/);
+    assert.equal(FILES['/home/tester/app.log'], next);
+    // A change inside a secret can't be shown, so it isn't written
+    r = await call('write_file', { host: 'staging', path: 'app.log', content: next.replace('secretpw', 'newsecret99') });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /secrets/);
+    r = await call('write_file', { host: 'staging', path: 'app.log', content: next + 'token AKIAIOSFODNN7EXAMPLF\n' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 1);
+    r = await call('write_file', { host: 'staging', path: 'new.txt', content: 'hello\n' });
+    assert.equal(r.isError, false);
+    assert.equal(FILES['/home/tester/new.txt'], 'hello\n');
+});
+
+test('delete needs destructive access, and a link to a secret is refused', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    let r = await call('delete', { host: 'staging', path: 'cut.txt' });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 0);
+    grant('h-stg', { tier: 3 });
+    r = await call('delete', { host: 'staging', path: 'notes.txt' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /Refused/);
+    r = await call('delete', { host: 'staging', path: 'cut.txt' });
+    assert.equal(r.isError, false, r.text);
+    assert.equal(asks[0].danger, true);
+    assert.deepEqual(removed, ['/home/tester/cut.txt']);
+});
+
+test('terminals: reading needs read access and is redacted; typing asks every time', async () => {
+    let r = await call('read_terminal', { session_id: 'tab-1' });
+    assert.equal(r.isError, true, 'listed only');
+    grant('h-stg', { tier: 1 });
+    const s = JSON.parse((await call('list_sessions')).text);
+    assert.equal(s.terminals[0].session_id, 'tab-1');
+    r = await call('read_terminal', { session_id: 'tab-1' });
+    assert.equal(r.isError, false);
+    assert.doesNotMatch(r.text, /secretpw|\\u001b/);
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'ls', enter: true });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 0);
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'ls', enter: true });
+    assert.equal(r.isError, false);
+    assert.deepEqual(typed, ['\u0005\u0015ls\r']);
+    assert.equal(asks[0].remember, undefined);
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'ls\nrm -rf /', enter: true });
+    assert.equal(r.isError, true);
+    r = await call('send_to_terminal', { session_id: 'tab-1', text: 'rm -rf /srv/app', enter: false });
+    assert.equal(r.isError, true, 'destructive needs tier 3, Enter or not');
+    for (const text of ['', ' ', 'ls\t']) assert.equal((await call('send_to_terminal', { session_id: 'tab-1', text, enter: true })).isError, true);
+    assert.equal(typed.length, 1);
+});
+
+test('files that make something run later need destructive access; login files are never changed', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    let r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /destructive access/);
+    assert.equal(asked, 0);
+    grant('h-stg', { tier: 3 });
+    r = await call('write_file', { host: 'staging', path: '.bashrc', content: 'alias x=y\n' });
+    assert.equal(r.isError, false, r.text);
+    assert.equal(asks[0].danger, true);
+    for (const path of ['.ssh/authorized_keys', '/etc/sudoers.d/agent', '/etc/ssh/sshd_config']) {
+        r = await call('write_file', { host: 'staging', path, content: 'x\n' });
+        assert.equal(r.isError, true, path);
+    }
+    assert.equal(asked, 1);
+});
+
+test('approval audit rows are redacted', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    const r = await call('run_snippet', { host: 'staging', name: 'db' });
+    assert.equal(r.isError, false, r.text);
+    assert.ok(audits.some((a) => a.action === 'agent:approval'));
+    assert.doesNotMatch(JSON.stringify(audits), /secretpw/);
+});
+
+test('a command too tall for the approval window is refused, not clipped', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    const long = Array.from({ length: 60 }, (_, i) => `echo ${i}`).join('\n') + '\ntouch /tmp/tail';
+    let r = await call('run_command', { host: 'staging', command: long });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /too long/);
+    r = await call('run_command', { host: 'staging', command: 'echo ' + 'x'.repeat(3500) });
+    assert.equal(r.isError, true);
+    assert.equal(asked, 0);
     assert.deepEqual(ran, []);
 });

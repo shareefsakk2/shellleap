@@ -1,12 +1,16 @@
 import net from 'net';
 import { isVaultUnlocked } from '../storage';
 import { hostsAndGroups, publicHost, snippets, groupPath, VaultHost } from '../ai/vault';
-import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
+import { dataPolicy, isProduction } from '../ai/policy';
 import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { AgentRecord, registry, update, GrantTier } from './registry';
+import { update } from './registry';
+import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier } from './toolkit';
+import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
+
+const ACCESS: Record<number, string> = { 0: 'list', 1: 'read', 2: 'change', 3: 'destructive' };
 import { ask } from './approvals';
 import * as files from './files';
 import { exec } from './pool';
@@ -19,70 +23,11 @@ import * as streams from './streams';
  * Tools never touch SSH or SFTP except through ./pool and ./files.
  */
 
-export class ToolRefused extends Error {}
-
 const MAX_RESULT = 256 * 1024;
 const CMD_TIMEOUT = 30_000;
 const CMD_OUTPUT = 128 * 1024;
 
-type Json = Record<string, any>;
-
-interface Ctx {
-    agent: AgentRecord;
-    connId: string;
-    signal: AbortSignal;
-    secrets: ReturnType<typeof knownSecrets>;
-    host?: VaultHost;
-}
-
-interface Tool {
-    name: string;
-    title: string;
-    description: string;
-    /** 0 app data, 1 read on the host. */
-    tier: 0 | 1;
-    /** Takes a `host` argument. */
-    hostScoped: boolean;
-    readOnly: true;
-    input: Json;
-    run: (args: Json, ctx: Ctx) => Promise<unknown>;
-    /** Short audit text; already-redacted values only. */
-    detail?: (args: Json) => string;
-}
-
-const str = (description: string) => ({ type: 'string', description });
-const int = (description: string, min: number, max: number) => ({ type: 'integer', description, minimum: min, maximum: max });
-const schema = (props: Json, required: string[] = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
-const HOST = str('Host id or exact name, from list_hosts');
-
-/* ------------------------------------------------------------------ */
-/* Access                                                              */
-/* ------------------------------------------------------------------ */
-
-/** What this agent may do on this host: -1 nothing (hidden), 0 see it, 1 read. */
-export function effectiveTier(agent: AgentRecord, host: VaultHost, groups: PolicyGroup[]): GrantTier {
-    const grant = agent.grants[host.id];
-    if (isProduction(host, groups) && !grant?.productionAllowed) return -1;
-    const tier = grant ? grant.tier : isProduction(host, groups) ? -1 : agent.defaultTier;
-    if (tier >= 1 && dataPolicy(host, groups) !== 'allow') return 0;
-    return tier;
-}
-
-function visibleHosts(agent: AgentRecord) {
-    const { hosts, groups } = hostsAndGroups();
-    return { hosts: hosts.filter((h) => effectiveTier(agent, h, groups) >= 0), all: hosts, groups };
-}
-
-function resolveHost(agent: AgentRecord, ref: unknown): VaultHost {
-    if (typeof ref !== 'string' || !ref.trim()) throw new ToolRefused('Give a host id or name from list_hosts.');
-    const { hosts } = visibleHosts(agent);
-    const byId = hosts.find((h) => h.id === ref);
-    if (byId) return byId;
-    const named = hosts.filter((h) => h.label === ref);
-    if (named.length > 1) throw new ToolRefused(`More than one host is named "${ref}". Use its id from list_hosts.`);
-    if (!named.length) throw new ToolRefused(`No host "${ref}" is available to this agent. Call list_hosts.`);
-    return named[0];
-}
+export { ToolRefused, effectiveTier };
 
 /** Tier 1 on a tier 0 host: ask once; the answer is remembered until revoked. */
 async function requireRead(ctx: Ctx, host: VaultHost, toolName: string) {
@@ -96,8 +41,9 @@ async function requireRead(ctx: Ctx, host: VaultHost, toolName: string) {
         key: `read:${ctx.agent.id}:${host.id}`,
         title: 'Agent wants to read from a server',
         message: `Allow “${ctx.agent.name}” to read from ${host.label}?`,
-        detail: `It asked to use ${toolName}. With read access it can list folders, read files, follow logs and run read-only commands on ${host.label} (${host.username}@${host.address}). It can’t change anything. Saved passwords and keys are never shared.\n\nShellLeap remembers this until you change it in Settings → AI and agents.`,
+        detail: `It asked to use ${toolName}. With read access it can list folders, read files, follow logs, run read-only commands and read your open terminal tabs on ${host.label} (${host.username}@${host.address}). It can’t change anything. Saved passwords and keys are never shared.\n\nShellLeap remembers this until you change it in Settings → AI and agents.`,
         allowLabel: 'Allow reading',
+        signal: ctx.signal,
     });
     if (!ok) {
         audit({ actor: ctx.agent.name, action: 'agent:read-access', host: host.label, decision: 'denied' });
@@ -124,11 +70,10 @@ const TOOLS: Tool[] = [
         description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "list" or "read".',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({}),
         run: async (_a, ctx) => {
             const { hosts, groups } = visibleHosts(ctx.agent);
-            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: effectiveTier(ctx.agent, h, groups) >= 1 ? 'read' : 'list', production: isProduction(h, groups) }));
+            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: ACCESS[effectiveTier(ctx.agent, h, groups)], production: isProduction(h, groups) }));
         },
     },
     {
@@ -137,11 +82,10 @@ const TOOLS: Tool[] = [
         description: 'Details of one host: name, address, user, port, group, jump host and port forwards. No credentials.',
         tier: 0,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const { groups } = visibleHosts(ctx.agent);
-            return { ...publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts), access: effectiveTier(ctx.agent, ctx.host!, groups) >= 1 ? 'read' : 'list' };
+            return { ...publicHost(ctx.host!, groups, visibleHosts(ctx.agent).hosts), access: ACCESS[effectiveTier(ctx.agent, ctx.host!, groups)] };
         },
     },
     {
@@ -150,7 +94,6 @@ const TOOLS: Tool[] = [
         description: 'Host groups and how many visible hosts each holds.',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({}),
         run: async (_a, ctx) => {
             const { hosts, groups } = visibleHosts(ctx.agent);
@@ -165,7 +108,6 @@ const TOOLS: Tool[] = [
         description: 'Port forwards saved for a host.',
         tier: 0,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const { groups } = visibleHosts(ctx.agent);
@@ -178,7 +120,6 @@ const TOOLS: Tool[] = [
         description: 'Saved command snippets (name and command). Secrets in commands are replaced with [REDACTED].',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({}),
         run: async () => snippets().map((s) => ({ name: s.name, command: s.command, description: s.description })),
     },
@@ -188,7 +129,6 @@ const TOOLS: Tool[] = [
         description: 'Whether this computer can open a TCP connection to the host’s SSH port. Hosts behind a jump host are not checked directly.',
         tier: 0,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const h = ctx.host!;
@@ -207,12 +147,15 @@ const TOOLS: Tool[] = [
     {
         name: 'list_sessions',
         title: 'List my sessions',
-        description: 'This agent’s open log streams.',
+        description: 'This agent’s open log streams and port forwards, and the person’s open terminal tabs on hosts it can see (for read_terminal and send_to_terminal).',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({}),
-        run: async (_a, ctx) => streams.listStreams(ctx.agent.id),
+        run: async (_a, ctx) => ({
+            streams: streams.listStreams(ctx.agent.id),
+            forwards: agentForwards(ctx.agent.id),
+            terminals: agentShells(ctx).map((t) => ({ session_id: t.id, host: t.host.label, host_id: t.host.id })),
+        }),
     },
 
     /* ---- tier 1: read ---- */
@@ -222,7 +165,6 @@ const TOOLS: Tool[] = [
         description: 'Files in a folder on a host (name, type, size, modified). Up to 1000 entries.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('Folder path; relative paths start in the login’s home folder') }, ['host', 'path']),
         run: (a, ctx) => files.listDir(ctx.agent.id, ctx.host!.id, a.path),
         detail: (a) => a.path,
@@ -233,7 +175,6 @@ const TOOLS: Tool[] = [
         description: 'Type, size, permissions and modified time of a path.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('Path') }, ['host', 'path']),
         run: (a, ctx) => files.statPath(ctx.agent.id, ctx.host!.id, a.path, unblocked(ctx.host)),
         detail: (a) => a.path,
@@ -244,7 +185,6 @@ const TOOLS: Tool[] = [
         description: 'Text of a file, up to 1 MB. Keys, .env files, credentials and similar are refused; secrets inside other files come back as [REDACTED].',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('File path'), max_bytes: int('Read at most this many bytes (default and limit 1 MB)', 1, files.MAX_READ) }, ['host', 'path']),
         run: async (a, ctx) => {
             // Read up to the limit, redact, then cut: a cut must never land inside a secret
@@ -266,7 +206,6 @@ const TOOLS: Tool[] = [
         description: 'Find files whose name contains some text, under a folder (up to 4 levels deep, 300 results).',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('Folder to search under'), name: str('Part of the file name, case-insensitive'), max_depth: int('Folder depth, default 4', 1, 6) }, ['host', 'path', 'name']),
         run: (a, ctx) => files.searchFiles(ctx.agent.id, ctx.host!.id, a.path, a.name, a.max_depth ?? 4),
         detail: (a) => `${a.path} *${a.name}*`,
@@ -277,7 +216,6 @@ const TOOLS: Tool[] = [
         description: 'Last lines of a log file (default 100, up to 2000).',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('Log file path'), lines: int('How many lines', 1, 2000) }, ['host', 'path']),
         run: (a, ctx) => files.tailFile(ctx.agent.id, ctx.host!.id, a.path, a.lines ?? 100, unblocked(ctx.host)),
         detail: (a) => a.path,
@@ -288,7 +226,6 @@ const TOOLS: Tool[] = [
         description: 'Start following a log file. Returns a stream_id; call read_stream to get new lines and stop_stream when done. Streams stop by themselves after 10 minutes or 4 MB.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, path: str('Log file path') }, ['host', 'path']),
         run: async (a, ctx) => {
             const { real } = await files.checked(ctx.agent.id, ctx.host!.id, a.path, unblocked(ctx.host));
@@ -302,7 +239,6 @@ const TOOLS: Tool[] = [
         description: 'New lines from a stream_log stream. Pass the cursor from the previous call to get only lines after it.',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({ stream_id: str('From stream_log'), cursor: int('From the previous read_stream', 0, Number.MAX_SAFE_INTEGER), max_lines: int('Default 200', 1, 2000) }, ['stream_id']),
         run: async (a, ctx) => {
             // Access can drop while a stream runs (production, data policy, grant): stop serving it
@@ -324,7 +260,6 @@ const TOOLS: Tool[] = [
         description: 'Stop a stream_log stream.',
         tier: 0,
         hostScoped: false,
-        readOnly: true,
         input: schema({ stream_id: str('From stream_log') }, ['stream_id']),
         run: async (a, ctx) => streams.stopStream(ctx.agent.id, a.stream_id),
     },
@@ -334,7 +269,6 @@ const TOOLS: Tool[] = [
         description: 'Kernel, uptime and load, disk use and memory of a host.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const parts: Record<string, string> = {};
@@ -351,7 +285,6 @@ const TOOLS: Tool[] = [
         description: 'Processes sorted by CPU use (top 50 by default).',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, limit: int('How many, default 50', 1, 500) }, ['host']),
         run: async (a, ctx) => {
             const opts = { timeoutMs: 10_000, maxBytes: CMD_OUTPUT, signal: ctx.signal };
@@ -369,7 +302,6 @@ const TOOLS: Tool[] = [
         description: 'systemctl status of one service.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, service: str('Unit name, like nginx or nginx.service') }, ['host', 'service']),
         run: async (a, ctx) => {
             if (typeof a.service !== 'string' || !/^[A-Za-z0-9@._:-]{1,128}$/.test(a.service)) throw new ToolRefused('That is not a valid unit name');
@@ -384,7 +316,6 @@ const TOOLS: Tool[] = [
         description: 'Docker containers on a host (running and stopped).',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
             const r = await exec(ctx.agent.id, ctx.host!.id, "docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'", { timeoutMs: 15_000, maxBytes: CMD_OUTPUT, signal: ctx.signal });
@@ -406,7 +337,6 @@ const TOOLS: Tool[] = [
             'Run one read-only command (ls, cat, grep, journalctl, systemctl status, docker ps, df, ss...). No pipes, redirects, variables or wildcards; options that write or run programs are refused, as are files on the denied list. Times out after 30 s; output is capped at 128 KB.',
         tier: 1,
         hostScoped: true,
-        readOnly: true,
         input: schema({ host: HOST, command: str('The command, as you would type it') }, ['host', 'command']),
         run: async (a, ctx) => {
             let quoted: string;
@@ -423,13 +353,15 @@ const TOOLS: Tool[] = [
     },
 ];
 
+const ALL: Tool[] = [...TOOLS, ...CHANGE_TOOLS];
+
 export function toolList() {
-    return TOOLS.map((t) => ({
+    return ALL.map((t) => ({
         name: t.name,
         title: t.title,
         description: t.description,
         inputSchema: t.input,
-        annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, openWorldHint: t.tier >= 1 },
+        annotations: { title: t.title, readOnlyHint: t.tier <= 1 && !t.changes, destructiveHint: t.tier >= 3 || !!t.needs || !!t.changes, openWorldHint: t.tier >= 1 },
     }));
 }
 
@@ -452,23 +384,14 @@ function validate(t: Tool, args: Json) {
         const spec = props[k];
         if (spec.type === 'string' && typeof v !== 'string') throw new ToolRefused(`"${k}" must be text`);
         if (spec.type === 'integer' && (!Number.isInteger(v) || v < spec.minimum || v > spec.maximum)) throw new ToolRefused(`"${k}" must be a whole number from ${spec.minimum} to ${spec.maximum}`);
-        if (typeof v === 'string' && v.length > 8192) throw new ToolRefused(`"${k}" is too long`);
+        if (spec.type === 'boolean' && typeof v !== 'boolean') throw new ToolRefused(`"${k}" must be true or false`);
+        if (typeof v === 'string' && v.length > (spec.maxLength ?? 8192)) throw new ToolRefused(`"${k}" is too long`);
     }
 }
 
 export interface CallResult {
     text: string;
     isError: boolean;
-}
-
-/** Why this agent can't make calls right now, or null. Read fresh every time. */
-function blocked(agentId: string): { why: string; agent?: AgentRecord } {
-    if (!isVaultUnlocked()) return { why: 'ShellLeap is locked. Ask the person to unlock it.' };
-    const reg = registry();
-    const agent = reg.agents.find((a) => a.id === agentId);
-    if (!reg.enabled || !agent || agent.revokedAt) return { why: 'This agent no longer has access to ShellLeap.' };
-    if (reg.paused) return { why: 'Agent access is paused in ShellLeap (Stop all).' };
-    return { why: '', agent };
 }
 
 /** Redact every string in a result before it becomes JSON, so escaping can't hide a secret. */
@@ -490,7 +413,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
     if (!first.agent) return { text: first.why, isError: true };
     const agent = first.agent;
 
-    const t = TOOLS.find((x) => x.name === name);
+    const t = ALL.find((x) => x.name === name);
     if (!t) return { text: `Unknown tool ${String(name).slice(0, 60)}`, isError: true };
 
     const now = Date.now();
@@ -517,7 +440,9 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         if (t.hostScoped) {
             ctx.host = resolveHost(agent, args.host);
             hostLabel = ctx.host.label;
-            if (t.tier >= 1) await requireRead(ctx, ctx.host, t.name);
+            if (t.tier === 1) await requireRead(ctx, ctx.host, t.name);
+            // Change tools never raise access by asking; the person sets it in Settings
+            if (t.tier >= 2) requireTier(agent, ctx.host, Math.max(t.tier, t.needs?.(args) ?? 0));
         }
         // An approval can wait minutes: check again right before anything runs
         const again = blocked(agentId);
@@ -542,4 +467,4 @@ export async function callTool(agentId: string, connId: string, name: string, ar
     }
 }
 
-export const __test = { effectiveTier, validate, TOOLS };
+export const __test = { effectiveTier, validate, TOOLS: ALL };
