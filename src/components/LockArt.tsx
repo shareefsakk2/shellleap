@@ -7,13 +7,21 @@
  */
 
 function ring(cx: number, cy: number, r: number, seed: number) {
-    const pts: string[] = [];
-    for (let i = 0; i < 72; i++) {
-        const a = (i / 72) * Math.PI * 2;
+    const n = 48;
+    const pts: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
         const w = 1 + 0.12 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 1.7);
-        pts.push(`${(cx + Math.cos(a) * r * w).toFixed(1)} ${(cy + Math.sin(a) * r * w * 0.8).toFixed(1)}`);
+        pts.push([cx + Math.cos(a) * r * w, cy + Math.sin(a) * r * w * 0.8]);
     }
-    return `M${pts.join('L')}Z`;
+    // Closed Catmull-Rom spline through the points, as cubic Béziers, so the line is smooth
+    const f = (v: number) => v.toFixed(1);
+    let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+    for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+        d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+    }
+    return d + 'Z';
 }
 
 const GROUPS = [
@@ -25,7 +33,7 @@ export function LockArt() {
     return (
         <svg className="lock-art absolute inset-0 w-full h-full pointer-events-none select-none" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden focusable="false">
             {GROUPS.map((g, gi) => (
-                <g key={gi} className="lock-drift" style={{ transformOrigin: `${g.cx}px ${g.cy}px`, animationDirection: gi ? 'reverse' : 'normal' }} fill="none" strokeWidth="1.4">
+                <g key={gi} className="lock-drift" style={{ transformOrigin: `${g.cx}px ${g.cy}px`, animationDirection: gi ? 'reverse' : 'normal' }} fill="none" strokeWidth="1.4" strokeLinejoin="round" shapeRendering="geometricPrecision">
                     {g.rings.map((r, i) => (
                         <path key={i} d={r.d} stroke={r.accent ? '#f2603f' : 'var(--fg)'} strokeOpacity={r.accent ? 0.35 : 0.09} />
                     ))}
