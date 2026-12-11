@@ -96,3 +96,10 @@ test('agent read-only list refuses environment dumps and recursive reads', () =>
 test('path arguments include option values', () => {
     assert.deepEqual(pathArguments('cat /etc/hosts --file=/root/.ssh/id_rsa -n'), ['/etc/hosts', '/root/.ssh/id_rsa']);
 });
+
+test('agents cannot slice a secret out past redaction', () => {
+    for (const c of ['head -c 5 app.ini', 'head -c5 app.ini', 'head --bytes=4 app.ini', 'tail -c 5 app.ini', 'cut -c1-4 app.ini', 'cut -d= -f2 app.ini', 'git show HEAD:.env', 'grep -o pass app.ini', "grep -oP 'pw=\\K.*' app.ini", 'grep -Po x app.ini']) {
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    }
+    for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'git show HEAD --stat', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
+});
