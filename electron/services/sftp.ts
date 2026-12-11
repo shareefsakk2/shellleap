@@ -112,6 +112,35 @@ async function withSession(id: string, op: (session: SftpSession) => Promise<any
 
 const friendlyError = (err: any) => describeError(err);
 
+/**
+ * For the AI gateway: read a remote text file from an open SFTP tab. The path is
+ * resolved to its real path first, so the denied-file check can't be bypassed by a link.
+ */
+export async function readRemoteText(id: string, remotePath: string, maxBytes: number, check: (realPath: string) => string | null) {
+    const session = liveSession(id);
+    if (!session) throw new Error('This SFTP tab is not connected');
+    const real = await session.sftp.realPath(remotePath);
+    const denied = check(real);
+    if (denied) throw new Error(denied);
+    const st: any = await session.sftp.stat(real);
+    if (!st.isFile) throw new Error('Not a file');
+    if (st.size > maxBytes) throw new Error(`The file is larger than ${Math.round(maxBytes / 1024)} KB`);
+    const buf = (await session.sftp.get(real)) as Buffer;
+    if (buf.includes(0)) throw new Error('This looks like a binary file');
+    return { realPath: real, text: buf.toString('utf8'), size: st.size, modifyTime: st.modifyTime };
+}
+
+/** Write text back to a remote file, refusing if it changed since it was read. */
+export async function writeRemoteText(id: string, realPath: string, text: string, expectedModifyTime?: number) {
+    const session = liveSession(id);
+    if (!session) throw new Error('This SFTP tab is not connected');
+    if (expectedModifyTime !== undefined) {
+        const st: any = await session.sftp.stat(realPath);
+        if (st.modifyTime !== expectedModifyTime) throw new Error('The file changed on the server since it was read. Open it again.');
+    }
+    await session.sftp.put(Buffer.from(text, 'utf8'), realPath);
+}
+
 /* ------------------------------------------------------------------ */
 /* Transfers: cancellable by id                                        */
 /* ------------------------------------------------------------------ */

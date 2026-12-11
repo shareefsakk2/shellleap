@@ -9,6 +9,7 @@ import { setupPromptHandlers } from './services/prompts';
 import { setupSshConfigHandlers } from './services/sshConfig';
 import { setupBackupHandlers } from './services/backup';
 import { setupPtyHandlers } from './services/pty';
+import { setupAiHandlers } from './services/ai/gateway';
 
 // Register custom protocol for production
 if (app.isPackaged) {
@@ -204,6 +205,7 @@ app.on('ready', () => {
     setupSshConfigHandlers();
     setupBackupHandlers();
     setupPtyHandlers();
+    setupAiHandlers();
 
     createWindow();
 });

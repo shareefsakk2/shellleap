@@ -215,6 +215,10 @@ export function attachKeyboard(client: Client, t: Target, opts: HopOptions, dead
  * split to the same server doesn't ask again. Never written to disk. A rejected one is dropped.
  */
 const typedPasswords = new Map<string, string>();
+/** For the redactor only: passwords typed this session must never reach a model. */
+export function typedPasswordValues(): string[] {
+    return [...typedPasswords.values()];
+}
 const cacheKey = (t: Target) => `${t.username}@${t.host}:${Number(t.port) || 22}`;
 
 /** Everything ssh2 needs for one hop. `readyTimeout: 0` because Deadline replaces it. */

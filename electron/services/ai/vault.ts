@@ -1,0 +1,188 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { readStore } from '../storage';
+import { typedPasswordValues, Target } from '../connect';
+import { SecretSet } from './redact';
+import type { DataPolicy, PolicyGroup, PolicyHost } from './policy';
+
+/**
+ * The main process's own view of hosts and the keychain, read straight from the
+ * encrypted stores. Agents never go through the window, so the window can't be
+ * tricked into handing credentials over.
+ */
+
+export interface VaultTunnel {
+    type: 'local' | 'remote' | 'dynamic';
+    srcPort: number;
+    dstHost?: string;
+    dstPort?: number;
+}
+
+export interface VaultHost extends PolicyHost {
+    label: string;
+    address: string;
+    username: string;
+    port?: number;
+    identityId?: string;
+    /** A separate (ideally low-privilege) saved login used only for agents. */
+    agentIdentityId?: string;
+    jumpHostId?: string;
+    tunnels?: VaultTunnel[];
+    defaultPath?: string;
+    agentForward?: boolean;
+    color?: string;
+    aiPolicy?: DataPolicy;
+    production?: boolean;
+    /** Files on this host that agents may read even though they match the denied list. */
+    unblockedPaths?: string[];
+}
+
+interface VaultIdentity {
+    id: string;
+    label: string;
+    type: 'password' | 'key' | 'agent';
+    secret?: string;
+    passphrase?: string;
+}
+
+export interface VaultSnippet {
+    id: string;
+    name: string;
+    command: string;
+    description?: string;
+}
+
+const state = (key: string) => readStore(key)?.state ?? null;
+
+export function hostsAndGroups(): { hosts: VaultHost[]; groups: PolicyGroup[] } {
+    const s = state('host-storage');
+    return { hosts: Array.isArray(s?.hosts) ? s.hosts : [], groups: Array.isArray(s?.groups) ? s.groups : [] };
+}
+
+function identities(): VaultIdentity[] {
+    const s = state('identity-storage');
+    return Array.isArray(s?.identities) ? s.identities : [];
+}
+
+export function snippets(): VaultSnippet[] {
+    const s = state('snippet-storage');
+    return Array.isArray(s?.snippets) ? s.snippets.map((x: any) => ({ id: x.id, name: x.name, command: x.command, description: x.description })) : [];
+}
+
+export function findHost(idOrLabel: string): VaultHost | undefined {
+    const { hosts } = hostsAndGroups();
+    return hosts.find((h) => h.id === idOrLabel) ?? hosts.find((h) => h.label === idOrLabel);
+}
+
+export function groupPath(groupId: string | undefined, groups: PolicyGroup[]): string | undefined {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    let gid = groupId;
+    while (gid && !seen.has(gid)) {
+        seen.add(gid);
+        const g = groups.find((x) => x.id === gid);
+        if (!g) break;
+        names.unshift(g.name);
+        gid = g.parentId;
+    }
+    return names.length ? names.join(' / ') : undefined;
+}
+
+/**
+ * What an agent or model may know about a host. Built field by field from an
+ * allowlist, so a field added to Host later is never exposed by accident.
+ */
+export function publicHost(h: VaultHost, groups: PolicyGroup[], hosts: VaultHost[]) {
+    const jump = h.jumpHostId ? hosts.find((x) => x.id === h.jumpHostId) : undefined;
+    return {
+        id: String(h.id),
+        label: String(h.label ?? ''),
+        address: String(h.address ?? ''),
+        username: String(h.username ?? ''),
+        port: Number(h.port) || 22,
+        group: groupPath(h.groupId, groups),
+        via: jump ? String(jump.label) : undefined,
+        defaultPath: h.defaultPath ? String(h.defaultPath) : undefined,
+        forwards: (h.tunnels ?? []).map((t) => ({
+            type: t.type,
+            localPort: t.type === 'remote' ? undefined : Number(t.srcPort),
+            remotePort: t.type === 'remote' ? Number(t.srcPort) : undefined,
+            to: t.dstHost ? `${t.dstHost}:${t.dstPort ?? ''}` : undefined,
+        })),
+    };
+}
+
+const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
+
+function keyText(secret: string): string | undefined {
+    const t = secret.trim();
+    if (t.includes('-----BEGIN') || t.startsWith('PuTTY-User-Key-File')) return secret;
+    try {
+        const p = expandHome(t);
+        const st = fs.statSync(p);
+        if (st.isFile() && st.size < 64 * 1024) return fs.readFileSync(p, 'utf8');
+    } catch {
+        /* a missing key file has nothing to leak */
+    }
+    return undefined;
+}
+
+let extraSecrets: () => string[] = () => [];
+/** AI keys and agent tokens are added by their owners. */
+export function registerSecretSource(fn: () => string[]) {
+    const prev = extraSecrets;
+    extraSecrets = () => [...prev(), ...fn()];
+}
+
+let cache: { at: number; set: SecretSet } | null = null;
+
+/** Every secret ShellLeap knows, for the redactor. Rebuilt at most every 2 seconds. */
+export function knownSecrets(): SecretSet {
+    if (cache && Date.now() - cache.at < 2000) return cache.set;
+    const set = new SecretSet();
+    for (const id of identities()) {
+        if (id.type === 'password') set.add(id.secret);
+        if (id.type === 'key' && id.secret) set.add(keyText(id.secret));
+        set.add(id.passphrase);
+    }
+    typedPasswordValues().forEach((p) => set.add(p));
+    extraSecrets().forEach((s) => set.add(s));
+    cache = { at: Date.now(), set };
+    return set;
+}
+
+export function forgetSecretCache() {
+    cache = null;
+}
+
+function applyIdentity(target: Target, identity: VaultIdentity | undefined) {
+    if (!identity) return;
+    if (identity.type === 'password') target.password = identity.secret;
+    else if (identity.type === 'key') {
+        target.privateKey = identity.secret;
+        if (identity.passphrase) target.passphrase = identity.passphrase;
+    } else if (identity.type === 'agent') target.useAgent = true;
+}
+
+/**
+ * Connection details for a host, built in the main process. With `forAgent`, the
+ * host's agent login replaces its normal one when set.
+ */
+export function buildTarget(hostId: string, forAgent: boolean, seen: Set<string> = new Set()): Target {
+    const { hosts } = hostsAndGroups();
+    const ids = identities();
+    const host = hosts.find((h) => h.id === hostId);
+    if (!host) throw new Error('Host not found');
+    const target: Target = { host: host.address, port: Number(host.port) || 22, username: host.username || 'root' };
+    const identityId = forAgent && host.agentIdentityId ? host.agentIdentityId : host.identityId;
+    applyIdentity(target, identityId ? ids.find((i) => i.id === identityId) : undefined);
+    // Never forward the user's SSH agent for agent work: that would hand over every key in it
+    if (host.agentForward && !forAgent) target.agentForward = true;
+    seen.add(host.id);
+    if (host.jumpHostId) {
+        if (seen.has(host.jumpHostId)) throw new Error('Jump hosts form a loop');
+        target.jumpHost = buildTarget(host.jumpHostId, forAgent, seen);
+    }
+    return target;
+}

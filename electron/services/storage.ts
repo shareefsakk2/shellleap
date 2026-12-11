@@ -11,6 +11,11 @@ let masterPassword = '';
 /** Stores whose file exists but could not be read or decrypted: writes to them are refused. */
 const unreadable = new Set<string>();
 const SECRET_KEYS = /host|identit/i;
+/** Stores only the main process may read or write: AI keys, agent tokens, the audit log. */
+const PRIVATE_KEYS = /^(ai|agent|audit)[-_]/i;
+const lockListeners = new Set<() => void>();
+const unlockListeners = new Set<() => void>();
+const decryptedCache = new Map<string, { mtime: number; value: any }>();
 const storeFile = (key: string) => path.join(DATA_DIR, `${path.basename(key)}.json`);
 const isEncrypted = (v: any): v is EncryptedData =>
     !!v && typeof v === 'object' && typeof v.iv === 'string' && typeof v.tag === 'string' && typeof v.data === 'string' && typeof v.salt === 'string';
@@ -63,6 +68,92 @@ function initVault() {
     }
 }
 
+/** Whether the vault is unlocked in this process. */
+export function isVaultUnlocked() {
+    return masterPassword !== '';
+}
+
+/** Called when the vault is locked (agent access stops). */
+export function onVaultLock(fn: () => void) {
+    lockListeners.add(fn);
+    return () => lockListeners.delete(fn);
+}
+
+export function onVaultUnlock(fn: () => void) {
+    unlockListeners.add(fn);
+    return () => unlockListeners.delete(fn);
+}
+
+export function verifyMasterPassword(password: string): boolean {
+    if (!fs.existsSync(VAULT_LOCK_PATH)) return false;
+    try {
+        const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
+        return encryptionService.validatePassword(validation, password);
+    } catch {
+        return false;
+    }
+}
+
+export function lockVault() {
+    if (!masterPassword) return;
+    masterPassword = '';
+    decryptedCache.clear();
+    lockListeners.forEach((fn) => { try { fn(); } catch (e) { console.error('[Security] lock listener:', e); } });
+}
+
+/**
+ * Read a store in the main process (hosts and keychain for agents, the AI settings).
+ * Returns null when locked or missing. Cached by file time, since decrypting is slow.
+ */
+export function readStore(key: string): any {
+    if (!masterPassword) return null;
+    const filePath = storeFile(key);
+    let mtime: number;
+    try {
+        mtime = fs.statSync(filePath).mtimeMs;
+    } catch {
+        return null;
+    }
+    const hit = decryptedCache.get(key);
+    if (hit && hit.mtime === mtime) return hit.value;
+    try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        const value = isEncrypted(parsed) ? JSON.parse(encryptionService.decrypt(parsed, masterPassword)) : parsed;
+        decryptedCache.set(key, { mtime, value });
+        return value;
+    } catch (e: any) {
+        console.error(`[Storage] Cannot read ${key} in main:`, e.message);
+        return null;
+    }
+}
+
+/** Write a main-only store. Always encrypted; refused while locked. */
+export function writePrivateStore(key: string, value: any): boolean {
+    if (!masterPassword || !PRIVATE_KEYS.test(key)) return false;
+    try {
+        const content = JSON.stringify(encryptionService.encrypt(JSON.stringify(value), masterPassword));
+        const filePath = storeFile(key);
+        const tmp = filePath + '.tmp';
+        fs.writeFileSync(tmp, content, { mode: 0o600 });
+        fs.renameSync(tmp, filePath);
+        decryptedCache.delete(key);
+        return true;
+    } catch (e: any) {
+        console.error(`[Storage] Failed to write ${key}:`, e.message);
+        return false;
+    }
+}
+
+/** For the audit log: a key derived once, so each line doesn't pay for PBKDF2. */
+export function deriveVaultKey(salt: Buffer): Buffer | null {
+    if (!masterPassword) return null;
+    return encryptionService.deriveKey(masterPassword, salt);
+}
+
+export function dataDir() {
+    return DATA_DIR;
+}
+
 export function setupStorageHandlers() {
     initVault();
 
@@ -89,6 +180,7 @@ export function setupStorageHandlers() {
             remember(password);
 
             masterPassword = password;
+            unlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
             return { success: true };
         } else {
             // Verify existing (Internal/Fallback)
@@ -100,6 +192,7 @@ export function setupStorageHandlers() {
                 // Unlocked by hand: remember it for next time, and let the stores read again
                 remember(password);
                 unreadable.clear();
+                unlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
 
                 return { success: true };
             }
@@ -108,7 +201,16 @@ export function setupStorageHandlers() {
         }
     });
 
+    ipcMain.handle('security-verify-password', (_, password: string) => verifyMasterPassword(String(password || '')));
+
+    // Lock now: forget the password in this process; the window reloads to the unlock screen
+    ipcMain.handle('security-lock', () => {
+        lockVault();
+        return true;
+    });
+
     ipcMain.handle('storage-read', async (_, key: string) => {
+        if (PRIVATE_KEYS.test(String(key))) return null;
         const filePath = storeFile(key);
         let raw: string;
         try {
@@ -144,6 +246,7 @@ export function setupStorageHandlers() {
     });
 
     ipcMain.handle('storage-write', async (_, key: string, value: any) => {
+        if (PRIVATE_KEYS.test(String(key))) return false;
         // A file we could not read is kept as it is, rather than replaced by an empty store
         if (unreadable.has(key)) return false;
         try {
