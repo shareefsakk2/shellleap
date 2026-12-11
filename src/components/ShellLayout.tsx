@@ -49,15 +49,31 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
 
     // Keep the main process told whether closing the window needs a warning.
     useEffect(() => {
-        window.electron?.send('set-close-guard', closeConfirmation && liveCount > 0);
+        // The count, so a native fallback question can name it (0 = no warning)
+        window.electron?.send('set-close-guard', closeConfirmation ? liveCount : 0);
     }, [closeConfirmation, liveCount]);
 
     useEffect(() => {
         if (!window.electron) return;
         const onCloseRequested = () => setConfirmQuit(true);
-        const unsubscribe = window.electron.on('app-close-requested', onCloseRequested);
-        return () => unsubscribe?.();
+        const offRequested = window.electron.on('app-close-requested', onCloseRequested);
+        const offCancelled = window.electron.on('app-close-cancelled', () => setConfirmQuit(false));
+        return () => { offRequested?.(); offCancelled?.(); };
     }, []);
+
+    // Tell the main process once the quit question is really on screen (after a
+    // painted frame). If it never hears that, it asks with a native dialog instead.
+    useEffect(() => {
+        if (!window.electron) return;
+        if (!confirmQuit) {
+            window.electron.send('close-prompt', 'closed');
+            return;
+        }
+        let id = requestAnimationFrame(() => {
+            id = requestAnimationFrame(() => window.electron.send('close-prompt', 'shown'));
+        });
+        return () => cancelAnimationFrame(id);
+    }, [confirmQuit]);
 
     const checkSecurity = async () => {
         const status = await window.electron.invoke('security-get-status');

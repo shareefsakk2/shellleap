@@ -20,10 +20,7 @@ if (!app.requestSingleInstanceLock()) {
     process.exit(0);
 }
 app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    revealWindow();
 });
 
 // Register custom protocol for production
@@ -133,9 +130,20 @@ async function createWindow() {
         },
     });
 
-    mainWindow.once('ready-to-show', () => {
-        mainWindow?.show();
-    });
+    // Show once the first frame is ready. ready-to-show is not reliable on Wayland
+    // (a window that was never mapped may never paint its first frame), so the
+    // finished page load and a timer show it too. Only the first show: never undo
+    // a later minimise.
+    const win = mainWindow;
+    let shownAtStart = false;
+    const showAtStart = () => {
+        if (shownAtStart || win.isDestroyed()) return;
+        shownAtStart = true;
+        win.show();
+    };
+    win.once('ready-to-show', showAtStart);
+    win.webContents.once('did-finish-load', () => setTimeout(showAtStart, 1000));
+    setTimeout(showAtStart, 5000);
 
     // Window Control IPCs
     ipcMain.handle('window-minimize', () => mainWindow?.minimize());
@@ -147,14 +155,37 @@ async function createWindow() {
         }
     });
     ipcMain.handle('window-close', () => mainWindow?.close());
+    // Bring the window back on screen: un-minimise, show, focus. Wayland does not let
+    // a page raise itself (CDP Page.bringToFront does nothing there), so automation
+    // and the second-instance path use this.
+    ipcMain.handle('window-show', () => revealWindow());
+
+    win.webContents.on('unresponsive', () => { rendererHung = true; });
+    win.webContents.on('responsive', () => { rendererHung = false; });
 
     // Close guard: when the renderer says sessions are live and the user wants a
-    // warning, intercept the window close and let the renderer ask first.
-    mainWindow.on('close', (e) => {
-        if (closeGuard && !forceClose && mainWindow && !mainWindow.webContents.isDestroyed()) {
-            e.preventDefault();
-            mainWindow.webContents.send('app-close-requested');
+    // warning, intercept the window close and let the renderer ask first. The page
+    // can only ask if it can paint: a hidden or minimised window (Wayland stops
+    // painting those) or a hung page would swallow the question and the window could
+    // never close. So the page must report the question as on screen within a moment,
+    // and otherwise (or on a second close attempt) a native dialog asks instead.
+    win.on('close', (e) => {
+        if (!closeGuard || forceClose || win.webContents.isDestroyed()) {
+            closeAnyway();
+            return;
         }
+        e.preventDefault();
+        const pageCanAsk = win.isVisible() && !win.isMinimized() && !rendererHung;
+        if (!pageCanAsk || closeAsked) {
+            void askBeforeClosing();
+            return;
+        }
+        closeAsked = true;
+        promptShown = false;
+        win.webContents.send('app-close-requested');
+        setTimeout(() => {
+            if (closeAsked && !promptShown) void askBeforeClosing();
+        }, 1500);
     });
 
     // App info
@@ -199,16 +230,76 @@ async function createWindow() {
 }
 
 
-// Set by the renderer: true while live sessions exist and close confirmation is on.
+// Set by the renderer: how many live sessions to warn about when closing (0 = no
+// warning). Older renderers send true/false.
 let closeGuard = false;
+let liveSessions = 0;
 let forceClose = false;
-ipcMain.on('set-close-guard', (_e, value: boolean) => {
-    closeGuard = !!value;
+let rendererHung = false;
+let closeAsked = false;   // the page was asked to show its quit question
+let promptShown = false;  // ...and reported it on screen
+let askingNatively = false;
+ipcMain.on('set-close-guard', (_e, value: boolean | number) => {
+    liveSessions = typeof value === 'number' ? Math.max(0, Math.floor(value)) : value ? 1 : 0;
+    closeGuard = liveSessions > 0;
+});
+ipcMain.on('close-prompt', (_e, state: 'shown' | 'closed') => {
+    if (state === 'shown') promptShown = true;
+    if (state === 'closed') { closeAsked = false; promptShown = false; }
 });
 ipcMain.handle('window-force-close', () => {
     forceClose = true;
     mainWindow?.close();
 });
+
+function revealWindow() {
+    const w = mainWindow;
+    if (!w || w.isDestroyed()) return false;
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.focus();
+    return true;
+}
+
+/** The window is closing for real: if the page is hung and never lets it go, end it. */
+function closeAnyway() {
+    const w = mainWindow;
+    if (!w) return;
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 3000);
+}
+
+/** Ask with a native dialog, which shows even when the page cannot paint. */
+async function askBeforeClosing() {
+    const w = mainWindow;
+    if (!w || w.isDestroyed() || askingNatively) return;
+    askingNatively = true;
+    try {
+        const n = liveSessions;
+        const { response } = await dialog.showMessageBox({
+            type: 'warning',
+            title: 'Quit ShellLeap?',
+            message: 'Quit ShellLeap?',
+            detail: n > 1
+                ? `${n} sessions are still connected. Quitting ends them.`
+                : 'A session is still connected. Quitting ends it.',
+            buttons: ['Quit', 'Cancel'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+        });
+        if (w.isDestroyed()) return;
+        if (response === 0) {
+            forceClose = true;
+            w.close();
+        } else {
+            closeAsked = false;
+            promptShown = false;
+            w.webContents.send('app-close-cancelled');
+        }
+    } finally {
+        askingNatively = false;
+    }
+}
 
 app.on('ready', () => {
     // Initialize IPC handlers once app is ready
