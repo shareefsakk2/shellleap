@@ -1,5 +1,6 @@
 'use client';
 
+import { lockApp } from '@/lib/lock';
 import { LockArt } from './LockArt';
 import { UpdateNotice } from './UpdateNotice';
 import { AiWhatsNew } from './ai/AiWhatsNew';
@@ -54,6 +55,26 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
         // The count, so a native fallback question can name it (0 = no warning)
         window.electron?.send('set-close-guard', closeConfirmation ? liveCount : 0);
     }, [closeConfirmation, liveCount]);
+
+    // Automatic lock: the main process watches idle time and the computer's own lock and sleep
+    const security = useSettingsStore((state) => state.settings.security);
+    useEffect(() => {
+        window.electron?.invoke('security-set-autolock', { idleMinutes: security.autoLockMinutes, onSystemLock: security.lockWithComputer });
+    }, [security.autoLockMinutes, security.lockWithComputer]);
+    useEffect(() => {
+        if (!window.electron) return;
+        const off = window.electron.on('security-locked', () => window.location.reload());
+        // Ctrl+Shift+L locks from anywhere, the terminal included
+        const onKey = (e: KeyboardEvent) => {
+            if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyL') {
+                e.preventDefault();
+                e.stopPropagation();
+                lockApp();
+            }
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => { off?.(); window.removeEventListener('keydown', onKey, true); };
+    }, []);
 
     useEffect(() => {
         if (!window.electron) return;

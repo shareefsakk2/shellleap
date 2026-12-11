@@ -43,6 +43,14 @@ export interface AppSettings {
         defaultConnectionType: 'ssh' | 'sftp';
         closeConfirmation: boolean;
     };
+
+    // Security Settings
+    security: {
+        /** Lock after this many minutes with no keyboard or mouse use; 0 = never. */
+        autoLockMinutes: number;
+        /** Lock when the computer locks its screen or goes to sleep. */
+        lockWithComputer: boolean;
+    };
 }
 
 interface SettingsStore {
@@ -52,6 +60,7 @@ interface SettingsStore {
     updateConnectionSettings: (settings: Partial<AppSettings['connection']>) => void;
     updateAppearanceSettings: (settings: Partial<AppSettings['appearance']>) => void;
     updateBehaviorSettings: (settings: Partial<AppSettings['behavior']>) => void;
+    updateSecuritySettings: (settings: Partial<AppSettings['security']>) => void;
     resetToDefaults: () => void;
 }
 
@@ -91,6 +100,10 @@ const defaultSettings: AppSettings = {
     behavior: {
         defaultConnectionType: 'ssh',
         closeConfirmation: true,
+    },
+    security: {
+        autoLockMinutes: 15,
+        lockWithComputer: true,
     },
 };
 
@@ -136,6 +149,14 @@ export const useSettingsStore = create<SettingsStore>()(
                     settings: {
                         ...state.settings,
                         behavior: { ...state.settings.behavior, ...behaviorSettings },
+                    },
+                })),
+
+            updateSecuritySettings: (securitySettings) =>
+                set((state) => ({
+                    settings: {
+                        ...state.settings,
+                        security: { ...state.settings.security, ...securitySettings },
                     },
                 })),
 

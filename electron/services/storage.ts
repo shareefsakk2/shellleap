@@ -1,4 +1,4 @@
-import { ipcMain, app, safeStorage } from 'electron';
+import { ipcMain, app, safeStorage, powerMonitor, BrowserWindow } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { encryptionService, EncryptedData } from './encryption';
@@ -6,6 +6,8 @@ import { encryptionService, EncryptedData } from './encryption';
 const DATA_DIR = app.getPath('userData');
 const VAULT_KEY_PATH = path.join(DATA_DIR, 'vault.key');
 const VAULT_LOCK_PATH = path.join(DATA_DIR, 'vault.lock');
+/** Present while ShellLeap was locked on purpose: the next start asks for the password instead of using the keychain. */
+const LOCKED_FLAG_PATH = path.join(DATA_DIR, 'vault.locked');
 
 let masterPassword = '';
 /** Stores whose file exists but could not be read or decrypted: writes to them are refused. */
@@ -47,7 +49,9 @@ function remember(password: string) {
 function initVault() {
     try {
         console.log('[Security] Initializing Vault...');
-        if (fs.existsSync(VAULT_KEY_PATH)) {
+        if (fs.existsSync(LOCKED_FLAG_PATH)) {
+            console.log('[Security] Locked before the last quit: asking for the master password.');
+        } else if (fs.existsSync(VAULT_KEY_PATH)) {
             console.log('[Security] Vault key found. Checking encryption availability...');
             if (safeStorage.isEncryptionAvailable()) {
                 const remembered = safeStorage.decryptString(fs.readFileSync(VAULT_KEY_PATH));
@@ -112,6 +116,8 @@ export function verifyMasterPassword(password: string): boolean {
 export function lockVault() {
     if (!masterPassword) return;
     masterPassword = '';
+    // Stay locked across a restart too: otherwise reopening the app would unlock it from the keychain
+    try { fs.writeFileSync(LOCKED_FLAG_PATH, '', { mode: 0o600 }); } catch (e) { console.error('[Security] lock flag:', e); }
     decryptedCache.clear();
     lockListeners.forEach((fn) => { try { fn(); } catch (e) { console.error('[Security] lock listener:', e); } });
 }
@@ -165,6 +171,43 @@ export function deriveVaultKey(salt: Buffer): Buffer | null {
     return encryptionService.deriveKey(masterPassword, salt);
 }
 
+function clearLockedFlag() {
+    try { fs.rmSync(LOCKED_FLAG_PATH, { force: true }); } catch { /* ignore */ }
+}
+
+/**
+ * Automatic lock. The window sends its settings on start and whenever they change:
+ * lock after this many minutes with no keyboard or mouse use anywhere on the computer,
+ * and lock when the computer locks its screen or goes to sleep.
+ */
+const autoLock = { idleMinutes: 0, onSystemLock: false };
+/** Last time a session printed output or a transfer moved data: a busy session counts as use. */
+let lastSessionActivity = 0;
+export function noteSessionActivity() {
+    lastSessionActivity = Date.now();
+}
+const IDLE_CHOICES = [0, 5, 15, 30, 60];
+
+/** Lock and tell every window, which reloads to the unlock screen. */
+function lockNow(why: string) {
+    if (!masterPassword) return;
+    console.log(`[Security] Locking: ${why}.`);
+    lockVault();
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('security-locked');
+}
+
+function watchAutoLock() {
+    setInterval(() => {
+        if (autoLock.idleMinutes <= 0) return;
+        const limit = autoLock.idleMinutes * 60;
+        // Not while a session is still working (output arriving, a transfer running)
+        const busyFor = (Date.now() - lastSessionActivity) / 1000;
+        if (powerMonitor.getSystemIdleTime() >= limit && busyFor >= limit) lockNow(`no use for ${autoLock.idleMinutes} minutes`);
+    }, 15_000).unref();
+    powerMonitor.on('lock-screen', () => autoLock.onSystemLock && lockNow('the computer locked'));
+    powerMonitor.on('suspend', () => autoLock.onSystemLock && lockNow('the computer went to sleep'));
+}
+
 export function dataDir() {
     return DATA_DIR;
 }
@@ -195,6 +238,7 @@ export function setupStorageHandlers() {
             remember(password);
 
             masterPassword = password;
+            clearLockedFlag();
             unlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
             return { success: true };
         } else {
@@ -205,6 +249,7 @@ export function setupStorageHandlers() {
             const validation = JSON.parse(fs.readFileSync(VAULT_LOCK_PATH, 'utf-8'));
             if (counted(encryptionService.validatePassword(validation, password))) {
                 masterPassword = password;
+                clearLockedFlag();
 
                 // Unlocked by hand: remember it for next time, and let the stores read again
                 remember(password);
@@ -225,6 +270,14 @@ export function setupStorageHandlers() {
         lockVault();
         return true;
     });
+
+    ipcMain.handle('security-set-autolock', (_, c: any) => {
+        const minutes = Number(c?.idleMinutes);
+        autoLock.idleMinutes = IDLE_CHOICES.includes(minutes) ? minutes : 0;
+        autoLock.onSystemLock = c?.onSystemLock === true;
+        return true;
+    });
+    watchAutoLock();
 
     ipcMain.handle('storage-read', async (_, key: string) => {
         if (!windowKey(key)) return null;

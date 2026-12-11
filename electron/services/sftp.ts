@@ -1,4 +1,4 @@
-import { onVaultLock } from './storage';
+import { onVaultLock, noteSessionActivity } from './storage';
 import { ipcMain } from 'electron';
 import Client from 'ssh2-sftp-client';
 import { Client as SSHClient } from 'ssh2';
@@ -453,6 +453,7 @@ export function setupSFTPHandlers() {
 
     // Progress goes to every SFTP tab, so each payload names the session and transfer it belongs to
     const progressSender = (event: Electron.IpcMainInvokeEvent, id: string, base: Record<string, any>) => (payload: any) => {
+        noteSessionActivity();
         if (!event.sender.isDestroyed()) event.sender.send('sftp-transfer-progress', { id, ...base, ...payload });
     };
 

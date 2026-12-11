@@ -3,10 +3,15 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Layers, Server, KeyRound, Settings, SquareCode, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { Layers, Server, KeyRound, Settings, SquareCode, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search, Lock, TerminalSquare, FolderOpen, SquareTerminal } from 'lucide-react';
+import { useHostStore } from '@/stores/hostStore';
+import { useIdentityStore } from '@/stores/identityStore';
+import { useSnippetStore } from '@/stores/snippetStore';
+import { lockApp, OPEN_PALETTE_EVENT } from '@/lib/lock';
 import { useSettingsStore, SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_RAIL } from '@/stores/settingsStore';
 import { useSessionStore, tabTitle } from '@/stores/sessionStore';
-import { useConnectionStore } from '@/stores/connectionStore';
+import { useConnectionStore, isLive } from '@/stores/connectionStore';
+import { ConfirmDialog } from './ui';
 import { StatusDot } from './StatusDot';
 import clsx from 'clsx';
 
@@ -23,6 +28,12 @@ export function Sidebar() {
     const activeSessionId = useSessionStore((s) => s.activeSessionId);
     const setActiveSession = useSessionStore((s) => s.setActiveSession);
     const connections = useConnectionStore((s) => s.connections);
+    const hosts = useHostStore((s) => s.hosts);
+    const keyCount = useIdentityStore((s) => s.identities.length);
+    const snippetCount = useSnippetStore((s) => s.snippets.length);
+    const [confirmLock, setConfirmLock] = useState(false);
+    const liveCount = Object.values(connections).filter(isLive).length;
+    const lock = () => (liveCount > 0 ? setConfirmLock(true) : lockApp());
 
     const onRight = appearance.sidebarPosition === 'right';
     const collapsed = appearance.sidebarCollapsed;
@@ -81,9 +92,9 @@ export function Sidebar() {
 
     const nav = [
         { href: '/', label: 'Sessions', icon: Layers, badge: sessions.length || undefined },
-        { href: '/hosts/', label: 'Hosts', icon: Server },
-        { href: '/keychain/', label: 'Keychain', icon: KeyRound },
-        { href: '/snippets/', label: 'Snippets', icon: SquareCode },
+        { href: '/hosts/', label: 'Hosts', icon: Server, badge: hosts.length || undefined },
+        { href: '/keychain/', label: 'Keychain', icon: KeyRound, badge: keyCount || undefined },
+        { href: '/snippets/', label: 'Snippets', icon: SquareCode, badge: snippetCount || undefined },
     ];
 
     const isActive = (href: string) => (href === '/' ? pathname === '/' || pathname === '/index.html' : pathname.startsWith(href.slice(0, -1)));
@@ -92,10 +103,15 @@ export function Sidebar() {
 
     const itemClass = (active: boolean) =>
         clsx(
-            'flex items-center gap-3 h-10 rounded-lg text-[15px] transition-colors [&>svg]:-translate-y-px',
+            'relative flex items-center gap-3 h-10 rounded-lg text-[15px] transition-colors',
             showLabels ? 'px-3' : 'justify-center',
             active ? 'bg-raised text-fg font-medium shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg hover:bg-raised/60'
         );
+    /** A short bar on the inner edge marks the page you are on. */
+    const marker = (active: boolean) =>
+        active && <span aria-hidden className={clsx('absolute top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent', onRight ? '-right-2' : '-left-2')} />;
+    const iconButton = 'h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-raised/60 transition-colors';
+    const kbd = 'rounded border border-line px-1.5 py-px text-[11px] leading-4 text-subtle font-sans';
 
     return (
         <aside
@@ -105,23 +121,50 @@ export function Sidebar() {
             )}
             style={{ width }}
         >
-            <nav className="flex flex-col gap-1 px-2 pt-4 pb-2" aria-label="Main">
-                {nav.map(({ href, label, icon: Icon, badge }) => (
-                    <Link key={href} href={href} className={itemClass(isActive(href))} title={showLabels ? undefined : label}>
-                        <Icon size={18} className="shrink-0" />
-                        {showLabels && <span className="flex-1 truncate">{label}</span>}
-                        {showLabels && badge !== undefined && <span className="text-xs text-subtle tabular-nums">{badge}</span>}
-                    </Link>
-                ))}
+            {/* Search: the command palette, for anyone who doesn't know Ctrl+K yet */}
+            <div className="px-2 pt-4">
+                <button
+                    onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+                    title={showLabels ? undefined : 'Search and connect (Ctrl+K)'}
+                    aria-label="Search and connect"
+                    className={clsx(
+                        'w-full flex items-center gap-2.5 h-9 rounded-lg border border-line text-[14px] text-subtle hover:text-fg hover:border-line-strong transition-colors',
+                        showLabels ? 'px-3' : 'justify-center'
+                    )}
+                >
+                    <Search size={15} className="shrink-0" />
+                    {showLabels && <span className="flex-1 text-left truncate">Search</span>}
+                    {showLabels && <kbd className={kbd}>Ctrl K</kbd>}
+                </button>
+            </div>
+
+            <nav className="flex flex-col gap-0.5 px-2 pt-3 pb-2" aria-label="Main">
+                {nav.map(({ href, label, icon: Icon, badge }) => {
+                    const active = isActive(href);
+                    return (
+                        <Link key={href} href={href} className={itemClass(active)} title={showLabels ? undefined : label}>
+                            {marker(active)}
+                            <Icon size={18} className="shrink-0" />
+                            {showLabels && <span className="flex-1 truncate">{label}</span>}
+                            {showLabels && badge !== undefined && <span className="min-w-6 rounded-md bg-raised px-1.5 text-center text-xs leading-5 text-subtle tabular-nums">{badge}</span>}
+                        </Link>
+                    );
+                })}
             </nav>
 
             {/* Open sessions, so any tab is one click away from any page */}
             {showLabels && sessions.length > 0 && (
-                <div className="flex-1 min-h-0 flex flex-col mt-2">
-                    <div className="px-5 pt-2 pb-1.5 text-xs font-medium text-subtle">Open sessions</div>
-                    <div className="flex-1 overflow-y-auto px-2 pb-2">
+                <div className="flex-1 min-h-0 flex flex-col mt-1 border-t border-line">
+                    <div className="flex items-center px-5 pt-3 pb-1.5 text-xs font-medium text-subtle">
+                        <span className="flex-1">Open sessions</span>
+                        <span className="tabular-nums">{sessions.length}</span>
+                    </div>
+                    <div className="flex-1 overflow-y-auto px-2 pb-2 flex flex-col gap-0.5">
                         {sessions.map((s) => {
                             const active = isActive('/') && s.id === activeSessionId;
+                            const host = hosts.find((h) => h.id === s.hostId);
+                            const where = s.type === 'local' ? 'This computer' : host ? `${host.username ? `${host.username}@` : ''}${host.address}` : '';
+                            const TypeIcon = s.type === 'sftp' ? FolderOpen : s.type === 'ssh' ? TerminalSquare : SquareTerminal;
                             return (
                                 <button
                                     key={s.id}
@@ -129,15 +172,21 @@ export function Sidebar() {
                                         setActiveSession(s.id);
                                         if (!isActive('/')) router.push('/');
                                     }}
+                                    title={`${s.type === 'ssh' ? 'SSH' : s.type === 'sftp' ? 'SFTP' : 'Local terminal'}${where ? ` on ${where}` : ''}`}
                                     className={clsx(
-                                        'w-full flex items-center gap-2.5 h-8 px-3 rounded-lg text-[14px] text-left transition-colors',
-                                        active ? 'bg-raised text-fg' : 'text-muted hover:text-fg hover:bg-raised/60'
+                                        'w-full flex items-center gap-3 py-1.5 px-3 rounded-lg text-left transition-colors',
+                                        active ? 'bg-raised text-fg shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg hover:bg-raised/60'
                                     )}
                                 >
-                                    <StatusDot state={connections[s.id]?.state ?? 'idle'} />
-                                    <span className="flex-1 truncate">{tabTitle(s, sessions)}</span>
-                                    <span className={clsx('text-[12px]', s.type === 'ssh' ? 'text-ssh' : s.type === 'sftp' ? 'text-sftp' : 'text-muted')}>
-                                        {s.type === 'ssh' ? 'SSH' : s.type === 'sftp' ? 'SFTP' : 'Local'}
+                                    <span className="relative shrink-0">
+                                        <TypeIcon size={17} className={s.type === 'ssh' ? 'text-ssh' : s.type === 'sftp' ? 'text-sftp' : 'text-muted'} />
+                                        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-surface p-px leading-none">
+                                            <StatusDot state={connections[s.id]?.state ?? 'idle'} />
+                                        </span>
+                                    </span>
+                                    <span className="flex-1 min-w-0">
+                                        <span className="block truncate text-[14px] leading-5">{tabTitle(s, sessions)}</span>
+                                        {where && <span className="block truncate text-[12px] leading-4 text-subtle">{where}</span>}
                                     </span>
                                 </button>
                             );
@@ -146,16 +195,20 @@ export function Sidebar() {
                 </div>
             )}
 
-            <div className={clsx('mt-auto p-2 flex gap-1', showLabels ? 'items-center' : 'flex-col')}>
-                <Link href="/settings/" className={clsx(itemClass(isActive('/settings/')), showLabels && 'flex-1')} title={showLabels ? undefined : 'Settings'}>
+            <div className={clsx('mt-auto p-2 flex gap-1 border-t border-line', showLabels ? 'items-center' : 'flex-col items-center')}>
+                <Link href="/settings/" className={clsx(itemClass(isActive('/settings/')), showLabels ? 'flex-1' : 'w-10')} title={showLabels ? undefined : 'Settings'}>
+                    {marker(isActive('/settings/'))}
                     <Settings size={18} className="shrink-0" />
                     {showLabels && <span>Settings</span>}
                 </Link>
+                <button onClick={lock} title="Lock ShellLeap (Ctrl+Shift+L)" aria-label="Lock ShellLeap" className={iconButton}>
+                    <Lock size={16} />
+                </button>
                 <button
                     onClick={toggle}
                     title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl+Shift+B)`}
                     aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-fg hover:bg-raised/60 transition-colors self-center"
+                    className={iconButton}
                 >
                     <CollapseIcon size={16} />
                 </button>
@@ -181,6 +234,14 @@ export function Sidebar() {
             </div>
             {/* While dragging, a full-window layer keeps the cursor and stops xterm reacting */}
             {dragWidth !== null && <div className="fixed inset-0 z-[400] cursor-col-resize" />}
+            <ConfirmDialog
+                open={confirmLock}
+                title="Lock ShellLeap?"
+                message={`Locking closes ${liveCount === 1 ? 'your connected session' : `your ${liveCount} connected sessions`}. You’ll need your master password to get back in.`}
+                confirmLabel="Lock"
+                onConfirm={() => { setConfirmLock(false); lockApp(); }}
+                onCancel={() => setConfirmLock(false)}
+            />
         </aside>
     );
 }

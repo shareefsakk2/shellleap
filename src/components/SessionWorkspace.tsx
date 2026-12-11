@@ -415,6 +415,7 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                             ['Next / previous tab', 'Ctrl+Tab'],
                             ['Go to tab 1–9', 'Ctrl+1…9'],
                             ['Toggle sidebar', 'Ctrl+Shift+B'],
+                            ['Lock ShellLeap', 'Ctrl+Shift+L'],
                         ].map(([label, keys]) => (
                             <div key={label} className="contents">
                                 <dt className="text-muted">{label}</dt>

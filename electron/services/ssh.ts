@@ -1,4 +1,4 @@
-import { onVaultLock } from './storage';
+import { onVaultLock, noteSessionActivity } from './storage';
 import { registerForwardedPorts } from './localPorts';
 import { OutputPipe } from './outputPipe';
 import { Client } from 'ssh2';
@@ -338,8 +338,8 @@ export function setupSSHHandlers() {
                     const pipe = new OutputPipe(`ssh-data-${id}`, sender, stream, BUFFER_LIMIT);
                     pipe.log = session.log;
                     session.pipe = pipe;
-                    stream.on('data', (data: Buffer) => (pipe.push(data), tapped(id, data)));
-                    stream.stderr?.on('data', (data: Buffer) => (pipe.push(data.toString()), tapped(id, data)));
+                    stream.on('data', (data: Buffer) => (noteSessionActivity(), pipe.push(data), tapped(id, data)));
+                    stream.stderr?.on('data', (data: Buffer) => (noteSessionActivity(), pipe.push(data.toString()), tapped(id, data)));
                     stream.on('close', () => notifyClosed('exit', 'Session ended'));
                     if (startupCommand && String(startupCommand).trim()) stream.write(String(startupCommand).trim() + '\n');
                     resolve();

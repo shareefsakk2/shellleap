@@ -1,5 +1,6 @@
 'use client';
 
+import { lockApp, OPEN_PALETTE_EVENT } from '@/lib/lock';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -108,8 +109,18 @@ export function CommandPalette({ openSession, split, closeActive }: Props) {
                 return !o;
             });
         };
+        const onOpen = () => {
+            setQuery('');
+            setIndex(0);
+            returnFocus.current = document.activeElement as HTMLElement | null;
+            setOpen(true);
+        };
         window.addEventListener('keydown', onKey, true);
-        return () => window.removeEventListener('keydown', onKey, true);
+        window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+        return () => {
+            window.removeEventListener('keydown', onKey, true);
+            window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+        };
     }, []);
 
     const close = (refocus = true) => {
@@ -231,10 +242,7 @@ export function CommandPalette({ openSession, split, closeActive }: Props) {
         const ai = useAi.getState().status;
         if (aiDiscoverable(ai)) act('ai-setup', 'Set up AI…', <Sparkles size={14} className="text-muted" />, () => router.push('/settings?tab=ai'), 'ai claude anthropic openai ollama model key');
         else if (ai?.enabled) act('ai-settings', 'AI settings', <Sparkles size={14} className="text-muted" />, () => router.push('/settings?tab=ai'), 'ai model key privacy activity log');
-        act('lock', 'Lock ShellLeap', <Lock size={14} className="text-muted" />, async () => {
-            await window.electron.invoke('security-lock');
-            window.location.reload();
-        }, 'lock vault close sessions');
+        act('lock', 'Lock ShellLeap', <Lock size={14} className="text-muted" />, lockApp, 'lock vault close sessions ctrl+shift+l');
         act('sidebar', 'Toggle sidebar', <PanelLeft size={14} className="text-muted" />, () => {
             const { settings, updateAppearanceSettings } = useSettingsStore.getState();
             updateAppearanceSettings({ sidebarCollapsed: !settings.appearance.sidebarCollapsed });

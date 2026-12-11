@@ -2,7 +2,7 @@ import { ipcMain, WebContents, app } from 'electron';
 import os from 'os';
 import fs from 'fs';
 import { OutputPipe } from './outputPipe';
-import { onVaultLock } from './storage';
+import { onVaultLock, noteSessionActivity } from './storage';
 
 /**
  * Local terminal tabs: a shell on this computer through node-pty. Same shape as the SSH
@@ -88,7 +88,7 @@ export function setupPtyHandlers() {
             const pipe = new OutputPipe(`pty-data-${id}`, event.sender, { pause: () => p.pause(), resume: () => p.resume() }, BUFFER_LIMIT);
             const s: LocalSession = { pty: p, pipe, closed: false };
             sessions.set(id, s);
-            p.onData((data) => pipe.push(data));
+            p.onData((data) => (noteSessionActivity(), pipe.push(data)));
             p.onExit(({ exitCode }) => close(id, 'exit', exitCode ? `Shell exited with code ${exitCode}` : 'Shell exited'));
             return { success: true, shell: file };
         } catch (e: any) {

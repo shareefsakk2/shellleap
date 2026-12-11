@@ -1,7 +1,8 @@
 'use client';
 
+import { lockApp } from '@/lib/lock';
 import { useSettingsStore, DEFAULT_TERMINAL_FONT } from '@/stores/settingsStore';
-import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles } from 'lucide-react';
+import { Terminal, FolderOpen, Wifi, Palette, MousePointer, RotateCcw, Archive, Sparkles, Lock } from 'lucide-react';
 import { AiSettings } from '@/components/ai/AiSettings';
 import { UpdateSettings } from '@/components/UpdateNotice';
 import { useSearchParams } from 'next/navigation';
@@ -10,7 +11,7 @@ import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Button, ConfirmDialog, PageHeader, inputClass, cn, Select, Toggle } from '@/components/ui';
 
-type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'ai' | 'backup';
+type SettingsTab = 'terminal' | 'sftp' | 'connection' | 'appearance' | 'behavior' | 'ai' | 'security' | 'backup';
 
 const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'terminal', label: 'Terminal', icon: <Terminal size={15} /> },
@@ -19,11 +20,12 @@ const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
     { id: 'behavior', label: 'Behavior', icon: <MousePointer size={15} /> },
     { id: 'ai', label: 'AI and agents', icon: <Sparkles size={15} /> },
+    { id: 'security', label: 'Security', icon: <Lock size={15} /> },
     { id: 'backup', label: 'Backup', icon: <Archive size={15} /> },
 ];
 
 export default function SettingsPage() {
-    const { settings, updateTerminalSettings, updateSftpSettings, updateConnectionSettings, updateAppearanceSettings, updateBehaviorSettings, resetToDefaults } = useSettingsStore();
+    const { settings, updateTerminalSettings, updateSftpSettings, updateConnectionSettings, updateAppearanceSettings, updateBehaviorSettings, updateSecuritySettings, resetToDefaults } = useSettingsStore();
     const [backup, setBackup] = useState<'export' | 'import' | null>(null);
     const [activeTab, setActiveTab] = useState<SettingsTab>('terminal');
     const [confirmReset, setConfirmReset] = useState(false);
@@ -251,6 +253,34 @@ export default function SettingsPage() {
                         )}
 
                         {activeTab === 'ai' && <AiSettings Row={SettingRow} Section={Section} />}
+
+                        {activeTab === 'security' && (
+                            <Section title="Lock" description="Locking forgets the master password in this app, closes every session and shows the unlock screen. ShellLeap then stays locked until the password is typed, even after a restart.">
+                                <SettingRow label="Lock now" description="Also Ctrl+Shift+L, from anywhere in the app">
+                                    <Button size="sm" onClick={lockApp}>
+                                        <Lock size={13} /> Lock
+                                    </Button>
+                                </SettingRow>
+                                <SettingRow label="Lock when idle" description="After this long without keyboard or mouse use. Never while a session is still printing output or a transfer is running.">
+                                    <Select
+                                        size="sm"
+                                        aria-label="Lock when idle"
+                                        value={String(settings.security.autoLockMinutes)}
+                                        options={[
+                                            { value: '0', label: 'Never' },
+                                            { value: '5', label: 'After 5 minutes' },
+                                            { value: '15', label: 'After 15 minutes' },
+                                            { value: '30', label: 'After 30 minutes' },
+                                            { value: '60', label: 'After 1 hour' },
+                                        ]}
+                                        onChange={(v) => updateSecuritySettings({ autoLockMinutes: Number(v) })}
+                                    />
+                                </SettingRow>
+                                <SettingRow label="Lock with the computer" description="Lock when the computer locks its screen or goes to sleep">
+                                    <Toggle label="Lock with the computer" checked={settings.security.lockWithComputer} onChange={(c) => updateSecuritySettings({ lockWithComputer: c })} />
+                                </SettingRow>
+                            </Section>
+                        )}
 
                         {activeTab === 'backup' && (
                             <Section title="Backup" description="Move your hosts and keychain to another computer, or keep a copy. The file is encrypted with a passphrase you choose.">
