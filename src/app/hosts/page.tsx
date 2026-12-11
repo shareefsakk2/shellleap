@@ -282,10 +282,13 @@ export default function HostsPage() {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         onKeyDown={(e) => e.key === 'Escape' && (setSearchQuery(''), e.currentTarget.blur())}
-                        placeholder="Search hosts   /"
-                        aria-label="Search hosts"
-                        className={cn(inputClass, 'w-56 pl-8')}
+                        placeholder="Search hosts"
+                        aria-label="Search hosts (/)"
+                        className={cn(inputClass, 'h-8 w-56 pl-8 pr-8')}
                     />
+                    {!searchQuery && (
+                        <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 text-[11px] leading-4 text-subtle font-sans pointer-events-none">/</kbd>
+                    )}
                 </div>
                 <Button variant="secondary" onClick={() => setImportOpen(true)} title="Add hosts from ~/.ssh/config">
                     <FileDown size={14} /> Import

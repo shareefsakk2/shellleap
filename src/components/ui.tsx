@@ -19,7 +19,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md';
 
 const buttonBase =
-    'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap rounded-lg transition-[color,background-color,border-color,box-shadow,transform] duration-100 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none [&>svg]:shrink-0 [&>svg]:-translate-y-px';
+    'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap rounded-lg transition-[color,background-color,border-color,box-shadow,transform] duration-100 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none [&>svg]:shrink-0';
 
 const buttonVariants: Record<ButtonVariant, string> = {
     primary: 'bg-accent text-accent-fg hover:opacity-90',
