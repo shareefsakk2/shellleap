@@ -1,0 +1,20 @@
+---
+// The GitHub icon from Starlight, plus a plain text link back to the main site
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+---
+
+<a class="site-link" href="https://shellleap.com/">shellleap.com</a>
+<Default />
+
+<style>
+	.site-link {
+		color: var(--sl-color-white);
+		font-size: var(--sl-text-sm);
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.site-link:hover {
+		text-decoration: underline;
+	}
+</style>

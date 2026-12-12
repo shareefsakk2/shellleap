@@ -1,0 +1,33 @@
+// @ts-check
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+// Served at https://shellleap.com/docs/ from the same GitHub Pages site as the landing page
+export default defineConfig({
+	site: 'https://shellleap.com',
+	base: '/docs',
+	trailingSlash: 'ignore',
+	integrations: [
+		starlight({
+			title: 'ShellLeap docs',
+			description: 'How to install and use ShellLeap, a free, open-source SSH and SFTP client for Linux, Windows and macOS.',
+			logo: { src: './src/assets/logo.svg', alt: 'ShellLeap' },
+			favicon: '/favicon.svg',
+			social: [{ icon: 'github', label: 'ShellLeap on GitHub', href: 'https://github.com/shareefsakk2/shellleap' }],
+			editLink: { baseUrl: 'https://github.com/shareefsakk2/shellleap/edit/master/docs/' },
+			customCss: ['./src/styles/theme.css'],
+			components: { SocialIcons: './src/components/SocialIcons.astro' },
+			sidebar: [
+				{ label: 'Getting started', items: ['index', 'getting-started/install', 'getting-started/first-start'] },
+				{
+					label: 'Connecting',
+					items: ['connecting/hosts-and-groups', 'connecting/jump-hosts', 'connecting/production-servers', 'connecting/import-ssh-config', 'connecting/keychain'],
+				},
+				{ label: 'Working on servers', items: ['servers/terminal', 'servers/sftp', 'servers/port-forwarding'] },
+				{ label: 'AI (optional)', items: ['ai/turn-on-ai', 'ai/command-bar', 'ai/chat', 'ai/tasks'] },
+				{ label: 'Agents', items: ['agents/connect', 'agents/access-levels', 'agents/activity-log', 'agents/keys'] },
+				{ label: 'Reference', items: ['reference/shortcuts', 'reference/settings', 'reference/troubleshooting'] },
+			],
+		}),
+	],
+});

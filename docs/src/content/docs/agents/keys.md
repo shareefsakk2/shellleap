@@ -1,0 +1,39 @@
+---
+title: Why agents never see keys
+description: How ShellLeap lets agents use your servers without giving them passwords, keys or tokens.
+---
+
+An agent paired with ShellLeap can work on your servers, but it never gets the passwords or keys that open them. This page explains why that holds.
+
+## ShellLeap makes the connection, not the agent
+
+The agent never connects to a server itself. It asks ShellLeap to run a tool, such as "read this file on web-01". ShellLeap opens the SSH connection with the credentials in your vault, does the work, and sends back only the result.
+
+The credentials stay in ShellLeap's main process, decrypted only while ShellLeap is unlocked. No tool returns them:
+
+- **list_hosts** and **get_host** give the name, address, user, port, group, jump host and port forwards. Never passwords or keys.
+- The agent gets a token for ShellLeap, not for your servers. Revoke it, and the agent has nothing left.
+
+## Files that hold secrets are never read
+
+Files that can hold secrets by their name or folder, such as private keys, `.env` files and credential files, are refused when an agent asks to read them.
+
+## Secrets in output are replaced
+
+Everything an agent gets back passes through the same redaction as AI requests. Saved passwords, passphrases and private keys, values from your hosts' environment variables, and known token formats are replaced with `[REDACTED]`. See [what is redacted](/docs/ai/turn-on-ai/#what-is-redacted).
+
+## Your SSH agent is not exposed
+
+Agents can't type in a terminal that forwards your SSH agent to the server, because whatever runs there could use every key in it.
+
+## A separate login if you want one
+
+Give a host an **Agent login**, a separate identity used when an agent connects. Pick a low-privilege account. See [Production servers](/docs/connecting/production-servers/#agent-login).
+
+## You see what it does
+
+Every action is written to the [Activity log](/docs/agents/activity-log/), and every change under **Ask before changes** waits for you.
+
+:::note
+An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and a low-privilege **Agent login**.
+:::

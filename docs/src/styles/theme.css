@@ -1,0 +1,75 @@
+/* Matches shellleap.com: zinc greys from the app, the logo's orange as the one loud colour. */
+
+@font-face {
+	font-family: 'Schibsted Grotesk';
+	font-style: normal;
+	font-weight: 400 800;
+	font-display: swap;
+	src: url('../assets/fonts/schibsted-grotesk-latin.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'Fragment Mono';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('../assets/fonts/fragment-mono-latin.woff2') format('woff2');
+}
+
+:root {
+	--sl-font: 'Schibsted Grotesk', system-ui, sans-serif;
+	--sl-font-mono: 'Fragment Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+	/* Dark theme (Starlight's default) */
+	--sl-color-accent-low: #3b1d15;
+	--sl-color-accent: #f2613f;
+	--sl-color-accent-high: #ff906d;
+	--sl-color-white: #fafafa;
+	--sl-color-gray-1: #ececee;
+	--sl-color-gray-2: #d4d4d8;
+	--sl-color-gray-3: #a1a1aa;
+	--sl-color-gray-4: #71717a;
+	--sl-color-gray-5: #2b2b30;
+	--sl-color-gray-6: #1f1f23;
+	--sl-color-black: #141416;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #fde2d9;
+	--sl-color-accent: #b8391f;
+	--sl-color-accent-high: #8a2a16;
+	--sl-color-white: #18181b;
+	--sl-color-gray-1: #27272a;
+	--sl-color-gray-2: #3f3f46;
+	--sl-color-gray-3: #55555f;
+	--sl-color-gray-4: #71717a;
+	--sl-color-gray-5: #d9d9de;
+	--sl-color-gray-6: #e7e7ea;
+	--sl-color-gray-7: #ededf0;
+	--sl-color-black: #f4f4f5;
+}
+
+.site-title {
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+/* Screenshots and recordings from the landing page */
+.sl-markdown-content :is(img, video) {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+}
+
+.sl-markdown-content kbd {
+	font-family: var(--sl-font);
+	font-size: 0.85em;
+	padding: 0.05em 0.4em;
+	border: 1px solid var(--sl-color-gray-5);
+	border-bottom-width: 2px;
+	border-radius: 0.3rem;
+	background: var(--sl-color-gray-6);
+	white-space: nowrap;
+}

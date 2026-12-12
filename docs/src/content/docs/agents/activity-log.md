@@ -1,0 +1,35 @@
+---
+title: Activity log
+description: See every AI request and agent action, and check that the log has not been changed.
+---
+
+ShellLeap writes every model request and every agent action to an activity log on your computer.
+
+## Open it
+
+**Settings → AI and agents → Privacy → Activity log**:
+
+- **View** opens the log in a window.
+- **Export…** saves a copy.
+
+In the window, **Filter by host, action or agent** narrows the list. The newest entries come first.
+
+## What it shows
+
+| Column | Meaning |
+| --- | --- |
+| **When** | Date and time |
+| **Who** | **You** or **person** for your own choices, **AI task**, or the paired agent's name |
+| **What** | The action, such as `tool:delete` or `agent:approval`, with details: the command, the path, the provider. Secrets in details are already redacted. |
+| **Host** | The server, or **This computer** for a local terminal tab |
+| **Result** | allowed, approved, denied, failed or info, with a reason when there is one |
+
+Changes made under **Full control** are logged as `no window (Full control)`, so you can see what ran without asking.
+
+## How it is protected
+
+- Each entry is encrypted on its own with AES-256-GCM, with a key derived from your master password.
+- Each entry carries a hash of the one before it, so a changed or removed entry breaks the chain.
+- If the chain is broken, the window says: "The log was changed outside ShellLeap: entries from number *n* on can't be trusted."
+
+The log can only be read while ShellLeap is unlocked.
