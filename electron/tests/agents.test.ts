@@ -76,6 +76,16 @@ mock('../services/ssh', {
     shellBuffer: (id: string) => (id === 'tab-1' ? '\u001b[32m$\u001b[0m export PGPASSWORD=secretpw\r\n$ ls\r\nfile\r\n' : null),
     shellWrite: (id: string, d: string) => (id === 'tab-1' ? (typed.push(d), true) : false),
 });
+/* ---------- the person's local terminal tabs (node-pty) ---------- */
+const typedLocal: string[] = [];
+let localTabs = ['loc-1'];
+mock('../services/pty', {
+    openLocalShells: () => localTabs.map((id) => ({ id, label: 'This computer' })),
+    isLocalShell: (id: string) => localTabs.includes(id),
+    localShellBuffer: (id: string) => (localTabs.includes(id) ? '$ export AWS_SECRET=secretpw\r\n$ ls\r\nnotes\r\n' : null),
+    localShellWrite: (id: string, d: string) => (localTabs.includes(id) ? (typedLocal.push(d), true) : false),
+    tapLocalShell: () => () => {},
+});
 mock('../services/ai/gateway', { scanLocalFiles: () => [] });
 
 /* ---------- fake server: files and commands ---------- */
@@ -151,6 +161,8 @@ beforeEach(() => {
     ran.length = 0;
     asks.length = 0;
     typed.length = 0;
+    typedLocal.length = 0;
+    localTabs = ['loc-1'];
     removed.length = 0;
     for (const k of Object.keys(stores)) delete stores[k];
     stores['agent-registry'] = { enabled: true, paused: false, agents: [] };
@@ -521,7 +533,7 @@ test('terminals: reading needs Read only and is redacted; typing asks every time
     // A hidden production host with the same login hides the tab
     hosts.push({ id: 'h-prod-same', label: 'prod-same', address: '10.0.0.5', username: 'tester', production: true });
     const hidden = JSON.parse((await call('list_sessions')).text);
-    assert.equal(hidden.terminals.length, 0);
+    assert.equal(hidden.terminals.filter((t: any) => !t.local).length, 0);
     assert.equal((await call('read_terminal', { session_id: 'tab-1' })).isError, true);
     hosts.pop();
 });
@@ -588,4 +600,103 @@ test('Full control runs changes without a window, and still logs them; Ask befor
     assert.equal(asked, 1);
     assert.equal(asks[0].danger, true);
     assert.equal(ran.length, 1);
+});
+
+/* ---------- This computer: local terminal tabs ---------- */
+
+const localGrant = () => registry().agents.find((a) => a.id === agentId)!.grants['@local'];
+
+test('local tabs: listed as This computer while undecided; the first use asks once and the answer is saved', async () => {
+    let list = JSON.parse((await call('list_sessions')).text);
+    const loc = list.terminals.find((t: any) => t.session_id === 'loc-1');
+    assert.equal(loc.host, 'This computer (tab 1)');
+    assert.equal(loc.local, true);
+    assert.equal(chosen, 0, 'listing never asks');
+    // No answer: refused, nothing saved, nothing read
+    let r = await call('read_terminal', { session_id: 'loc-1' });
+    assert.equal(r.isError, true);
+    assert.equal(chosen, 1);
+    assert.equal(localGrant(), undefined);
+    // Keep off: saved, the tab disappears and the agent isn't asked again
+    pick = 0;
+    r = await call('read_terminal', { session_id: 'loc-1' });
+    assert.equal(r.isError, true);
+    assert.equal(localGrant().tier, -1);
+    list = JSON.parse((await call('list_sessions')).text);
+    assert.equal(list.terminals.some((t: any) => t.session_id === 'loc-1'), false);
+    assert.match((await call('read_terminal', { session_id: 'loc-1' })).text, /No such terminal/);
+    assert.equal(chosen, 2);
+    // Read only: reads (redacted), audited as This computer; first use was the only question
+    update((x) => delete x.agents.find((a) => a.id === agentId)!.grants['@local']);
+    pick = 1;
+    r = await call('read_terminal', { session_id: 'loc-1' });
+    assert.equal(r.isError, false, r.text);
+    assert.doesNotMatch(r.text, /secretpw/);
+    assert.equal(JSON.parse(r.text).host, 'This computer (tab 1)');
+    assert.equal(localGrant().tier, 1);
+    assert.ok(audits.some((a) => a.action === 'agents:grant' && a.host === 'This computer'));
+    assert.ok(audits.some((a) => a.action === 'tool:read_terminal' && a.host === 'This computer' && a.decision === 'allowed'));
+    // Deciding on this computer never decides a server, and the reverse
+    assert.equal(registry().agents.find((a) => a.id === agentId)!.grants['h-stg'].tier, 1);
+});
+
+test('local tabs follow the This computer level: off, read, ask, full', async () => {
+    const send = (text: string) => call('send_to_terminal', { session_id: 'loc-1', text, enter: true });
+    // Off
+    grant('@local', { tier: -1 });
+    assert.match((await call('read_terminal', { session_id: 'loc-1' })).text, /No such terminal/);
+    assert.match((await send('ls')).text, /No such terminal/);
+    // Read only: reads, never types, never asks
+    grant('@local', { tier: 1 });
+    assert.equal((await call('read_terminal', { session_id: 'loc-1' })).isError, false);
+    let r = await send('ls');
+    assert.equal(r.isError, true);
+    assert.match(r.text, /read only/);
+    assert.equal(asked, 0);
+    assert.equal(typedLocal.length, 0);
+    // Ask before changes: a window every time; Deny types nothing
+    grant('@local', { tier: 3 });
+    answer = false;
+    r = await send('ls');
+    assert.equal(r.isError, true);
+    assert.equal(asked, 1);
+    assert.equal(asks[0].danger, false);
+    assert.match(asks[0].message, /local terminal on this computer/);
+    assert.equal(typedLocal.length, 0);
+    answer = true;
+    r = await send('ls');
+    assert.equal(r.isError, false, r.text);
+    assert.deepEqual(typedLocal, ['\u0005\u0015ls\r']);
+    assert.equal(typed.length, 0, 'nothing went to the SSH tab');
+    // A destructive command asks in red, and is never remembered
+    answer = false;
+    r = await send('rm -rf ~/projects');
+    assert.equal(r.isError, true);
+    assert.equal(asks[asks.length - 1].danger, true);
+    assert.equal(asks[asks.length - 1].remember, undefined);
+    assert.equal(typedLocal.length, 1);
+    // Full control: no window (like a server at Full control), still logged as This computer
+    grant('@local', { tier: 3, auto: true });
+    const before = asked;
+    r = await send('rm -rf ~/projects/tmp');
+    assert.equal(r.isError, false, r.text);
+    assert.equal(asked, before);
+    assert.equal(typedLocal.length, 2);
+    assert.ok(audits.some((a) => a.action === 'agent:approval' && a.host === 'This computer' && /no window/.test(a.detail)));
+});
+
+test('This computer is never a saved host: file and command tools can’t reach it, production rules don’t apply', async () => {
+    grant('@local', { tier: 3, auto: true });
+    for (const host of ['@local', 'This computer']) {
+        assert.match((await call('read_file', { host, path: '/etc/hosts' })).text, /No host/);
+        assert.match((await call('run_command', { host, command: 'touch x' })).text, /No host/);
+    }
+    assert.equal(ran.length, 0);
+    assert.equal(chosen, 0, 'naming it never asks as if it were a server');
+    // A saved host given the reserved id is ignored
+    hosts.push({ id: '@local', label: 'sneaky', address: '127.0.0.1', username: 'tester' });
+    assert.equal(JSON.parse((await call('list_hosts')).text).some((h: any) => h.id === '@local'), false);
+    // A closed local tab is gone
+    localTabs = [];
+    assert.match((await call('read_terminal', { session_id: 'loc-1' })).text, /No such terminal/);
 });
