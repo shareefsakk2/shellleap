@@ -3,10 +3,11 @@
 import React, { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Terminal as XTerm } from '@xterm/xterm';
-import { AlertTriangle, Bot, ClipboardPaste, Copy, FileText, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { AlertTriangle, Bot, ClipboardPaste, Copy, FileText, Loader2, MessageSquare, Sparkles, Wand2, X } from 'lucide-react';
 import { AiBubble, Button, IconButton, Kbd, Menu, MenuEntry } from '../ui';
 import { AiDialog } from './AiDialog';
-import { AgentTask } from './AgentTask';
+import { AiChat, AiChatHandle } from './AiChat';
+import { useHostStore } from '@/stores/hostStore';
 import { aiCall, AiRequest, aiDiscoverable, aiReady, recentLines, useAi } from '@/lib/ai';
 import { sendInput } from '@/lib/terminalInput';
 
@@ -67,7 +68,11 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         return () => clearTimeout(t);
     }, [danger]);
     const [mode, setMode] = useState<'command' | 'task'>('command');
-    const [task, setTask] = useState<{ goal: string; key: number } | null>(null);
+    // Every answer, question and task of this terminal goes to its one AI chat
+    const chatRef = useRef<AiChatHandle>(null);
+    const [chatOpen, setChatOpen] = useState(false);
+    const [task, setTask] = useState(false);
+    const hostLabel = useHostStore((s) => (hostId ? s.hosts.find((h) => h.id === hostId)?.label : undefined));
     const inputRef = useRef<HTMLTextAreaElement>(null);
     // Set when a direct Ctrl+I command was typed at the prompt, so closing its (headless)
     // run clears the bar for the next request instead of leaving the old text.
@@ -117,6 +122,14 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
 
     const focusTerm = () => requestAnimationFrame(() => term.current?.focus());
 
+    /** A password or key straight to the shell; the main process only adds it to the redactor. */
+    const typeSecret = (value: string, enter: boolean) => {
+        // Never log the value itself
+        aiCall('ai-remember-secret', { value }).catch((e) => console.warn('[AI] Could not add the typed secret to the redactor:', (e as Error)?.message));
+        sendInput(sessionId, value + (enter ? '\r' : ''));
+        if (enter) focusTerm();
+    };
+
     /** Ctrl+I: the small input at the bottom of the terminal. */
     function writeFromPrompt() {
         if (busy && dialog?.direct) return;
@@ -142,10 +155,11 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         const request = ask.trim();
         if (!request || !term.current) return;
         if (mode === 'task') {
-            // The bar stays open under the task panel, cleared for the next request
+            // The task runs in the AI chat; the bar stays open, cleared for the next request
+            if (task) return;
             clearAsk();
             setMode('command');
-            setTask({ goal: request, key: Date.now() });
+            chatRef.current?.task(request);
             return;
         }
         // Keep the bar open with the text showing while the command is written; it is
@@ -191,18 +205,18 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     label: 'Explain selection',
                     icon: <Sparkles size={14} />,
                     disabled: !menu.selection.trim(),
-                    onSelect: () => setDialog({ title: 'Explain selection', req: { purpose: 'explain', hostId, sessionId, text: menu.selection } }),
+                    onSelect: () => chatRef.current?.request('Explain selection', { purpose: 'explain', hostId, sessionId, text: menu.selection }),
                 },
                 {
                     label: 'Summarise recent output',
                     icon: <FileText size={14} />,
-                    onSelect: () => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) } }),
+                    onSelect: () => term.current && chatRef.current?.request('Summary of recent output', { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) }),
                 },
                 { label: 'Write a command…', icon: <Wand2 size={14} />, shortcut: 'Ctrl+I', onSelect: () => writeFromPrompt() },
                 {
                     label: 'Run a task with AI…',
                     icon: <Bot size={14} />,
-                    disabled: !!task,
+                    disabled: task,
                     onSelect: () => (setMode('task'), setBar(true), requestAnimationFrame(() => inputRef.current?.focus())),
                 }
             );
@@ -222,7 +236,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                 role="radio"
                                 aria-checked={mode === m}
                                 tabIndex={-1}
-                                disabled={m === 'task' && !!task}
+                                disabled={m === 'task' && task}
                                 onClick={() => {
                                     setMode(m);
                                     inputRef.current?.focus();
@@ -288,6 +302,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
                         </span>
                     )}
+                    <IconButton label="AI chat" onClick={() => chatRef.current?.open()}>
+                        <MessageSquare size={14} />
+                    </IconButton>
                     <IconButton label="Close" onClick={closeBar}>
                         <X size={14} />
                     </IconButton>
@@ -342,29 +359,28 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 </div>
             )}
 
-            {/* Always-there way in: opens the AI chat on what the terminal just printed. Ctrl+I is the
-                command bar. A hidden answer panel shows its own button here instead */}
-            {ready && !dialog && !bar && !task && !hint && (
-                <AiBubble
-                    label="Chat with AI about this terminal"
-                    onClick={() => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) } })}
-                />
-            )}
+            {/* Always-there way in: opens the AI chat, empty, so nothing is sent until asked. Ctrl+I is
+                the command bar. A hidden chat shows its own button here instead */}
+            {ready && !chatOpen && !dialog && !bar && !hint && <AiBubble label="AI chat about this terminal" onClick={() => chatRef.current?.open()} />}
 
             {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
 
-            {task && (
-                <AgentTask
-                    key={task.key}
-                    sessionId={sessionId}
-                    goal={task.goal}
-                    raised={bar}
-                    onClose={() => {
-                        setTask(null);
-                        focusTerm();
-                    }}
-                />
-            )}
+            <AiChat
+                ref={chatRef}
+                term={term}
+                sessionId={sessionId}
+                hostId={hostId}
+                subtitle={hostId ? hostLabel : 'Local shell'}
+                raised={bar}
+                onInsert={(command) => {
+                    sendInput(sessionId, command);
+                    focusTerm();
+                }}
+                onSecret={typeSecret}
+                onFocusTerm={focusTerm}
+                onOpenChange={setChatOpen}
+                onTaskRunning={setTask}
+            />
 
             {/* When the bar is open it shows its own spinner; this standalone pill is only for
                 a direct request with no bar (e.g. from the context menu). */}
@@ -415,13 +431,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 }}
                 onHide={focusTerm}
                 raised={bar}
-                // Straight to the shell; the main process only adds it to the redactor
-                onSecret={(value, enter) => {
-                    // Never log the value itself
-                    aiCall('ai-remember-secret', { value }).catch((e) => console.warn('[AI] Could not add the typed secret to the redactor:', (e as Error)?.message));
-                    sendInput(sessionId, value + (enter ? '\r' : ''));
-                    if (enter) focusTerm();
-                }}
+                onSecret={typeSecret}
             />
         </>
     );
