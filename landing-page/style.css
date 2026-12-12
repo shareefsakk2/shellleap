@@ -205,6 +205,17 @@ kbd {
   .nav-wide {
     display: none;
   }
+
+  .top nav {
+    gap: 1rem;
+  }
+}
+
+/* Source is in the footer too */
+@media (max-width: 380px) {
+  .nav-source {
+    display: none;
+  }
 }
 
 .top nav a {
