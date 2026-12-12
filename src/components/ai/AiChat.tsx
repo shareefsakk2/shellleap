@@ -111,6 +111,10 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
     const [items, setItems] = useState<Item[]>([]);
     const [mode, setMode] = useState<'ask' | 'task'>('ask');
     const [confirmEnd, setConfirmEnd] = useState(false);
+    // The input's text lives here so it survives hiding the drawer
+    const [draft, setDraft] = useState('');
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     const seq = useRef(0);
     // The one request in flight: its number (a newer one or a cancel drops older answers) and prepared id
     const genRef = useRef(0);
@@ -190,6 +194,7 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
     };
 
     const suggest = (s: (typeof SUGGESTIONS)[number]) => {
+        setMode('ask');
         if (s.purpose === 'summarise') send({ heading: 'Summary of recent output' }, { purpose: 'summarise', hostId, sessionId, text: term.current ? recentLines(term.current, RECENT) : '' });
         else send({ question: s.label }, askFresh(s.label));
     };
@@ -213,8 +218,8 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
         );
         if (ev.type === 'done' || ev.type === 'end') {
             runToItem.current.delete(ev.runId);
-            // After a task, a follow-up continues it unless the person switches to Ask
-            setMode('task');
+            // After a task, a follow-up continues it, unless a question is already being typed
+            if (!draftRef.current.trim()) setMode('task');
         }
     };
 
@@ -250,7 +255,6 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
                 }
                 if (!r.ok || !r.runId) {
                     update(id, (x) => (x.kind === 'task' ? { ...x, result: { text: r.error ?? 'Couldn’t start.', done: false } } : x));
-                    setMode('task');
                     return;
                 }
                 const runId = r.runId;
@@ -286,6 +290,7 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
         convRef.current++;
         setItems([]);
         setMode('ask');
+        setDraft('');
         setConfirmEnd(false);
         setOpen(false);
         setHidden(false);
@@ -296,6 +301,7 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
     useEffect(
         () => () => {
             genRef.current++;
+            convRef.current++;
             if (preparedRef.current) aiCall('ai-cancel', { id: preparedRef.current }).catch(warnFailed('cancel the request'));
             for (const x of itemsRef.current) if (x.kind === 'task' && !x.result && x.runId) window.electron.invoke('ai-agent-stop', { runId: x.runId });
         },
@@ -306,6 +312,7 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
         open: show,
         request: (heading, req) => {
             show();
+            setMode('ask');
             send({ heading }, req);
         },
         task: (goal) => {
@@ -325,9 +332,10 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
     const waiting = items.some((x) => x.kind === 'ask' && pending(x.step));
     const busy = taskRunning || items.some((x) => x.kind === 'ask' && (x.step.at === 'preparing' || x.step.at === 'running'));
 
+    // Also when it is shown again: the thread remounts at the top
     useEffect(() => {
         endRef.current?.scrollIntoView({ block: 'end' });
-    }, [items]);
+    }, [items, open, hidden]);
 
     /* ---------------------------------------------------------------- view */
 
@@ -385,6 +393,8 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
                 width={460}
                 footer={
                     <ChatInput
+                        value={draft}
+                        setValue={setDraft}
                         mode={mode}
                         setMode={setMode}
                         taskRunning={taskRunning}
@@ -438,6 +448,7 @@ function AskEntry({ item, onInsert, onCancel, onSend }: { item: AskItem; onInser
                 <div className="flex flex-col gap-3">
                     <p className="text-[13px] text-muted">
                         This is exactly what will be sent to <span className="text-fg font-medium">{step.p.destination}</span> ({step.p.model}).
+                        {step.p.followUp && ' The earlier messages in this conversation, which you already saw, are sent again with it.'}
                     </p>
                     <pre className="max-h-[40vh] overflow-auto rounded-lg border border-line bg-field p-3 text-[12.5px] leading-relaxed font-mono text-fg whitespace-pre-wrap break-words">
                         <Marked text={step.p.preview} />
@@ -502,6 +513,8 @@ function TaskEntry({ item, onStop }: { item: TaskItem; onStop: () => void }) {
  * password typed straight into the terminal that never goes to AI.
  */
 function ChatInput({
+    value: v,
+    setValue: setV,
     mode,
     setMode,
     taskRunning,
@@ -511,6 +524,8 @@ function ChatInput({
     onTask,
     onSecret,
 }: {
+    value: string;
+    setValue: (v: string) => void;
     mode: 'ask' | 'task';
     setMode: (m: 'ask' | 'task') => void;
     taskRunning: boolean;
@@ -523,7 +538,8 @@ function ChatInput({
     onSecret: (value: string, enter: boolean) => void;
 }) {
     const [secret, setSecret] = useState(false);
-    const [v, setV] = useState('');
+    // A password stays in this input only, never in the chat's draft, so it is gone when the drawer hides
+    const [key, setKey] = useState('');
     const [typed, setTyped] = useState(false);
     const askRef = useRef<HTMLTextAreaElement>(null);
     const keyRef = useRef<HTMLInputElement>(null);
@@ -531,7 +547,7 @@ function ChatInput({
     useEffect(() => {
         // Not on mount: the drawer focuses its first field itself when it opens
         if (first.current) return void (first.current = false);
-        setV('');
+        setKey('');
         requestAnimationFrame(() => (secret ? keyRef.current : askRef.current)?.focus());
     }, [secret]);
 
@@ -540,9 +556,9 @@ function ChatInput({
 
     const send = (enter: boolean) => {
         if (secret) {
-            if (!v) return;
-            onSecret(v, enter);
-            setV('');
+            if (!key) return;
+            onSecret(key, enter);
+            setKey('');
             setTyped(true);
             setSecret(false);
             return;
@@ -594,8 +610,8 @@ function ChatInput({
                         type="password"
                         autoComplete="off"
                         spellCheck={false}
-                        value={v}
-                        onChange={(e) => setV(e.target.value)}
+                        value={key}
+                        onChange={(e) => setKey(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -635,10 +651,10 @@ function ChatInput({
                         className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 pl-1.5 overflow-hidden resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
                 )}
-                <IconButton size="md" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It never goes to AI.'} onClick={() => (setV(''), setSecret(!secret))}>
+                <IconButton size="md" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It never goes to AI.'} onClick={() => (setKey(''), setSecret(!secret))}>
                     <KeyRound size={14} className={secret ? 'text-warning' : undefined} />
                 </IconButton>
-                <IconButton size="md" label={secret ? 'Type it in the terminal and press Enter' : task ? 'Start the task' : 'Ask'} disabled={secret ? !v : !v.trim() || blocked} onClick={() => send(true)} className="disabled:opacity-40">
+                <IconButton size="md" label={secret ? 'Type it in the terminal and press Enter' : task ? 'Start the task' : 'Ask'} disabled={secret ? !key : !v.trim() || blocked} onClick={() => send(true)} className="disabled:opacity-40">
                     <ArrowUp size={14} />
                 </IconButton>
             </div>

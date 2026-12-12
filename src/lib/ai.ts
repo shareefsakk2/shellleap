@@ -82,6 +82,8 @@ export interface Prepared {
     local: boolean;
     model: string;
     needsPreview: boolean;
+    /** A follow-up: the earlier turns of its conversation are sent again with it. */
+    followUp?: boolean;
 }
 
 /** Prose and command blocks of a text answer, split and checked in the main process. */
