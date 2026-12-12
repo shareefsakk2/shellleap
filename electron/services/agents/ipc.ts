@@ -8,6 +8,8 @@ import { audit } from '../ai/audit';
 import { addAgent, registry, update, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel } from './registry';
 import { ask, forgetApprovals } from './approvals';
 import { effectiveTier } from './tools';
+import { localHost, LOCAL_HOST_ID } from './toolkit';
+import { LOCAL_LABEL } from '../shells';
 import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
 import { closeForwardsWhere } from './changes';
 import { connectedAgents, disconnect, onServerChange, socketPath, startServer } from './server';
@@ -78,6 +80,12 @@ function levelOf(grant: HostGrant | undefined): AccessLevel | 'unset' {
 
 /** What the person is agreeing to, in the native confirm. */
 function levelDetail(level: AccessLevel, host: string): string {
+    if (host === LOCAL_LABEL) {
+        if (level === 'read') return 'It can read what your local terminal tabs show. It can’t type in them. Agents never get file access on this computer.';
+        if (level === 'ask') return 'It can read your local terminal tabs without asking. Every time it wants to type in one, a window like this one shows you exactly what first, in red if it can’t be undone.';
+        if (level === 'full')
+            return 'It can type and run anything in your local terminal tabs without asking, deletes and commands that can’t be undone included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo). Every action is still written to the activity log.';
+    }
     if (level === 'read') return `It can list folders, read files, follow logs, run read-only commands and read your open ${host} terminal tabs. It can’t change anything.`;
     if (level === 'ask') return `It can read without asking. Every change (commands, edits, uploads, port forwards, typing in your terminals) opens a window like this one first, in red if it can’t be undone.`;
     if (level === 'full') return `It can read and change anything on ${host}, including deleting files and running commands that can’t be undone, without asking you. Every action is still written to the activity log.`;
@@ -113,7 +121,9 @@ function status() {
             createdAt: a.createdAt,
             lastUsedAt: a.lastUsedAt,
             revokedAt: a.revokedAt,
-            access: Object.fromEntries(hosts.map((h) => [h.id, !a.grants[h.id] ? 'unset' : effectiveTier(a, h, groups) >= 1 ? levelOf(a.grants[h.id]) : 'off'])),
+            access: Object.fromEntries(
+                [...hosts.filter((h) => h.id !== LOCAL_HOST_ID), localHost()].map((h) => [h.id, !a.grants[h.id] ? 'unset' : effectiveTier(a, h, groups) >= 1 ? levelOf(a.grants[h.id]) : 'off'])
+            ),
         })),
         hosts: hosts.map((h) => ({ id: h.id, label: h.label, address: h.address, production: isProduction(h, groups), policy: dataPolicy(h, groups) })),
         connected: connectedAgents(),
@@ -181,7 +191,7 @@ export function setupAgentHandlers() {
         const { hosts, groups } = hostsAndGroups();
         const grants: Record<string, HostGrant> = {};
         const lines: string[] = [];
-        for (const h of hosts) {
+        for (const h of [...hosts.filter((x) => x.id !== LOCAL_HOST_ID), localHost()]) {
             const level = (access ?? {})[h.id];
             if (level === undefined || level === 'unset') continue;
             if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
@@ -236,7 +246,8 @@ export function setupAgentHandlers() {
         }
         if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
         const { hosts, groups } = hostsAndGroups();
-        const host = hosts.find((h) => h.id === hostId);
+        // "This computer" (local terminal tabs) is set like a server, but is never a saved one
+        const host = hostId === LOCAL_HOST_ID ? localHost() : hosts.find((h) => h.id === hostId);
         if (!host) throw new Refused('That server is no longer saved.');
         const prod = isProduction(host, groups);
         const curGrant = a.grants[host.id];

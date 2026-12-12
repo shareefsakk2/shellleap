@@ -27,7 +27,7 @@ const MAX_CONNECTIONS = 16;
 const MAX_PER_AGENT = 4;
 
 const INSTRUCTIONS =
-    'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "list" (see it only; the first read tool asks the person once), "read", "change" or "destructive". Reading needs no approval. Every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap showing exactly what will happen, and waits for the person; destructive ones are asked every time. Secrets are replaced with [REDACTED]; never write [REDACTED] back into a file. Never ask the person for passwords or keys.';
+    'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "list" (see it only; the first read tool asks the person once), "read", "change" or "destructive". Reading needs no approval. Every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap showing exactly what will happen, and waits for the person; destructive ones are asked every time. Secrets are replaced with [REDACTED]; never write [REDACTED] back into a file. The person’s local terminal tabs on this computer appear in list_sessions as "This computer (tab N)"; only read_terminal and send_to_terminal work there, with their own level. Never ask the person for passwords or keys.';
 
 interface Conn {
     id: string;

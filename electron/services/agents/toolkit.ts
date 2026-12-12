@@ -1,11 +1,13 @@
 import crypto from 'crypto';
+import os from 'os';
 import { isVaultUnlocked } from '../storage';
 import { hostsAndGroups, knownSecrets, VaultHost } from '../ai/vault';
 import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
-import { AgentRecord, registry, GrantTier } from './registry';
-import { ask, fitsOnScreen, visible } from './approvals';
+import { AgentRecord, registry, GrantTier, grantFor, update } from './registry';
+import { ask, choose, fitsOnScreen, visible } from './approvals';
+import { LOCAL_LABEL } from '../shells';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
 
@@ -59,8 +61,31 @@ export function effectiveTier(agent: AgentRecord, host: VaultHost, groups: Polic
     return tier;
 }
 
+/**
+ * "This computer": the person's local terminal tabs, as one place an agent gets a level for,
+ * stored as a grant under this id beside the per-server ones. It is never a saved host, so
+ * list_hosts, the file, SFTP, command and forward tools can't reach it; only the terminal
+ * tools use it. No production flag or AI data setting applies to it.
+ */
+export const LOCAL_HOST_ID = '@local';
+
+let localUser = '';
+export function localHost(): VaultHost {
+    if (!localUser) {
+        try {
+            localUser = os.userInfo().username;
+        } catch {
+            localUser = 'you';
+        }
+    }
+    return { id: LOCAL_HOST_ID, label: LOCAL_LABEL, address: 'localhost', username: localUser };
+}
+
 export function visibleHosts(agent: AgentRecord) {
-    const { hosts, groups } = hostsAndGroups();
+    const all = hostsAndGroups();
+    // The local id is reserved: a saved host can never stand in for this computer
+    const hosts = all.hosts.filter((h) => h.id !== LOCAL_HOST_ID);
+    const groups = all.groups;
     return { hosts: hosts.filter((h) => effectiveTier(agent, h, groups) >= 0), all: hosts, groups };
 }
 
@@ -73,6 +98,39 @@ export function resolveHost(agent: AgentRecord, ref: unknown): VaultHost {
     if (named.length > 1) throw new ToolRefused(`More than one host is named "${ref}". Use its id from list_hosts.`);
     if (!named.length) throw new ToolRefused(`No host "${ref}" is available to this agent. Call list_hosts.`);
     return named[0];
+}
+
+const offering = new Map<string, Promise<boolean>>();
+
+/**
+ * A place (a saved server, or this computer) the person hasn't decided on for this agent, named
+ * in a call: ask them once in a native window and save the answer as Off, Read only or Ask
+ * before changes. Full control is only ever set in Settings. True when allowed.
+ */
+export function offerAccess(ctx: Ctx, place: { id: string; label: string; message: string; detail: string }): Promise<boolean> {
+    const key = `${ctx.agent.id}:${place.id}`;
+    // Several calls naming the same place share one question
+    let p = offering.get(key);
+    if (!p) {
+        p = (async () => {
+            const answer = await choose({
+                title: place.id === LOCAL_HOST_ID ? 'An agent wants to use this computer' : 'An agent wants to use a server',
+                message: place.message,
+                detail: place.detail,
+                buttons: ['Keep off', 'Read only', 'Ask before changes'],
+            });
+            if (answer < 0) return false;
+            const level = (['off', 'read', 'ask'] as const)[answer] ?? 'off';
+            update((r) => {
+                const x = r.agents.find((y) => y.id === ctx.agent.id);
+                if (x && !x.grants[place.id]) x.grants[place.id] = level === 'off' ? { tier: -1 } : grantFor(level, false);
+            });
+            audit({ actor: 'person', action: 'agents:grant', host: place.label, detail: `${ctx.agent.name}: ${{ off: 'Off', read: 'Read only', ask: 'Ask before changes' }[level]} (asked on first use)`, decision: 'allowed' });
+            return level !== 'off';
+        })().finally(() => offering.delete(key));
+        offering.set(key, p);
+    }
+    return p;
 }
 
 /** Why this agent can't make calls right now ('' when it can). Read fresh every time. */

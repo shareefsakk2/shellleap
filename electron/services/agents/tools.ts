@@ -6,8 +6,18 @@ import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier } from './toolkit';
+import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerAccess, LOCAL_HOST_ID } from './toolkit';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
+import { shellName } from './terminalTools';
+
+/** What the person chose for this agent on this computer's terminals. */
+function localAccess(agent: Ctx['agent']): string {
+    const g = agent.grants[LOCAL_HOST_ID];
+    if (!g) return 'not decided: the first read_terminal or send_to_terminal asks the person';
+    if (g.tier < 1) return 'none';
+    if (g.tier === 1) return 'read only';
+    return g.auto ? 'full control (typing runs without asking)' : 'ask before changes';
+}
 
 /** What the person chose for this agent on this server, in the words Settings uses. */
 function accessOf(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): string {
@@ -16,8 +26,6 @@ function accessOf(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): str
     if (tier === 1) return 'read only';
     return agent.grants[h.id]?.auto ? 'full control (changes run without asking)' : 'ask before changes';
 }
-import { ask, choose } from './approvals';
-import { grantFor, update } from './registry';
 import * as files from './files';
 import { exec } from './pool';
 import * as streams from './streams';
@@ -135,14 +143,18 @@ const TOOLS: Tool[] = [
     {
         name: 'list_sessions',
         title: 'List my sessions',
-        description: 'This agent’s open log streams and port forwards, and the person’s open terminal tabs on hosts it can see (for read_terminal and send_to_terminal).',
+        description: 'This agent’s open log streams and port forwards, and the person’s open terminal tabs (for read_terminal and send_to_terminal): SSH tabs on hosts it can see, and local tabs on this computer, named "This computer (tab N)", unless the person turned this computer off for this agent. The first use of a local tab asks the person once.',
         tier: 0,
         hostScoped: false,
         input: schema({}),
         run: async (_a, ctx) => ({
             streams: streams.listStreams(ctx.agent.id),
             forwards: agentForwards(ctx.agent.id),
-            terminals: agentShells(ctx).map((t) => ({ session_id: t.id, host: t.host.label, host_id: t.host.id })),
+            terminals: agentShells(ctx).map((t) =>
+                t.local
+                    ? { session_id: t.id, host: shellName(t), host_id: t.host.id, local: true, access: localAccess(ctx.agent) }
+                    : { session_id: t.id, host: t.host.label, host_id: t.host.id }
+            ),
         }),
     },
 
@@ -399,8 +411,6 @@ function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count:
     return v;
 }
 
-const offering = new Map<string, Promise<boolean>>();
-
 /**
  * A saved server the person hasn't decided on for this agent, named in a call: ask them
  * once in a native window and save the answer. Production servers and servers that don't
@@ -409,37 +419,20 @@ const offering = new Map<string, Promise<boolean>>();
 async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
     if (typeof ref !== 'string' || !ref.trim()) return false;
     const { hosts, groups } = hostsAndGroups();
-    const found = hosts.filter((h) => h.id === ref || h.label === ref);
+    const found = hosts.filter((h) => h.id !== LOCAL_HOST_ID && (h.id === ref || h.label === ref));
     if (found.length !== 1) return false;
     const h = found[0];
     if (ctx.agent.grants[h.id] || isProduction(h, groups) || dataPolicy(h, groups) !== 'allow') return false;
-    const key = `${ctx.agent.id}:${h.id}`;
-    // Several calls naming the same server share one question
-    let p = offering.get(key);
-    if (!p) {
-        p = (async () => {
-            const answer = await choose({
-                title: 'An agent wants to use a server',
-                message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
-                detail:
-                    'Keep off: it can’t see or use this server.\n\n' +
-                    'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
-                    'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
-                    'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
-                buttons: ['Keep off', 'Read only', 'Ask before changes'],
-            });
-            if (answer < 0) return false;
-            const level = (['off', 'read', 'ask'] as const)[answer] ?? 'off';
-            update((r) => {
-                const x = r.agents.find((y) => y.id === ctx.agent.id);
-                if (x && !x.grants[h.id]) x.grants[h.id] = level === 'off' ? { tier: -1 } : grantFor(level, false);
-            });
-            audit({ actor: 'person', action: 'agents:grant', host: h.label, detail: `${ctx.agent.name}: ${{ off: 'Off', read: 'Read only', ask: 'Ask before changes' }[level]} (asked on first use)`, decision: 'allowed' });
-            return level !== 'off';
-        })().finally(() => offering.delete(key));
-        offering.set(key, p);
-    }
-    return p;
+    return offerAccess(ctx, {
+        id: h.id,
+        label: h.label,
+        message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
+        detail:
+            'Keep off: it can’t see or use this server.\n\n' +
+            'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
+            'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
+            'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
+    });
 }
 
 export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {
