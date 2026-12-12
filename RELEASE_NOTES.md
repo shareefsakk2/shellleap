@@ -1,3 +1,14 @@
+# ShellLeap 1.2.1
+
+## New
+
+- **AI tasks in local terminal tabs** on Linux and macOS. On your own computer a task always asks before any change; commands that only read run on their own, and destructive ones get the danger warning.
+- **Agents can use your local terminal**: a new "This computer" access level for each agent, next to the per-server ones. The first time an agent asks, you choose Keep off, Read only or Ask before changes; Full control is only set in Settings. Only the terminal tools reach local tabs, never files, SFTP or forwards. Every action is in the activity log as "This computer".
+
+## Known limits
+
+- On Windows, AI tasks and agents can't type into local terminals yet. They still work over SSH.
+
 # ShellLeap 1.2.0
 
 ## New
