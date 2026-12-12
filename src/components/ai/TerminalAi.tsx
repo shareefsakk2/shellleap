@@ -227,7 +227,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                     inputRef.current?.focus();
                                 }}
                                 title={m === 'task' ? 'Task: AI runs several commands, and asks you before changes (Tab)' : 'Command: AI writes one command at your prompt (Tab)'}
-                                className={`flex items-center gap-1.5 h-[22px] px-2 rounded text-[12px] disabled:opacity-40 ${mode === m ? 'bg-raised text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+                                className={`flex items-center gap-1.5 h-[22px] px-2 rounded text-[12px] disabled:opacity-40 ${mode === m ? 'bg-accent/15 text-fg ring-1 ring-inset ring-accent/50' : 'text-muted hover:text-fg'}`}
                             >
                                 {m === 'command' ? <Wand2 size={13} className={mode === m ? 'text-accent' : ''} /> : <Bot size={13} className={mode === m ? 'text-accent' : ''} />}
                                 {m === 'command' ? 'Command' : 'Task'}
@@ -248,6 +248,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             const t = e.target;
                             t.style.height = 'auto';
                             t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
+                            t.style.overflowY = t.scrollHeight > 132 ? 'auto' : 'hidden';
                         }}
                         onKeyDown={(e) => {
                             if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !loading) {
@@ -271,9 +272,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                 submit();
                             }
                         }}
-                        placeholder={!inputFocused ? `Press Ctrl+I to ${mode === 'command' ? 'ask AI for a command' : 'give AI a task'}` : mode === 'command' ? 'Describe the command, like “find files over 1 GB in this folder”' : 'Describe a task, like “find out why nginx won’t start”'}
+                        placeholder={!inputFocused ? `Press Ctrl+I to ${mode === 'command' ? 'ask AI for a command' : 'give AI a task'}` : mode === 'command' ? 'Describe a command, like “find files over 1 GB”' : 'Describe a task, like “find out why nginx won’t start”'}
                         aria-label={mode === 'command' ? 'Describe the command you want' : 'Describe the task for AI'}
-                        className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
+                        className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 overflow-hidden resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
                     {loading ? (
                         <span className="flex items-center h-7 gap-1.5 text-[12px] text-subtle shrink-0" role="status" aria-live="polite">
@@ -281,11 +282,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             <span className="hidden sm:inline truncate max-w-[180px]">{busy}</span>
                             <span>Esc to cancel</span>
                         </span>
-                    ) : !inputFocused ? (
-                        <span className="flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
-                            <Kbd>Ctrl+I</Kbd> to focus
-                        </span>
-                    ) : (
+                    ) : !inputFocused ? null : (
                         <span className="hidden sm:flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
                             <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
                         </span>
