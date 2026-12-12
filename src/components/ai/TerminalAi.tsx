@@ -157,7 +157,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
 
     const ready = aiReady(status);
 
-    // With AI on, each terminal starts with the bar showing (the terminal keeps focus).
+    // With AI on, each terminal starts with the bar showing and its input focused.
     // Once closed it stays closed; Ctrl+I brings it back.
     const shownOnce = useRef(false);
     useEffect(() => {
@@ -165,6 +165,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         shownOnce.current = true;
         setMode('command');
         setBar(true);
+        // After the terminal's own focus on open, so the AI input ends up with it
+        const t = setTimeout(() => inputRef.current?.focus(), 150);
+        return () => clearTimeout(t);
     }, [ready]);
 
     const items: MenuEntry[] = [];
