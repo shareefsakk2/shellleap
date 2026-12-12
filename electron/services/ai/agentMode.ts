@@ -270,6 +270,9 @@ async function loop(r: Run, goal: string) {
         let shown = redactTerminal(clean(out.text), knownSecrets()).text;
         if (shown.length > OUTPUT_KEEP) shown = shown.slice(shown.indexOf('\n', shown.length - OUTPUT_KEEP) + 1);
         emit(r, { type: 'output', step, text: shown });
+        // The approval above was logged as allowed; record that it was never typed
+        if (!out.finished && out.why === 'busy')
+            audit({ actor: 'AI task', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: 'denied', reason: 'Terminal busy: not typed' });
         if (!out.finished)
             return emit(r, {
                 type: 'end',
