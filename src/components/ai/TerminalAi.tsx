@@ -142,8 +142,9 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         const request = ask.trim();
         if (!request || !term.current) return;
         if (mode === 'task') {
-            setBar(false);
+            // The bar stays open under the task panel, cleared for the next request
             clearAsk();
+            setMode('command');
             setTask({ goal: request, key: Date.now() });
             return;
         }
@@ -357,6 +358,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                     key={task.key}
                     sessionId={sessionId}
                     goal={task.goal}
+                    raised={bar}
                     onClose={() => {
                         setTask(null);
                         focusTerm();

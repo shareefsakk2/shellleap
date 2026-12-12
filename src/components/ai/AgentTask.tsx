@@ -25,7 +25,7 @@ type Event =
     | { runId: string; type: 'done'; text: string }
     | { runId: string; type: 'end'; reason: string };
 
-export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goal: string; onClose: () => void }) {
+export function AgentTask({ sessionId, goal, onClose, raised }: { sessionId: string; goal: string; onClose: () => void; raised?: boolean }) {
     const [runId, setRunId] = useState<string | null>(null);
     const [steps, setSteps] = useState<Step[]>([]);
     const [result, setResult] = useState<{ text: string; done: boolean } | null>(null);
@@ -83,7 +83,7 @@ export function AgentTask({ sessionId, goal, onClose }: { sessionId: string; goa
         s.state === 'thinking' ? 'Choosing the next command…' : s.state === 'asking' ? 'Waiting for you to approve it' : s.state === 'running' ? 'Running…' : null;
 
     return (
-        <div className="absolute right-3 bottom-3 z-40 w-[400px] max-w-[calc(100%-24px)] max-h-[70%] flex flex-col rounded-lg bg-overlay border border-line-strong shadow-pop animate-pop" role="region" aria-label="AI task">
+        <div className={`absolute right-3 ${raised ? 'bottom-16' : 'bottom-3'} z-40 w-[400px] max-w-[calc(100%-24px)] max-h-[70%] flex flex-col rounded-lg bg-overlay border border-line-strong shadow-pop animate-pop`} role="region" aria-label="AI task">
             <div className="flex items-start gap-2.5 p-3 pb-2">
                 <Bot size={16} className="text-accent shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
