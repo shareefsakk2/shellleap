@@ -299,12 +299,15 @@ function frame(purpose: Purpose, text: string, request?: string, place?: string)
  * where the tab or SFTP session really connected: every saved host with that login counts,
  * so a quick-connect tab to a "never send" server is still blocked.
  */
+/** Purposes whose text is terminal output: judged by the tab's login, redacted with wrapped lines in mind. */
+const TERMINAL_PURPOSES: Purpose[] = ['command', 'explain', 'summarise', 'ask'];
+
 function hostsOfRequest(args: PrepareArgs): string[] {
     const ids = new Set<string>();
     if (args.hostId) ids.add(String(args.hostId));
     const sessionId = args.file?.sessionId ?? args.sessionId;
     const sftp = !!args.file || args.purpose === 'folder';
-    const terminal = args.purpose === 'command' || args.purpose === 'explain' || args.purpose === 'summarise' || args.purpose === 'ask';
+    const terminal = TERMINAL_PURPOSES.includes(args.purpose);
     // Terminal text must say which tab it came from: an SSH tab is judged by its login,
     // and only a local tab may go without a host
     if ((terminal || sftp) && !sessionId) throw new Blocked('This request doesn’t say which tab it came from.');
@@ -405,7 +408,7 @@ async function prepare(args: PrepareArgs) {
     }
     // Redact before cutting to the size limit, so the cut can't halve a secret; terminal text
     // also gets secrets the shell wrapped across lines
-    const terminal = purpose === 'command' || purpose === 'explain' || purpose === 'summarise';
+    const terminal = TERMINAL_PURPOSES.includes(purpose);
     const whole = (terminal ? redactTerminal : redact)(raw.length > 4 * LIMITS[purpose].input ? raw.slice(raw.indexOf('\n', raw.length - 4 * LIMITS[purpose].input) + 1) : raw, secrets);
     const red = { ...whole, text: clipLines(whole.text, LIMITS[purpose].input) };
     if (file && red.total > 0 && purpose === 'file-edit') {
