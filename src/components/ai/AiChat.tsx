@@ -185,11 +185,23 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
 
     const askFresh = (question: string): AiRequest => ({ purpose: 'ask', hostId, sessionId, request: question, text: term.current ? recentLines(term.current, RECENT) : '' });
 
-    /** A typed question: a follow-up when the last thing in the thread is an answer, else a new question about the output. */
+    /** A question right after a task: the task's goal, commands, their output and its result go along. */
+    const askAboutTask = (t: TaskItem, question: string): AiRequest => {
+        const parts = [`The AI task in this terminal: ${t.chain}`];
+        for (const st of t.steps) if (st.command) parts.push(`$ ${st.command}\n${clip((st.output ?? '').trim(), 1500)}`);
+        if (t.result) parts.push(`Task result: ${t.result.text}`);
+        const recent = term.current ? recentLines(term.current, 150) : '';
+        const text = `${clip(parts.join('\n\n'), 12_000)}\n\n--- The terminal now ---\n${recent}`;
+        return { purpose: 'ask', hostId, sessionId, request: question, text };
+    };
+
+    /** A typed question: a follow-up when the last thing in the thread is an answer, about the task when it
+     *  is a task, else a new question about the output. */
     const ask = (q: string) => {
         const last = itemsRef.current[itemsRef.current.length - 1];
         const threadId = last?.kind === 'ask' && last.step.at === 'answer' ? last.step.r.threadId : undefined;
         if (threadId) send({ question: q }, { purpose: 'ask', followUp: { threadId, question: q } }, () => askFresh(q));
+        else if (last?.kind === 'task') send({ question: q }, askAboutTask(last, q));
         else send({ question: q }, askFresh(q));
     };
 
@@ -218,8 +230,7 @@ export const AiChat = forwardRef<AiChatHandle, Props>(function AiChat({ term, se
         );
         if (ev.type === 'done' || ev.type === 'end') {
             runToItem.current.delete(ev.runId);
-            // After a task, a follow-up continues it, unless a question is already being typed
-            if (!draftRef.current.trim()) setMode('task');
+            // Follow-ups default to Ask (with the task as context); Tab switches to Task to continue it
         }
     };
 

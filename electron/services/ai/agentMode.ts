@@ -22,7 +22,7 @@ const MAX_STEPS = 12;
 const QUIET_MS = 1500;
 /** Quiet this long without a prompt: the command is waiting for input. */
 const IDLE_MS = 20_000;
-const STEP_TIMEOUT_MS = 90_000;
+const STEP_TIMEOUT_MS = 5 * 60_000;
 const OUTPUT_KEEP = 8_000;
 const HISTORY_CHARS = 40_000;
 
@@ -90,7 +90,16 @@ export function atPrompt(text: string, before: string): boolean {
     return last.length > 1 && /[$#%>❯]$/.test(last);
 }
 
-type Ran = { text: string; finished: true } | { text: string; finished: false; why: 'timeout' | 'waiting' | 'stopped' };
+type Ran = { text: string; finished: true } | { text: string; finished: false; why: 'timeout' | 'waiting' | 'stopped' | 'busy' };
+
+/** Tabs whose last task command never came back to the prompt, with the prompt it left. */
+const unfinished = new Map<string, string>();
+
+/** The last line asks for something: a question, a password, a y/n, a "Press Enter". */
+function asksForInput(text: string): boolean {
+    const last = lastLine(text);
+    return /(\?|:|\]|\)|password|passphrase|press (any key|enter|return)|continue|\(y\/n\)|\[y\/n\])\s*$/i.test(last);
+}
 
 /**
  * Type one approved command and collect what the tab prints until the prompt comes back.
@@ -98,7 +107,14 @@ type Ran = { text: string; finished: true } | { text: string; finished: false; w
  * a while means the program is waiting for input, and nothing more is typed into it.
  */
 function runInTab(r: Run, command: string): Promise<Ran> {
-    const before = lastLine(shellBuffer(r.sessionId) ?? '');
+    const buffer = shellBuffer(r.sessionId) ?? '';
+    const before = lastLine(buffer);
+    // A command from an earlier task is still running: never type into it
+    const left = unfinished.get(r.sessionId);
+    if (left !== undefined) {
+        if (!atPrompt(buffer, left)) return Promise.resolve({ text: '', finished: false, why: 'busy' });
+        unfinished.delete(r.sessionId);
+    }
     return new Promise((resolve) => {
         let out = '';
         let quiet: NodeJS.Timeout | undefined;
@@ -109,6 +125,7 @@ function runInTab(r: Run, command: string): Promise<Ran> {
             clearTimeout(cap);
             untap();
             r.ctl.signal.removeEventListener('abort', onAbort);
+            if (!res.finished && res.why !== 'busy') unfinished.set(r.sessionId, before);
             resolve(res);
         };
         const onAbort = () => done({ text: out, finished: false, why: 'stopped' });
@@ -119,7 +136,13 @@ function runInTab(r: Run, command: string): Promise<Ran> {
             quiet = setTimeout(() => {
                 if (atPrompt(out, before)) done({ text: out, finished: true });
             }, QUIET_MS);
-            idle = setTimeout(() => done({ text: out, finished: false, why: 'waiting' }), IDLE_MS);
+            // Quiet alone can be a long silent command (find, du | sort): only a line that asks
+            // for something means it is waiting for input
+            const check = () => {
+                if (asksForInput(out)) done({ text: out, finished: false, why: 'waiting' });
+                else idle = setTimeout(check, IDLE_MS);
+            };
+            idle = setTimeout(check, IDLE_MS);
         });
         const cap = setTimeout(() => done({ text: out, finished: false, why: 'timeout' }), STEP_TIMEOUT_MS);
         r.ctl.signal.addEventListener('abort', onAbort);
@@ -239,8 +262,10 @@ async function loop(r: Run, goal: string) {
                 reason:
                     out.why === 'waiting'
                         ? 'The command hasn’t returned to the prompt: it may be waiting for input. The task stopped; finish or cancel it in your terminal.'
-                        : out.why === 'timeout'
-                          ? 'The command is still running after 90 seconds, so the task stopped. It keeps running in your terminal.'
+                        : out.why === 'busy'
+                          ? 'Your terminal is still busy with a command from the earlier task, so nothing was typed. Wait for it to finish, or press Ctrl+C in the terminal, then try again.'
+                          : out.why === 'timeout'
+                          ? 'The command is still running after 5 minutes, so the task stopped. It keeps running in your terminal.'
                           : 'Stopped. The last command may still be running in your terminal.',
             });
         history.push({ role: 'user', content: `<output>\n${shown}\n</output>` });

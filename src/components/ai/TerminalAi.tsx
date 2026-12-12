@@ -133,7 +133,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
     /** Ctrl+I: the small input at the bottom of the terminal. */
     function writeFromPrompt() {
         if (busy && dialog?.direct) return;
-        setMode('command');
+        // Keeps whichever mode the switch is on
         setBar(true);
         requestAnimationFrame(() => inputRef.current?.focus());
     }
@@ -158,7 +158,6 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
             // The task runs in the AI chat; the bar stays open, cleared for the next request
             if (task) return;
             clearAsk();
-            setMode('command');
             chatRef.current?.task(request);
             return;
         }
