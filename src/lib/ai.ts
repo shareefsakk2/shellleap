@@ -8,7 +8,7 @@ import { create } from 'zustand';
  */
 
 export type ProviderKind = 'anthropic' | 'openai' | 'local';
-export type Purpose = 'command' | 'explain' | 'summarise' | 'file-explain' | 'file-edit' | 'folder';
+export type Purpose = 'command' | 'explain' | 'summarise' | 'ask' | 'file-explain' | 'file-edit' | 'folder';
 
 export interface AiStatus {
     unlocked: boolean;
