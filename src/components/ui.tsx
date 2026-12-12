@@ -330,6 +330,10 @@ interface PanelProps extends DialogProps {
     raised?: boolean;
     /** Ends the conversation (the panel's own button), as opposed to hiding it. */
     onEnd?: () => void;
+    /** Muted text after the title, such as the server's name. */
+    subtitle?: string;
+    /** The X ends the conversation (`onEnd`); a separate button hides it. */
+    closeEnds?: boolean;
 }
 
 /**
@@ -363,7 +367,7 @@ export function AiBubble({ label, onClick, busy, raised }: { label: string; onCl
     );
 }
 
-export function Drawer({ open, onClose, title, children, footer, width = 440, hidden, onHide, busy, raised, onEnd }: PanelProps) {
+export function Drawer({ open, onClose, title, children, footer, width = 440, hidden, onHide, busy, raised, onEnd, subtitle, closeEnds }: PanelProps) {
     const ref = useRef<HTMLDivElement>(null);
     const shown = open && !hidden;
     const busyAnim = useRef(false);
@@ -461,7 +465,26 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
             style={{ width: `min(${width}px, 100%)` }}
         >
             <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-2 border-b border-line shrink-0">
-                <h2 className="text-[14px] font-semibold tracking-tight text-fg truncate">{title}</h2>
+                <h2 className="flex items-baseline gap-2 min-w-0 text-[14px] font-semibold tracking-tight text-fg">
+                    <span className="min-w-0 truncate">{title}</span>
+                    {subtitle && <span className="min-w-0 truncate text-[13px] font-normal tracking-normal text-subtle">{subtitle}</span>}
+                </h2>
+                {closeEnds && onEnd ? (
+                    <div className="flex items-center gap-0.5">
+                        {onHide && (
+                            <IconButton label="Hide (Esc). The round button brings it back" size="sm" onClick={minimize}>
+                                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                                    <path d="M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                                </svg>
+                            </IconButton>
+                        )}
+                        <IconButton label="End this conversation" size="sm" onClick={onEnd}>
+                            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                                <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                            </svg>
+                        </IconButton>
+                    </div>
+                ) : (
                 <div className="flex items-center gap-0.5">
                     {onEnd && (
                         <IconButton label="End this conversation" size="sm" onClick={onEnd}>
@@ -476,6 +499,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
                         </svg>
                     </IconButton>
                 </div>
+                )}
             </div>
             <div className="flex-1 min-h-0 px-4 py-3 overflow-y-auto">{children}</div>
             {footer && <div className="flex justify-end flex-wrap gap-2 px-3 py-2.5 border-t border-line bg-surface/50 rounded-b-xl shrink-0">{footer}</div>}
