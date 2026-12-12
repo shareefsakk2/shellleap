@@ -34,7 +34,42 @@ function loadPty() {
 
 /** True for an open local terminal tab. */
 export function isLocalShell(id: string): boolean {
-    return sessions.has(id);
+    const s = sessions.get(id);
+    return !!s && !s.closed;
+}
+
+/** The open local terminal tabs (for AI tasks and agent terminal tools). */
+export function openLocalShells(): { id: string; label: string }[] {
+    return [...sessions.entries()].filter(([, s]) => !s.closed).map(([id]) => ({ id, label: 'This computer' }));
+}
+
+/** What a local tab has printed recently (the reattach buffer), or null when it isn't open. */
+export function localShellBuffer(id: string): string | null {
+    const s = sessions.get(id);
+    return s && !s.closed ? s.pipe.buffer() : null;
+}
+
+/** Listen to one local tab's output as it arrives (AI tasks). Returns the unsubscribe. */
+const taps = new Map<string, Set<(text: string) => void>>();
+export function tapLocalShell(id: string, fn: (text: string) => void): () => void {
+    if (!taps.has(id)) taps.set(id, new Set());
+    taps.get(id)!.add(fn);
+    return () => {
+        taps.get(id)?.delete(fn);
+        if (!taps.get(id)?.size) taps.delete(id);
+    };
+}
+const tapped = (id: string, data: string) => {
+    const fns = taps.get(id);
+    if (fns) for (const fn of fns) try { fn(data); } catch { /* listener */ }
+};
+
+/** Type into a local tab, as if the person typed it. False when the tab isn't open. */
+export function localShellWrite(id: string, data: string): boolean {
+    const s = sessions.get(id);
+    if (!s || s.closed) return false;
+    s.pty.write(data);
+    return true;
 }
 
 export function defaultShell(): { file: string; args: string[] } {
@@ -88,7 +123,7 @@ export function setupPtyHandlers() {
             const pipe = new OutputPipe(`pty-data-${id}`, event.sender, { pause: () => p.pause(), resume: () => p.resume() }, BUFFER_LIMIT);
             const s: LocalSession = { pty: p, pipe, closed: false };
             sessions.set(id, s);
-            p.onData((data) => (noteSessionActivity(), pipe.push(data)));
+            p.onData((data) => (noteSessionActivity(), pipe.push(data), tapped(id, data)));
             p.onExit(({ exitCode }) => close(id, 'exit', exitCode ? `Shell exited with code ${exitCode}` : 'Shell exited'));
             return { success: true, shell: file };
         } catch (e: any) {

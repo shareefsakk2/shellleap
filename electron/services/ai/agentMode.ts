@@ -1,7 +1,7 @@
 import { ipcMain, WebContents } from 'electron';
 import { randomUUID } from 'crypto';
 import { onVaultLock } from '../storage';
-import { openShells, shellBuffer, shellWrite, tapShell, shellOs } from '../ssh';
+import { isShellOpen, localTypingRefusal, shellKind, sshTarget, tapTerminal, terminalBuffer, terminalOs, terminalWrite, LOCAL_LABEL } from '../shells';
 import { ask, choose, fitsOnScreen, visible } from '../agents/approvals';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy } from './policy';
@@ -15,7 +15,8 @@ import { gate, Blocked, aiConfig, setTaskLevel, TaskLevel } from './gateway';
  * Agent mode in a terminal tab: the person gives a task, the model proposes one command
  * at a time, it runs in their tab, and the redacted output goes back to the model for the next
  * step. What may run without a yes is set per server (Off, Read only, Ask before changes, Full
- * control); the first task on a saved server asks which. The loop lives here, in the main process, so the page can watch and stop it but never run a command itself.
+ * control); the first task on a saved server asks which. A local tab (this computer) is always
+ * Ask before changes. The loop lives here, in the main process, so the page can watch and stop it but never run a command itself.
  */
 
 const MAX_STEPS = 12;
@@ -27,13 +28,16 @@ const OUTPUT_KEEP = 8_000;
 const HISTORY_CHARS = 40_000;
 
 /** Built per run so the model targets the shell dialect of the detected remote OS. */
-function systemPrompt(sessionId: string): string {
-    const os = shellOs(sessionId);
-    const server = os ? `a ${os} server` : 'a server';
-    const note = os === 'Windows' ? 'Commands run in the server’s default shell (PowerShell or cmd); write for that, not for Linux. ' : '';
+export function systemPrompt(sessionId: string): string {
+    const os = terminalOs(sessionId);
+    const local = shellKind(sessionId) === 'local';
+    const server = local ? `the person’s own computer${os ? ` (${os})` : ''}, not a server` : os ? `a ${os} server` : 'a server';
+    const note = os === 'Windows' ? 'Commands run in the default shell (PowerShell or cmd); write for that, not for Linux. ' : '';
+    const own = local ? 'This is the computer the person is sitting at: their own files, settings and keys. Be careful, and never touch anything the task does not need. ' : '';
     return (
         `You carry out a task on ${server} by running shell commands in the person’s terminal, one at a time. ` +
         note +
+        own +
         'The person sees and approves each command before it runs, then you see its output. Reply with exactly one line, in one of these forms:\n' +
         'RUN: <one shell command>\n' +
         'DONE: <what you found or did, in plain text, under 120 words>\n' +
@@ -59,10 +63,18 @@ onVaultLock(() => runs.forEach((r) => r.ctl.abort()));
 
 const STRICT = { never: 2, local: 1, allow: 0 } as const;
 
-/** The saved host this tab is connected to, judged by where the main process connected it. */
-function hostOfShell(sessionId: string): { label: string; host?: VaultHost } {
-    const sh = openShells().find((x) => x.id === sessionId);
-    if (!sh) throw new Blocked('Agent mode works in SSH tabs. This tab isn’t connected to a server.');
+/**
+ * The saved host this tab is connected to, judged by where the main process connected it. A
+ * local tab has no saved host (never matched by login), so its level is always Ask before changes.
+ */
+function hostOfShell(sessionId: string): { label: string; host?: VaultHost; local?: boolean } {
+    if (shellKind(sessionId) === 'local') {
+        const refused = localTypingRefusal();
+        if (refused) throw new Blocked(refused);
+        return { label: LOCAL_LABEL, local: true };
+    }
+    const sh = sshTarget(sessionId);
+    if (!sh) throw new Blocked('This terminal tab isn’t open.');
     const { groups } = hostsAndGroups();
     // Several saved hosts can point at the same login: the strictest data setting wins
     const match = hostsForLogin(sh).sort((a, b) => STRICT[dataPolicy(b, groups)] - STRICT[dataPolicy(a, groups)]);
@@ -107,7 +119,7 @@ function asksForInput(text: string): boolean {
  * a while means the program is waiting for input, and nothing more is typed into it.
  */
 function runInTab(r: Run, command: string): Promise<Ran> {
-    const buffer = shellBuffer(r.sessionId) ?? '';
+    const buffer = terminalBuffer(r.sessionId) ?? '';
     const before = lastLine(buffer);
     // A command from an earlier task is still running: never type into it
     const left = unfinished.get(r.sessionId);
@@ -129,7 +141,7 @@ function runInTab(r: Run, command: string): Promise<Ran> {
             resolve(res);
         };
         const onAbort = () => done({ text: out, finished: false, why: 'stopped' });
-        const untap = tapShell(r.sessionId, (t) => {
+        const untap = tapTerminal(r.sessionId, (t) => {
             out = (out + t).slice(-200_000);
             clearTimeout(quiet);
             clearTimeout(idle);
@@ -147,7 +159,7 @@ function runInTab(r: Run, command: string): Promise<Ran> {
         const cap = setTimeout(() => done({ text: out, finished: false, why: 'timeout' }), STEP_TIMEOUT_MS);
         r.ctl.signal.addEventListener('abort', onAbort);
         // Ctrl-E Ctrl-U clears whatever is on the line, so Enter runs only the approved command
-        if (!shellWrite(r.sessionId, '\u0005\u0015' + command + '\r')) done({ text: out, finished: false, why: 'stopped' });
+        if (!terminalWrite(r.sessionId, '\u0005\u0015' + command + '\r')) done({ text: out, finished: false, why: 'stopped' });
     });
 }
 
@@ -167,7 +179,8 @@ const LEVEL_NAME: Record<TaskLevel, string> = { off: 'Off', read: 'Read only', a
 /**
  * What AI tasks may do on this server. Read fresh at every step, so a change in Settings
  * applies at once. A saved server not decided yet is asked about once and remembered;
- * a server that isn't saved gets "Ask before changes" each time.
+ * a server that isn't saved, and this computer, get "Ask before changes" each time. Never read
+ * from settings for a local tab: nothing the window saves can raise it.
  */
 function taskLevel(host?: VaultHost): TaskLevel | undefined {
     return host ? aiConfig().taskAccess[host.id] : 'ask';
@@ -192,7 +205,7 @@ async function firstLevel(r: Run, host: VaultHost, label: string): Promise<TaskL
 }
 
 async function loop(r: Run, goal: string) {
-    const { label, host } = hostOfShell(r.sessionId);
+    const { label, host, local } = hostOfShell(r.sessionId);
     const { provider } = gate(host?.id);
     // Fetched again at each use (cached for 2 s): a secret remembered or typed mid-task counts too
     const shownGoal = redact(goal.slice(0, 2000), knownSecrets()).text;
@@ -202,7 +215,7 @@ async function loop(r: Run, goal: string) {
     if (!taskLevel(host) && host && !(await firstLevel(r, host, label))) return emit(r, { type: 'end', reason: 'Not started.' });
     if (taskLevel(host) === 'off') return emit(r, { type: 'end', reason: `AI tasks are off for ${label}. You can change this in Settings → AI.` });
 
-    const history: Turn[] = [{ role: 'user', content: `Server: ${label}\nTask: ${shownGoal}` }];
+    const history: Turn[] = [{ role: 'user', content: `${local ? 'Computer' : 'Server'}: ${label}\nTask: ${shownGoal}` }];
     for (let step = 1; step <= MAX_STEPS; step++) {
         if (r.ctl.signal.aborted) return emit(r, { type: 'end', reason: 'Stopped.' });
         gate(host?.id); // still unlocked, still on, same data setting
@@ -231,11 +244,12 @@ async function loop(r: Run, goal: string) {
         emit(r, { type: 'propose', step, command, danger, ask: needsYes });
         if (needsYes) {
             const detail = visible(command) + (danger ? `\n\nThis ${danger}. It can’t be undone.` : why ? `\n\nThis ${why}.` : '') + `\n\nStep ${step} of up to ${MAX_STEPS}. Deny stops the task.`;
-            if (!fitsOnScreen(`Run this in your ${label} terminal?`, detail)) return emit(r, { type: 'end', reason: 'The model proposed a command too long to show. Stopped.' });
+            const question = local ? 'Run this in your local terminal, on this computer?' : `Run this in your ${label} terminal?`;
+            if (!fitsOnScreen(question, detail)) return emit(r, { type: 'end', reason: 'The model proposed a command too long to show. Stopped.' });
             const allowed = await ask({
                 key: `ai-agent:${r.id}:${step}`,
                 title: danger ? 'AI wants to run a destructive command' : 'AI wants to run a command',
-                message: `Run this in your ${label} terminal?`,
+                message: question,
                 detail,
                 allowLabel: danger ? 'Run it' : 'Run',
                 danger: !!danger,
@@ -248,7 +262,7 @@ async function loop(r: Run, goal: string) {
         }
         gate(host?.id);
 
-        if (!openShells().some((x) => x.id === r.sessionId)) return emit(r, { type: 'end', reason: 'The tab was closed, so the task stopped.' });
+        if (!isShellOpen(r.sessionId)) return emit(r, { type: 'end', reason: 'The tab was closed, so the task stopped.' });
         emit(r, { type: 'running', step });
         const out = await runInTab(r, command);
         if (r.ctl.signal.aborted) return emit(r, { type: 'end', reason: 'Stopped. The last command may still be running in your terminal.' });
@@ -280,7 +294,7 @@ export function setupAgentModeHandlers() {
             if (!task) throw new Blocked('Describe the task.');
             // One task per tab: a new one replaces the old (which stops, closing any open question)
             for (const x of [...runs.values()]) if (x.sessionId === sessionId) (x.ctl.abort(), runs.delete(x.id));
-            hostOfShell(String(sessionId)); // refuse early for tabs that aren't SSH
+            hostOfShell(String(sessionId)); // refuse early for closed tabs (and local tabs on Windows)
             const r: Run = { id: randomUUID(), sessionId: String(sessionId), ctl: new AbortController(), sender: e.sender };
             runs.set(r.id, r);
             loop(r, task)

@@ -3,8 +3,7 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { readStore, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
 import { readRemoteText, sftpTarget, writeRemoteText } from '../sftp';
-import { openShells, shellOs } from '../ssh';
-import { isLocalShell } from '../pty';
+import { shellKind, sshTarget, terminalOs, LOCAL_LABEL } from '../shells';
 import { redact, redactTerminal } from './redact';
 import { dataPolicy, deniedReason, normalizeLocalUrl } from './policy';
 import { destructiveReason, historyExpansionRisk, sanitizeForPrompt, splitAnswer } from './commands';
@@ -312,9 +311,10 @@ function hostsOfRequest(args: PrepareArgs): string[] {
     // and only a local tab may go without a host
     if ((terminal || sftp) && !sessionId) throw new Blocked('This request doesn’t say which tab it came from.');
     if (sessionId) {
-        const t = sftp ? sftpTarget(String(sessionId)) : openShells().find((x) => x.id === String(sessionId));
+        // A local tab has no login to judge: only an SSH tab is matched against saved hosts
+        const t = sftp ? sftpTarget(String(sessionId)) : sshTarget(String(sessionId));
         if (sftp && !t) throw new Blocked('This SFTP session isn’t connected.');
-        if (terminal && !t && !isLocalShell(String(sessionId))) throw new Blocked('That terminal tab isn’t open.');
+        if (terminal && !shellKind(String(sessionId))) throw new Blocked('That terminal tab isn’t open.');
         if (t) for (const h of hostsForLogin(t)) ids.add(h.id);
     }
     return [...ids];
@@ -420,7 +420,7 @@ async function prepare(args: PrepareArgs) {
     // remote host the OS is detected on connect (undefined until then); for a local shell it's ours.
     const sessionId = String(args.sessionId ?? args.file?.sessionId ?? '');
     const place = host
-        ? `Server: ${host.label}${shellOs(sessionId) ? ` (${shellOs(sessionId)})` : ''}`
+        ? `Server: ${host.label}${terminalOs(sessionId) ? ` (${terminalOs(sessionId)})` : ''}`
         : `Shell on the user’s own computer (${localOsHint()})`;
     const userText = frame(purpose, red.text, request, place);
     const p: Prepared = {
@@ -428,7 +428,7 @@ async function prepare(args: PrepareArgs) {
         purpose,
         hostId: host?.id,
         checkIds,
-        hostLabel: host?.label,
+        hostLabel: host?.label ?? (terminal && shellKind(sessionId) === 'local' ? LOCAL_LABEL : undefined),
         userText,
         redactions: red.total + (request && request !== args.request ? 1 : 0),
         expires: Date.now() + 10 * 60_000,
