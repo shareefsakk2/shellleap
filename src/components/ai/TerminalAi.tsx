@@ -157,6 +157,16 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
 
     const ready = aiReady(status);
 
+    // With AI on, each terminal starts with the bar showing (the terminal keeps focus).
+    // Once closed it stays closed; Ctrl+I brings it back.
+    const shownOnce = useRef(false);
+    useEffect(() => {
+        if (!ready || shownOnce.current) return;
+        shownOnce.current = true;
+        setMode('command');
+        setBar(true);
+    }, [ready]);
+
     const items: MenuEntry[] = [];
     if (menu) {
         items.push(
@@ -326,8 +336,14 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                 </div>
             )}
 
-            {/* Always-there way in: opens the Ctrl+I input. A hidden answer panel shows its own button here instead */}
-            {ready && !dialog && !bar && !task && !hint && <AiBubble label="Ask AI (Ctrl+I)" onClick={writeFromPrompt} />}
+            {/* Always-there way in: opens the AI chat on what the terminal just printed. Ctrl+I is the
+                command bar. A hidden answer panel shows its own button here instead */}
+            {ready && !dialog && !bar && !task && !hint && (
+                <AiBubble
+                    label="Chat with AI about this terminal"
+                    onClick={() => term.current && setDialog({ title: 'Summary of recent output', req: { purpose: 'summarise', hostId, sessionId, text: recentLines(term.current, 400) } })}
+                />
+            )}
 
             {menu && <Menu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
 
