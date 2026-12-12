@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The docs site (Astro) has its own build
+    "docs/**",
   ]),
 ]);
 

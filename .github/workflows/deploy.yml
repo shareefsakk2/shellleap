@@ -6,6 +6,7 @@ on:
     # Only site changes deploy; app code pushes don't rebuild the site
     paths:
       - "landing-page/**"
+      - "docs/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -33,7 +34,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: landing-page/package-lock.json
+          cache-dependency-path: |
+            landing-page/package-lock.json
+            docs/package-lock.json
 
       - name: Install Dependencies
         working-directory: landing-page
@@ -42,6 +45,20 @@ jobs:
       - name: Build
         working-directory: landing-page
         run: npm run build
+
+      - name: Install Docs Dependencies
+        working-directory: docs
+        run: npm install
+
+      - name: Build Docs
+        working-directory: docs
+        run: npm run build
+
+      # The docs are served at shellleap.com/docs/
+      - name: Add Docs to Site
+        run: |
+          mkdir -p landing-page/dist/docs
+          cp -r docs/dist/. landing-page/dist/docs/
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
