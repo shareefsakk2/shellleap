@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bot, Check, Copy, OctagonX, TriangleAlert } from 'lucide-react';
 import { Button, ConfirmDialog, Dialog, Select, Toggle, inputClass, cn } from '../ui';
-import { AccessLevel, AgentHost, AgentInfo, PairResult, subscribeAgents, useAgents } from '@/lib/agents';
+import { AccessLevel, AgentHost, AgentInfo, AGENT_LOCAL_ID, PairResult, subscribeAgents, useAgents } from '@/lib/agents';
 import { PasswordDialog } from './AiSettings';
 
 type RowC = React.FC<{ label: string; description?: string; children: React.ReactNode }>;
@@ -16,8 +16,21 @@ const LEVELS: { value: AccessLevel; label: string; about: string }[] = [
     { value: 'ask', label: 'Ask before changes', about: 'Reads freely. Every change opens a window for you to allow or deny.' },
     { value: 'full', label: 'Full control', about: 'Reads and changes anything without asking, deletes included.' },
 ];
+/** "This computer": the agent's level for your local terminal tabs. Only terminal tools reach them. */
+const LOCAL_LEVELS: { value: AccessLevel; label: string; about: string }[] = [
+    { value: 'unset', label: 'Ask me first', about: 'The first time the agent reads or types in a local terminal tab, you choose.' },
+    { value: 'off', label: 'Off', about: 'Can’t see your local terminal tabs.' },
+    { value: 'read', label: 'Read only', about: 'Reads what your local terminal tabs show. Never types in them.' },
+    { value: 'ask', label: 'Ask before changes', about: 'Reads freely. Every time it types in a local tab, a window shows you what first.' },
+    {
+        value: 'full',
+        label: 'Full control',
+        about: 'Types and runs anything in your local tabs without asking, deletes included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo).',
+    },
+];
+const LOCAL_HOST: AgentHost = { id: AGENT_LOCAL_ID, label: 'This computer', address: 'localhost', production: false, policy: 'allow' };
 const RANK: Record<AccessLevel, number> = { unset: 0, off: 0, read: 1, ask: 2, full: 3 };
-const aboutLevel = (l: AccessLevel) => LEVELS.find((x) => x.value === l)!.about;
+const aboutLevel = (l: AccessLevel, h?: AgentHost) => (h?.id === AGENT_LOCAL_ID ? LOCAL_LEVELS : LEVELS).find((x) => x.value === l)!.about;
 
 /** A server whose AI data setting keeps its data on this computer can’t be used by agents. */
 const blockedNote = (h: AgentHost) =>
@@ -199,7 +212,7 @@ function AgentCard({
             const name = LEVELS.find((x) => x.value === level)!.label;
             askPassword({
                 title: `${name} for ${agent.name} on ${h.label}?`,
-                message: `${h.production ? `${h.label} is a production server. ` : ''}${aboutLevel(level)} Enter your master password to confirm.`,
+                message: `${h.production ? `${h.label} is a production server. ` : ''}${aboutLevel(level, h)} Enter your master password to confirm.`,
                 confirmLabel: name,
                 run: (pw) => go(pw),
             });
@@ -223,10 +236,13 @@ function AgentCard({
                     Revoke
                 </Button>
             </header>
+            <ServerLevels hosts={[LOCAL_HOST]} levels={agent.access} label={agent.name} onChange={setLevel} choices={LOCAL_LEVELS} column="Local terminal tabs" />
             {hosts.length === 0 ? (
-                <p className="px-5 py-4 text-[13px] text-muted">No saved servers yet.</p>
+                <p className="px-5 py-4 text-[13px] text-muted border-t border-line">No saved servers yet.</p>
             ) : (
-                <ServerLevels hosts={hosts} levels={agent.access} label={agent.name} onChange={setLevel} />
+                <div className="border-t border-line">
+                    <ServerLevels hosts={hosts} levels={agent.access} label={agent.name} onChange={setLevel} />
+                </div>
             )}
         </section>
     );
@@ -243,6 +259,7 @@ function ServerLevels({
     choices = LEVELS,
     fallback = 'unset',
     heading = 'What it may do',
+    column = 'Server',
     blocks = true,
 }: {
     hosts: AgentHost[];
@@ -252,6 +269,7 @@ function ServerLevels({
     choices?: LevelChoice[];
     fallback?: string;
     heading?: string;
+    column?: string;
     /** Servers that never send data to cloud AI can't be chosen. */
     blocks?: boolean;
 }) {
@@ -260,7 +278,7 @@ function ServerLevels({
         <table className="w-full text-[13px]">
             <thead>
                 <tr className="text-left text-muted">
-                    <th className="px-5 py-2 font-normal">Server</th>
+                    <th className="px-5 py-2 font-normal">{column}</th>
                     <th className="px-5 py-2 font-normal w-52">{heading}</th>
                 </tr>
             </thead>
@@ -346,15 +364,18 @@ function PairDialog({ open, onClose, onPaired }: { open: boolean; onClose: () =>
                     Name
                     <input autoFocus className={inputClass} placeholder="Claude Code on this laptop" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
                 </label>
-                {hosts.length > 0 && (
-                    <div className="flex flex-col gap-1.5 text-[13px] text-muted">
-                        What it may do on each server
-                        <div className="rounded-lg border border-line">
-                            <ServerLevels hosts={hosts} levels={access} label={name || 'Agent'} onChange={(h, l) => setAccess((a) => ({ ...a, [h.id]: l }))} />
-                        </div>
-                        <span className="text-[12px]">Servers left on Ask me first, and servers you add later, ask you the first time the agent needs them. You can change any of this later on the agent’s card.</span>
+                <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+                    What it may do on this computer{hosts.length > 0 ? ' and on each server' : ''}
+                    <div className="rounded-lg border border-line">
+                        <ServerLevels hosts={[LOCAL_HOST]} levels={access} label={name || 'Agent'} choices={LOCAL_LEVELS} column="Local terminal tabs" onChange={(h, l) => setAccess((a) => ({ ...a, [h.id]: l }))} />
+                        {hosts.length > 0 && (
+                            <div className="border-t border-line">
+                                <ServerLevels hosts={hosts} levels={access} label={name || 'Agent'} onChange={(h, l) => setAccess((a) => ({ ...a, [h.id]: l }))} />
+                            </div>
+                        )}
                     </div>
-                )}
+                    <span className="text-[12px]">Anything left on Ask me first, and servers you add later, ask you the first time the agent needs them. You can change any of this later on the agent’s card.</span>
+                </div>
                 <label className="flex flex-col gap-1.5 text-[13px] text-muted">
                     Master password
                     <input type="password" className={inputClass} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && pw && go()} />
@@ -433,22 +454,45 @@ export function TaskLevels({ levels, onSet }: { levels: Record<string, string>; 
         useAgents.getState().refresh();
     }, []);
     const hosts = status?.hosts ?? [];
-    if (!hosts.length) return <p className="px-5 py-4 text-[13px] text-muted">No saved servers yet.</p>;
     return (
         <>
-            <ServerLevels
-                hosts={hosts}
-                levels={levels}
-                label="AI tasks"
-                heading="AI tasks may"
-                choices={TASK_LEVELS}
-                fallback="unset"
-                onChange={(h, l) => {
-                    setError('');
-                    if (l === ('full' as AccessLevel) && levels[h.id] !== 'full') return setAskPw({ host: h });
-                    onSet(h.id, l).catch((e) => setError((e as Error).message));
-                }}
-            />
+            {/* Local tabs have no saved host: AI tasks there always ask before changes */}
+            <table className="w-full text-[13px]">
+                <thead>
+                    <tr className="text-left text-muted">
+                        <th className="px-5 py-2 font-normal">Local terminal tabs</th>
+                        <th className="px-5 py-2 font-normal w-52">AI tasks may</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr className="border-t border-line">
+                        <td className="px-5 py-2.5">
+                            <div className="text-fg">This computer</div>
+                            <div className="text-[12px] text-muted">Reading runs on its own. Every change waits for you to click Run, in red if it can’t be undone. Not on Windows yet.</div>
+                        </td>
+                        <td className="px-5 py-2.5 text-fg">Ask before changes</td>
+                    </tr>
+                </tbody>
+            </table>
+            {hosts.length === 0 ? (
+                <p className="px-5 py-4 text-[13px] text-muted border-t border-line">No saved servers yet.</p>
+            ) : (
+                <div className="border-t border-line">
+                    <ServerLevels
+                        hosts={hosts}
+                        levels={levels}
+                        label="AI tasks"
+                        heading="AI tasks may"
+                        choices={TASK_LEVELS}
+                        fallback="unset"
+                        onChange={(h, l) => {
+                            setError('');
+                            if (l === ('full' as AccessLevel) && levels[h.id] !== 'full') return setAskPw({ host: h });
+                            onSet(h.id, l).catch((e) => setError((e as Error).message));
+                        }}
+                    />
+                </div>
+            )}
             {error && <p className="px-5 py-3 text-[13px] text-danger">{error}</p>}
             <PasswordDialog
                 open={!!askPw}

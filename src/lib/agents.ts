@@ -16,6 +16,9 @@ export interface AgentInfo {
     access: Record<string, AccessLevel>;
 }
 
+/** The id under which an agent's level for this computer (local terminal tabs) is stored. */
+export const AGENT_LOCAL_ID = '@local';
+
 export interface AgentHost {
     id: string;
     label: string;
