@@ -201,19 +201,28 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
         <>
             {bar && (
                 <div className="absolute left-3 right-3 bottom-3 z-40 flex items-start gap-2 rounded-lg bg-overlay border border-line-strong shadow-pop p-1.5 pl-3 animate-rise">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setMode(mode === 'command' ? 'task' : 'command');
-                            inputRef.current?.focus();
-                        }}
-                        disabled={!!task && mode === 'command'}
-                        title={mode === 'command' ? 'Switch to a task: AI runs several commands, and asks you before changes' : 'Switch to writing one command'}
-                        className="flex items-center gap-1.5 h-7 px-2 -ml-1 rounded-md text-[12px] text-muted hover:text-fg hover:bg-hover shrink-0"
-                    >
-                        {mode === 'command' ? <Wand2 size={14} className="text-accent" /> : <Bot size={14} className="text-accent" />}
-                        {mode === 'command' ? 'Command' : 'Task'}
-                    </button>
+                    {/* Two-way switch, so it reads as a choice and not a label. Tab in the input flips it too. */}
+                    <div role="radiogroup" aria-label="AI mode" className="flex shrink-0 -ml-1 rounded-md border border-line-strong bg-field p-0.5">
+                        {(['command', 'task'] as const).map((m) => (
+                            <button
+                                key={m}
+                                type="button"
+                                role="radio"
+                                aria-checked={mode === m}
+                                tabIndex={-1}
+                                disabled={m === 'task' && !!task}
+                                onClick={() => {
+                                    setMode(m);
+                                    inputRef.current?.focus();
+                                }}
+                                title={m === 'task' ? 'Task: AI runs several commands, and asks you before changes (Tab)' : 'Command: AI writes one command at your prompt (Tab)'}
+                                className={`flex items-center gap-1.5 h-6 px-2 rounded text-[12px] disabled:opacity-40 ${mode === m ? 'bg-raised text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+                            >
+                                {m === 'command' ? <Wand2 size={13} className={mode === m ? 'text-accent' : ''} /> : <Bot size={13} className={mode === m ? 'text-accent' : ''} />}
+                                {m === 'command' ? 'Command' : 'Task'}
+                            </button>
+                        ))}
+                    </div>
                     <textarea
                         ref={inputRef}
                         rows={1}
@@ -228,6 +237,12 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
                         }}
                         onKeyDown={(e) => {
+                            if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !loading) {
+                                // Tab flips Command / Task; a task can't start while one is open
+                                e.preventDefault();
+                                if (mode === 'task' || !task) setMode(mode === 'command' ? 'task' : 'command');
+                                return;
+                            }
                             if (e.key === 'Escape') {
                                 e.stopPropagation();
                                 // Cancel a running request but keep the bar and text to edit and resend
