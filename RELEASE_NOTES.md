@@ -1,3 +1,24 @@
+# ShellLeap 1.2.0
+
+## New
+
+- **AI chat**: one chat per terminal for questions, summaries, explanations and AI tasks, with follow-ups. It opens empty with suggestions to click, and sends nothing until you choose. Open it from the round AI button or the chat button in the AI bar.
+- **AI tasks run in the chat.** You see each command and its output, and can ask about the result or continue the task afterwards. Follow-up questions include what the task ran and found.
+- **The AI bar is always ready**: with AI on, each terminal opens with the bar at the bottom while your terminal keeps focus. Press Ctrl+I to type in it, Tab to switch between Command and Task, Esc to go back to the terminal. Only its X closes it.
+- AI answers show bold text, lists and headings properly.
+
+## Improved
+
+- AI tasks wait for long, silent commands such as `find` or `du | sort` (up to 5 minutes) instead of stopping after 20 seconds.
+- An AI task never types into a terminal that is still busy with an earlier command, or that is asking a question.
+- When an agent's file write or download fails, it gets the real reason, such as "Permission denied".
+- The floating AI button opens the chat instead of sending a summary request straight away.
+
+## Fixed
+
+- A free question about a terminal now hides secrets the same way as other terminal requests, including ones split across two lines.
+- Cleaner code throughout: fewer silenced errors and warnings, real types instead of casts.
+
 # ShellLeap 1.1.2
 
 ## New
