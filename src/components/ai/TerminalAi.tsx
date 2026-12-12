@@ -227,7 +227,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                     inputRef.current?.focus();
                                 }}
                                 title={m === 'task' ? 'Task: AI runs several commands, and asks you before changes (Tab)' : 'Command: AI writes one command at your prompt (Tab)'}
-                                className={`flex items-center gap-1.5 h-6 px-2 rounded text-[12px] disabled:opacity-40 ${mode === m ? 'bg-raised text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+                                className={`flex items-center gap-1.5 h-[22px] px-2 rounded text-[12px] disabled:opacity-40 ${mode === m ? 'bg-raised text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
                             >
                                 {m === 'command' ? <Wand2 size={13} className={mode === m ? 'text-accent' : ''} /> : <Bot size={13} className={mode === m ? 'text-accent' : ''} />}
                                 {m === 'command' ? 'Command' : 'Task'}
@@ -290,7 +290,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
                         </span>
                     )}
-                    <IconButton size="sm" label="Close" onClick={closeBar}>
+                    <IconButton label="Close" onClick={closeBar}>
                         <X size={14} />
                     </IconButton>
                 </div>
