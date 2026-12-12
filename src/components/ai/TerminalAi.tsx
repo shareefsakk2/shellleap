@@ -263,7 +263,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                     setDialog(null);
                                     setBusy(null);
                                 } else {
-                                    closeBar();
+                                    // Esc leaves the bar open and hands focus back to the terminal; only X closes it
+                                    focusTerm();
                                 }
                             } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                                 e.preventDefault();
