@@ -290,7 +290,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             <Kbd>Enter</Kbd> to ask · <Kbd>Shift+Enter</Kbd> new line
                         </span>
                     )}
-                    <IconButton size="sm" label="Close (Esc)" onClick={closeBar}>
+                    <IconButton size="sm" label="Close" onClick={closeBar}>
                         <X size={14} />
                     </IconButton>
                 </div>
