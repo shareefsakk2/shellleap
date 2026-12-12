@@ -6,6 +6,7 @@ import { Button, Drawer, IconButton, Kbd, cn } from '../ui';
 import { aiCall, AiError, AiRequest, AnswerPart, Prepared, RunResult } from '@/lib/ai';
 import { useSnippetStore } from '@/stores/snippetStore';
 import { lineDiff } from './diff';
+import { Markdown } from './markdown';
 
 type Step =
     | { at: 'preparing' }
@@ -38,12 +39,12 @@ interface Props {
     raised?: boolean;
 }
 
-type TextResult = Extract<RunResult, { kind: 'text' }>;
+export type TextResult = Extract<RunResult, { kind: 'text' }>;
 
-const REDACTED = '[REDACTED]';
+export const REDACTED = '[REDACTED]';
 
 /** Show text with every [REDACTED] marked, as plain text: nothing here is ever parsed as markup. */
-function Marked({ text }: { text: string }) {
+export function Marked({ text }: { text: string }) {
     const parts = text.split(REDACTED);
     return (
         <>
@@ -58,7 +59,7 @@ function Marked({ text }: { text: string }) {
 }
 
 /** A command from an answer: copy it, or put it at the prompt (never run). */
-function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code' }>; onInsert?: (command: string) => void }) {
+export function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code' }>; onInsert?: (command: string) => void }) {
     const [copied, setCopied] = useState(false);
     const [added, setAdded] = useState(false);
     return (
@@ -104,30 +105,17 @@ function CommandBlock({ part, onInsert }: { part: Extract<AnswerPart, { t: 'code
     );
 }
 
-/** An answer as plain text, with its command blocks pulled out. Nothing is parsed as markup. */
-/** `word` in an answer is shown as code, without the backticks. Plain text only, never HTML. */
-function inlineCode(text: string): React.ReactNode[] {
-    return text.split(/`([^`\n]+)`/g).map((piece, i) =>
-        i % 2 ? (
-            <code key={i} className="font-mono text-[12.5px] px-1 py-px rounded bg-field border border-line">
-                {piece}
-            </code>
-        ) : (
-            piece
-        )
-    );
-}
-
-function Answer({ r, onInsert }: { r: TextResult; onInsert?: (command: string) => void }) {
+/** An answer with its command blocks pulled out. Prose gets basic Markdown, built as React elements, never HTML. */
+export function Answer({ r, onInsert }: { r: TextResult; onInsert?: (command: string) => void }) {
     const parts: AnswerPart[] = r.parts ?? [{ t: 'text', s: r.text }];
     return (
         <div className="flex flex-col gap-3 text-[14px] leading-relaxed text-fg">
-            {parts.map((x, i) => (x.t === 'text' ? <p key={i} className="whitespace-pre-wrap break-words select-text">{inlineCode(x.s)}</p> : <CommandBlock key={i} part={x} onInsert={onInsert} />))}
+            {parts.map((x, i) => (x.t === 'text' ? <Markdown key={i} text={x.s} /> : <CommandBlock key={i} part={x} onInsert={onInsert} />))}
         </div>
     );
 }
 
-function Question({ q }: { q: string }) {
+export function Question({ q }: { q: string }) {
     return <p className="self-end max-w-[85%] rounded-lg bg-accent-soft px-3 py-2 text-[14px] text-fg whitespace-pre-wrap break-words">{q}</p>;
 }
 
