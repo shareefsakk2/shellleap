@@ -270,7 +270,7 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                                 submit();
                             }
                         }}
-                        placeholder={mode === 'command' ? 'Describe the command, like “find files over 1 GB in this folder”' : 'Describe a task, like “find out why nginx won’t start”'}
+                        placeholder={!inputFocused ? `Press Ctrl+I to ${mode === 'command' ? 'ask AI for a command' : 'give AI a task'}` : mode === 'command' ? 'Describe the command, like “find files over 1 GB in this folder”' : 'Describe a task, like “find out why nginx won’t start”'}
                         aria-label={mode === 'command' ? 'Describe the command you want' : 'Describe the task for AI'}
                         className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
