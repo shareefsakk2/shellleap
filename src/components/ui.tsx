@@ -466,7 +466,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 440, hi
         >
             <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-2 border-b border-line shrink-0">
                 <h2 className="flex items-baseline gap-2 min-w-0 text-[14px] font-semibold tracking-tight text-fg">
-                    <span className="min-w-0 truncate">{title}</span>
+                    <span className={subtitle ? 'shrink-0' : 'min-w-0 truncate'}>{title}</span>
                     {subtitle && <span className="min-w-0 truncate text-[13px] font-normal tracking-normal text-subtle">{subtitle}</span>}
                 </h2>
                 {closeEnds && onEnd ? (
