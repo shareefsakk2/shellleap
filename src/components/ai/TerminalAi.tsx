@@ -157,17 +157,15 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
 
     const ready = aiReady(status);
 
-    // With AI on, each terminal starts with the bar showing and its input focused.
-    // Once closed it stays closed; Ctrl+I brings it back.
+    // With AI on, each terminal starts with the bar showing; the terminal keeps focus
+    // (Ctrl+I moves it to the bar). Once closed it stays closed; Ctrl+I brings it back.
     const shownOnce = useRef(false);
+    const [inputFocused, setInputFocused] = useState(false);
     useEffect(() => {
         if (!ready || shownOnce.current) return;
         shownOnce.current = true;
         setMode('command');
         setBar(true);
-        // After the terminal's own focus on open, so the AI input ends up with it
-        const t = setTimeout(() => inputRef.current?.focus(), 150);
-        return () => clearTimeout(t);
     }, [ready]);
 
     const items: MenuEntry[] = [];
@@ -243,6 +241,8 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                         // Stays visible and legible while the command is written: read-only,
                         // not disabled (disabled greys the text and drops focus to the body)
                         readOnly={loading}
+                        onFocus={() => setInputFocused(true)}
+                        onBlur={() => setInputFocused(false)}
                         onChange={(e) => {
                             setAsk(e.target.value);
                             const t = e.target;
@@ -279,6 +279,10 @@ export const TerminalAi = forwardRef<TerminalAiHandle, Props>(function TerminalA
                             <Loader2 size={13} className="animate-spin" />
                             <span className="hidden sm:inline truncate max-w-[180px]">{busy}</span>
                             <span>Esc to cancel</span>
+                        </span>
+                    ) : !inputFocused ? (
+                        <span className="flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
+                            <Kbd>Ctrl+I</Kbd> to focus
                         </span>
                     ) : (
                         <span className="hidden sm:flex items-center h-7 gap-1 text-[12px] text-subtle shrink-0">
