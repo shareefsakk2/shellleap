@@ -70,7 +70,7 @@ Click **New group**, give it a name and save. Choose the group in a host's **Gro
 
 Deleting a group does not delete its hosts. They move to **Ungrouped**.
 
-A group named "prod" or "production" marks every host in it as production. See [Production servers](/docs/connecting/production-servers/).
+Group names don't mark hosts as production; turn on **Production** on each host. See [Production servers](/docs/connecting/production-servers/).
 
 ## Delete a host
 

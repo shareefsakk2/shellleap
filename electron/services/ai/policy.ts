@@ -25,21 +25,9 @@ export interface PolicyGroup {
     parentId?: string;
 }
 
-const PROD_NAME = /\bprod(uction)?\b/i;
-
-/** Marked Production, or inside a group (at any depth) named Production / prod. */
-export function isProduction(host: PolicyHost, groups: PolicyGroup[]): boolean {
-    if (host.production) return true;
-    const seen = new Set<string>();
-    let gid = host.groupId;
-    while (gid && !seen.has(gid)) {
-        seen.add(gid);
-        const g = groups.find((x) => x.id === gid);
-        if (!g) break;
-        if (PROD_NAME.test(g.name)) return true;
-        gid = g.parentId;
-    }
-    return false;
+/** Production only when the person marked the host so. Group names never decide it. */
+export function isProduction(host: PolicyHost, _groups: PolicyGroup[]): boolean {
+    return !!host.production;
 }
 
 export function dataPolicy(host: PolicyHost | undefined, groups: PolicyGroup[]): DataPolicy {

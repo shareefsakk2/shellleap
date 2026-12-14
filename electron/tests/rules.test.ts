@@ -88,10 +88,11 @@ test('only literal loopback URLs count as local', () => {
     assert.equal(normalizeLocalUrl('http://localhost:11434/v1/'), 'http://127.0.0.1:11434/v1');
 });
 
-test('production hosts default to Never, unless set otherwise', () => {
+test('production hosts default to Never, unless set otherwise; group names never decide it', () => {
     const groups = [{ id: 'g1', name: 'Production' }, { id: 'g2', name: 'eu', parentId: 'g1' }, { id: 'g3', name: 'Staging' }];
-    assert.ok(isProduction({ id: 'h', groupId: 'g2' }, groups));
-    assert.equal(dataPolicy({ id: 'h', groupId: 'g2' }, groups), 'never');
+    assert.equal(isProduction({ id: 'h', groupId: 'g2' }, groups), false);
+    assert.equal(dataPolicy({ id: 'h', groupId: 'g2' }, groups), 'allow');
+    assert.ok(isProduction({ id: 'h', groupId: 'g3', production: true }, groups));
     assert.equal(dataPolicy({ id: 'h', groupId: 'g3' }, groups), 'allow');
     assert.equal(dataPolicy({ id: 'h', groupId: 'g3', production: true }, groups), 'never');
     assert.equal(dataPolicy({ id: 'h', groupId: 'g1', aiPolicy: 'local' }, groups), 'local');

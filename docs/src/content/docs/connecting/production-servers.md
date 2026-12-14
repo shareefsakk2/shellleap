@@ -9,7 +9,7 @@ Marking a server as production is a safety switch for the AI and agent features.
 
 Edit the host and turn on **Production** under **AI and agents**. A production host shows a **production** badge in the AI and agent settings.
 
-A host also counts as production when it sits in a group named "prod" or "production", at any depth.
+Only hosts you mark count as production. A group's name never decides it.
 
 ## What production changes
 

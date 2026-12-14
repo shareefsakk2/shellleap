@@ -175,7 +175,7 @@ beforeEach(() => {
     stores['agent-registry'] = { enabled: true, paused: false, agents: [] };
     hosts = [
         { id: 'h-stg', label: 'staging', address: '10.0.0.5', username: 'tester' },
-        { id: 'h-prod', label: 'web-prod-01', address: '10.0.0.9', username: 'tester', groupId: 'g-prod' },
+        { id: 'h-prod', label: 'web-prod-01', address: '10.0.0.9', username: 'tester', groupId: 'g-prod', production: true },
         { id: 'h-never', label: 'vault-box', address: '10.0.0.7', username: 'tester', aiPolicy: 'never' },
     ];
     // A new agent each test, so the per-agent rate limit doesn't carry over

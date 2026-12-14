@@ -6,7 +6,6 @@ import { Plus, MoreHorizontal, Pencil, Trash2, FolderPlus, Search, Terminal as T
 import clsx from 'clsx';
 import { useHostStore, Host, hostTouched } from '@/stores/hostStore';
 
-const PROD_NAME = /\bprod(uction)?\b/i;
 import { useSessionStore, newSessionId, timeAgo } from '@/stores/sessionStore';
 import { useIdentityStore } from '@/stores/identityStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -137,20 +136,8 @@ export default function HostsPage() {
         const identity = h.identityId ? identities.find((i) => i.id === h.identityId) : null;
         const jump = h.jumpHostId ? hosts.find((x) => x.id === h.jumpHostId) : null;
         const forwards = (h.tunnels || []).length;
-        // Same rule as the main process (policy.ts isProduction): the host, or a group above it named prod/production
-        const production = (() => {
-            if (h.production) return true;
-            const seen = new Set<string>();
-            let gid = host.groupId;
-            while (gid && !seen.has(gid)) {
-                seen.add(gid);
-                const g: any = groups.find((x) => x.id === gid);
-                if (!g) return false;
-                if (PROD_NAME.test(g.name)) return true;
-                gid = g.parentId;
-            }
-            return false;
-        })();
+        // Same rule as the main process (policy.ts isProduction): only the host's own flag
+        const production = !!h.production;
         const lastOpened = (recent || []).find((r) => r.hostId === host.id)?.at;
         const meta = 'inline-flex items-center gap-1 min-w-0 shrink rounded-md bg-hover/70 px-1.5 py-0.5 text-[12px] text-muted whitespace-nowrap [&>svg]:shrink-0 [&>svg]:text-subtle';
         return (

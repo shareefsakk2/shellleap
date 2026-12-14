@@ -337,7 +337,7 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
                 <div className="flex items-start justify-between gap-6">
                     <div>
                         <div className="text-[13px] font-medium text-fg/85">Production</div>
-                        <div className="text-xs text-subtle mt-0.5">Nothing from this host goes to AI, and agents can’t use it, unless you choose otherwise below. Hosts in a group named “prod” or “production” count too.</div>
+                        <div className="text-xs text-subtle mt-0.5">Nothing from this host goes to AI, and agents can’t use it, unless you choose otherwise below.</div>
                     </div>
                     <Toggle label="Production" checked={!!formData.production} onChange={(v) => setFormData({ ...formData, production: v })} />
                 </div>
