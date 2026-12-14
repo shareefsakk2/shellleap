@@ -1,63 +1,43 @@
-# 🚀 ShellLeap Marketing & Backlink Strategy
+# ShellLeap: listings and links
 
-This document provides ready-to-use content and strategies to generate high-quality backlinks for [ShellLeap](https://shellleap.com/).
+Where ShellLeap is listed, and the facts to use when describing it.
 
-## 1. Submission Directories (High Authority Backlinks)
-Submit ShellLeap to these directories to boost domain authority and SEO.
+## Describing ShellLeap
 
-*   **[AlternativeTo](https://alternativeto.net/)**: Submit as a "Free, open-source alternative to Termius and PuTTY".
-*   **[Electron Apps](https://www.electronjs.org/apps)**: Submit a PR to the official Electron apps directory.
-*   **[Product Hunt](https://www.producthunt.com/)**: Schedule a launch.
-*   **[LibHunt](https://www.libhunt.com/)**: Submit the GitHub repository.
-*   **[Softpedia / FossHub]**: Submit the automated binaries.
+Use these facts, in plain words. Mention only features in a released version.
 
-## 2. Reddit / Community Posts
-*Note: Do not spam. Engage with the community.*
+- **What it is:** a free, open-source (GPL-3.0-or-later) SSH and SFTP client for Linux, Windows and macOS. The macOS build is for Apple silicon only.
+- **Hosts:** saved hosts in groups, a command palette to connect, tabs and split panes, a local terminal, snippets, and import from `~/.ssh/config`.
+- **Files:** a two-pane SFTP browser. Drag files between your computer and the server.
+- **Connections:** jump hosts; local, remote and SOCKS port forwarding; key files, the SSH agent, agent forwarding and one-time codes; host key checks.
+- **Storage:** no account and no sync. Hosts, passwords and keys sit in a local vault encrypted with AES-256-GCM under a master password. To move to another computer, use an encrypted backup file.
+- **AI:** optional and off by default. Use your own Anthropic or OpenAI-compatible key, or a local model (Ollama, LM Studio, llama.cpp). Secrets are taken out before anything is sent, and a "Local models only" switch is available.
+- **Agents:** ShellLeap runs a local MCP server, so agents such as Claude Code can use saved servers without getting passwords or keys.
+  - Access is set per agent and per server: Off, Read only, Ask before changes or Full control.
+  - Production servers are never offered.
+  - Every action goes in an activity log.
 
-### 📢 Title: "I built a modern, open-source alternative to Termius (native encryption, no cloud)"
+## Links
 
-**Body Text:**
-> Hey everyone! 👋
->
-> I've been working on **ShellLeap**, a modern SSH & SFTP client built with Electron and React. I was tired of subscription-based terminals that store my data in the cloud, so I built a **Zero-Knowledge** alternative.
->
-> **Key Features:**
-> *   🔒 **AES-256-GCM Vault**: Master password encryption (your keys never leave your device).
-> *   📂 **Full SFTP Support**: Drag & drop file transfers with a visual file manager.
-> *   🚀 **Cross-Platform**: Runs natively on Windows, macOS, and Linux.
-> *   🎨 **Beautiful UI**: Modern dark theme with seamless animations.
->
-> The source is on GitHub under the GPL v3. I'd love your feedback!
->
-> **Website & Download**: [https://shellleap.com/](https://shellleap.com/)
-> **GitHub**: [https://github.com/shareefsakk2/shellleap](https://github.com/shareefsakk2/shellleap)
+- Website: https://shellleap.com/
+- Docs: https://shellleap.com/docs/
+- Source and releases: https://github.com/shareefsakk2/shellleap
+- Comparison pages: [Termius](https://shellleap.com/termius-alternative/), [PuTTY and WinSCP](https://shellleap.com/putty-alternative/), [MCP server for SSH](https://shellleap.com/ssh-mcp-server/)
 
-**Target Subreddits:**
-*   `r/selfhosted`
-*   `r/linux`
-*   `r/opensource`
-*   `r/commandline`
-*   `r/sysadmin` (Check rules first)
+## Listings
 
-## 3. Hacker News (YC)
-**Title:** `Show HN: ShellLeap – open-source SSH/SFTP client with a local encrypted vault`
-**Link:** Link directly to the GitHub Repo (HN users prefer code over landing pages).
-**First Comment:** "OP here. Built this because I wanted a UI-rich SSH client without the monthly subscription..."
+| Where | Status |
+| --- | --- |
+| [awesome-mac](https://github.com/jaywcjlove/awesome-mac) | Listed |
+| [AlternativeTo](https://alternativeto.net/software/shellleap/) | Submitted, in review |
+| [awesome-terminals](https://github.com/cdleon/awesome-terminals) | Pull request open |
+| [open-source-mac-os-apps](https://github.com/serhii-londar/open-source-mac-os-apps) | Pull request open |
+| [winget](https://github.com/microsoft/winget-pkgs) | Pull request open |
+| [opensourcealternative.to](https://opensourcealternative.to/project/shellleap) | Submitted, in review |
 
-## 4. Twitter / X Launch Tweet
-> Finally releasing ShellLeap v0.1.0! 🚀
->
-> A modern, open-source SSH & SFTP client for Windows, Mac, and Linux.
->
-> 🔒 Zero-Knowledge Encryption
-> 📂 Visual SFTP File Manager
-> ⚡ Blazing Fast Terminal
->
-> No subscriptions. No cloud. Just your data.
->
-> Get it now: https://shellleap.com/
-> #opensource #linux #ssh #developer #electron
+## Rules for any post or listing
 
-## 5. GitHub SEO (Internal Backlinks)
-*   Ensure the repository "About" section links to the landing page.
-*   Add topics: `ssh-client`, `sftp-client`, `terminal-emulator`, `electron`, `react`.
+- Read the site's or list's own rules first, and follow their format.
+- No made-up ratings, reviews, testimonials or download numbers.
+- Don't ask anyone to upvote or star.
+- Write it in your own words, and answer questions yourself.
