@@ -1,3 +1,9 @@
+# ShellLeap 1.2.4
+
+## Fixed
+
+- **Agents see the real local file path in upload and download results.** Long paths were mistaken for keys and shown as `[REDACTED]`. Keys inside a path are still hidden.
+
 # ShellLeap 1.2.3
 
 ## New
