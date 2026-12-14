@@ -28,6 +28,8 @@ type Prompt =
           name?: string;
           instructions?: string;
           prompts: { prompt: string; echo: boolean }[];
+          /** An agent's connection is waiting on this login. */
+          agent?: string;
       };
 
 const reply = (requestId: string, answer: any) => window.electron.invoke('auth-prompt-reply', { requestId, answer });
@@ -182,6 +184,11 @@ export function AuthPrompts() {
                             : `${current.username}@${current.host} needs an answer to log in`}
                     </span>
                 </div>
+                {current.agent && (
+                    <p className="text-[13px] text-muted">
+                        {current.agent} needs this login to reach the server. What you type goes to the server only; the agent never sees it.
+                    </p>
+                )}
                 {current.instructions && <p className="text-[13px] text-muted whitespace-pre-wrap">{current.instructions}</p>}
                 {current.prompts.map((p, i) => (
                     <Field key={i} label={p.prompt.replace(/:\s*$/, '') || 'Response'}>

@@ -2,7 +2,7 @@ import { hostsForLogin } from '../ai/vault';
 import { redactTerminal } from '../ai/redact';
 import { destructiveReason, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE } from '../ai/commands';
 import { openTerminals, sshTarget, terminalBuffer, terminalWrite, localTypingRefusal, LOCAL_LABEL } from '../shells';
-import { Ctx, Tool, ToolRefused, str, int, bool, schema, approve, visible, effectiveTier, visibleHosts, requireTier, blocked, offerAccess, localHost, LOCAL_HOST_ID } from './toolkit';
+import { Ctx, Tool, ToolRefused, str, int, bool, schema, approve, visible, effectiveTier, visibleHosts, requireTier, blocked, offerAccess, offerHost, undecidedHost, localHost, LOCAL_HOST_ID } from './toolkit';
 import type { VaultHost } from '../ai/vault';
 
 /** The person's open terminals, as agents see and use them. */
@@ -45,6 +45,24 @@ export function agentShells(ctx: Ctx): AgentShell[] {
     return [...ssh, ...locals];
 }
 
+/**
+ * SSH tabs on servers the person hasn't decided on for this agent: listed by name so the agent
+ * can ask for one. Only when every saved host with that login is visible or undecided, so a
+ * tab on a server that's off or production stays hidden. Using one asks the person once.
+ */
+export function undecidedShells(ctx: Ctx): { id: string; host: VaultHost }[] {
+    const { hosts, all, groups } = visibleHosts(ctx.agent);
+    const seen = new Set(agentShells(ctx).map((x) => x.id));
+    return openTerminals()
+        .flatMap((t) => (t.kind === 'ssh' && !seen.has(t.ssh.id) ? [t.ssh] : []))
+        .flatMap((sh) => {
+            const logins = hostsForLogin(sh).filter((h) => all.some((x) => x.id === h.id));
+            const open = logins.filter((h) => undecidedHost(ctx.agent, h, groups));
+            if (!open.length || logins.some((h) => !open.includes(h) && !hosts.some((v) => v.id === h.id))) return [];
+            return [{ id: sh.id, host: open[0] }];
+        });
+}
+
 /** How a tab is named to agents: the server's name, or "This computer (tab N)". */
 export const shellName = (sh: AgentShell) => (sh.local ? `${LOCAL_LABEL} (tab ${sh.tab})` : sh.host.label);
 
@@ -53,8 +71,17 @@ export const shellName = (sh: AgentShell) => (sh.local ? `${LOCAL_LABEL} (tab ${
  * this agent asks them once (Keep off, Read only, Ask before changes) before anything else.
  */
 export async function shellFor(ctx: Ctx, id: unknown): Promise<AgentShell> {
-    const sh = agentShells(ctx).find((x) => x.id === id);
-    if (!sh) throw new ToolRefused('No such terminal. Call list_sessions.');
+    let sh = agentShells(ctx).find((x) => x.id === id);
+    if (!sh) {
+        // A tab on a server not decided yet: ask the person once, as naming the server would
+        const pending = undecidedShells(ctx).find((x) => x.id === id);
+        if (!pending || !(await offerHost(ctx, pending.host.id))) throw new ToolRefused(pending ? `The person didn’t allow ${ctx.agent.name} to use ${pending.host.label}.` : 'No such terminal. Call list_sessions.');
+        const again = blocked(ctx.agent.id);
+        if (!again.agent) throw new ToolRefused(again.why);
+        ctx.agent = again.agent;
+        sh = agentShells(ctx).find((x) => x.id === id);
+        if (!sh) throw new ToolRefused('No such terminal. Call list_sessions.');
+    }
     ctx.host = sh.host;
     if (sh.local && !ctx.agent.grants[LOCAL_HOST_ID]) {
         const allowed = await offerAccess(ctx, {

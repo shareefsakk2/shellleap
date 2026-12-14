@@ -61,6 +61,13 @@ mock('../services/agents/approvals', {
         onAsk();
         return answer;
     },
+    askWhy: async (o: any) => {
+        asked++;
+        asks.push(o);
+        onAsk();
+        return answer ? 'allowed' : 'denied';
+    },
+    ANSWER_MESSAGE: { denied: 'The person using ShellLeap clicked Deny.', 'no-answer': 'Nobody answered.', busy: 'Busy.', 'no-window': 'No window.', 'too-big': 'Too big.', cancelled: 'Cancelled.', 'recently-denied': 'Recently denied.' },
     visible: (s: string) => s,
     forgetApprovals: () => {},
     choose: async () => (chosen++, pick),
@@ -210,6 +217,9 @@ test('production hosts are hidden until allowed, and still need the data policy'
 test('an undecided server is listed by name only; using it asks once and the answer is saved', async () => {
     update((r) => delete r.agents.find((a) => a.id === agentId)!.grants['h-stg']);
     assert.deepEqual(JSON.parse((await call('list_hosts')).text), [{ id: 'h-stg', label: 'staging', access: 'not decided' }]);
+    // Its open tab is listed too, marked not decided
+    const sessions = JSON.parse((await call('list_sessions')).text);
+    assert.deepEqual(sessions.undecided_terminals, [{ session_id: 'tab-1', host: 'staging', host_id: 'h-stg', access: 'not decided' }]);
     // No answer (timeout, no window): refused, nothing saved
     let r = await call('read_file', { host: 'staging', path: 'app.log' });
     assert.equal(r.isError, true);

@@ -78,29 +78,51 @@ export function forgetApprovals(prefix = '') {
     for (const k of [...remembered.keys()]) if (k.startsWith(prefix)) remembered.delete(k);
 }
 
+/**
+ * How a question ended. Only 'allowed' lets anything happen; the rest tell the agent why
+ * not, so "nobody was there" isn't mistaken for "the person said no".
+ */
+export type Answer = 'allowed' | 'denied' | 'recently-denied' | 'no-answer' | 'busy' | 'no-window' | 'too-big' | 'cancelled';
+
+/** What to tell the agent for each answer that isn't 'allowed'. */
+export const ANSWER_MESSAGE: Record<Exclude<Answer, 'allowed'>, string> = {
+    denied: 'The person using ShellLeap clicked Deny.',
+    'recently-denied': 'The person denied this same request less than a minute ago, so it wasn’t asked again. Ask them in chat before retrying.',
+    'no-answer': 'Nobody answered the ShellLeap window within 2 minutes; the person may be away. Nothing was done. Try again later, or ask them in chat.',
+    busy: 'Too many questions are already waiting for the person in ShellLeap, so this one wasn’t shown. Wait for them to answer, then try again.',
+    'no-window': 'ShellLeap’s window isn’t open, so the person couldn’t be asked. Ask them to open ShellLeap, then try again.',
+    'too-big': 'This is too long to show the person in one window. Split it up.',
+    cancelled: 'Cancelled.',
+};
+
 /** True only when the person clicked the allow button. No window, a timeout or closing all deny. */
 export function ask(q: Question): Promise<boolean> {
+    return askWhy(q).then((a) => a === 'allowed');
+}
+
+/** Like ask, but says how the question ended. */
+export function askWhy(q: Question): Promise<Answer> {
     if (q.remember) {
         const until = remembered.get(q.key);
-        if (until && until > Date.now()) return Promise.resolve(true);
+        if (until && until > Date.now()) return Promise.resolve('allowed');
         remembered.delete(q.key);
     }
-    if (q.signal?.aborted) return Promise.resolve(false);
+    if (q.signal?.aborted) return Promise.resolve('cancelled');
     const denied = recentDenials.get(q.key);
-    if (denied && Date.now() - denied < 60_000) return Promise.resolve(false);
-    if (waiting >= MAX_WAITING) return Promise.resolve(false);
+    if (denied && Date.now() - denied < 60_000) return Promise.resolve('recently-denied');
+    if (waiting >= MAX_WAITING) return Promise.resolve('busy');
     waiting++;
-    const run = async () => {
+    const run = async (): Promise<Answer> => {
         waiting--;
         // Backstop: a window taller than the screen hides its end and its buttons
-        if (!fitsOnScreen(q.message, q.detail)) return false;
+        if (!fitsOnScreen(q.message, q.detail)) return 'too-big';
         const gap = lastClosed + GAP_MS - Date.now();
         if (gap > 0) await delay(gap);
         const win = mainWindow();
-        if (!win) return false;
+        if (!win) return 'no-window';
         if (win.isMinimized()) win.restore();
         win.flashFrame(true);
-        if (q.signal?.aborted) return false;
+        if (q.signal?.aborted) return 'cancelled';
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
         const onAbort = () => ctl.abort();
@@ -117,14 +139,18 @@ export function ask(q: Question): Promise<boolean> {
                 noLink: true,
                 signal: ctl.signal,
             });
-            if (q.signal?.aborted) return false;
+            if (q.signal?.aborted) return 'cancelled';
+            // The 2-minute timer closed it: no one answered, which isn't a Deny
+            if (ctl.signal.aborted) return 'no-answer';
             const ok = res.response === 1 || (!!q.remember && res.response === 2);
             if (q.remember && res.response === 2) remembered.set(q.key, Date.now() + REMEMBER_MS);
             if (!ok) recentDenials.set(q.key, Date.now());
-            return ok;
+            return ok ? 'allowed' : 'denied';
         } catch (e) {
+            if (q.signal?.aborted) return 'cancelled';
+            if (ctl.signal.aborted) return 'no-answer';
             console.warn('[Agents] Approval dialog failed, treating it as denied:', (e as Error)?.message);
-            return false;
+            return 'no-window';
         } finally {
             clearTimeout(timer);
             lastClosed = Date.now();

@@ -6,9 +6,9 @@ import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerAccess, LOCAL_HOST_ID } from './toolkit';
+import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerAccess, offerHost, undecidedHost, LOCAL_HOST_ID } from './toolkit';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
-import { shellName } from './terminalTools';
+import { shellName, undecidedShells } from './terminalTools';
 
 /** What the person chose for this agent on this computer's terminals. */
 function localAccess(agent: Ctx['agent']): string {
@@ -148,7 +148,7 @@ const TOOLS: Tool[] = [
     {
         name: 'list_sessions',
         title: 'List my sessions',
-        description: 'This agent’s open log streams and port forwards, and the person’s open terminal tabs (for read_terminal and send_to_terminal): SSH tabs on hosts it can see, and local tabs on this computer, named "This computer (tab N)", unless the person turned this computer off for this agent. The first use of a local tab asks the person once.',
+        description: 'This agent’s open log streams and port forwards, and the person’s open terminal tabs (for read_terminal and send_to_terminal): SSH tabs on hosts it can see, and local tabs on this computer, named "This computer (tab N)", unless the person turned this computer off for this agent. The first use of a local tab asks the person once. `undecided_terminals` are tabs on servers the person hasn’t decided on; using one asks them once.',
         tier: 0,
         hostScoped: false,
         input: schema({}),
@@ -160,6 +160,8 @@ const TOOLS: Tool[] = [
                     ? { session_id: t.id, host: shellName(t), host_id: t.host.id, local: true, access: localAccess(ctx.agent) }
                     : { session_id: t.id, host: t.host.label, host_id: t.host.id }
             ),
+            // Tabs on servers not decided yet: named, so the agent can ask; using one asks once
+            undecided_terminals: undecidedShells(ctx).map((t) => ({ session_id: t.id, host: t.host.label, host_id: t.host.id, access: 'not decided' })),
         }),
     },
 
@@ -414,35 +416,6 @@ function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count:
     if (Array.isArray(v)) return v.map((x) => redactDeep(x, secrets, count));
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x, secrets, count)]));
     return v;
-}
-
-/**
- * A saved server the person hasn't decided on for this agent, named in a call: ask them
- * once in a native window and save the answer. Production servers and servers that don't
- * send data to cloud AI are never offered; they're set in Settings. True when allowed.
- */
-/** A server offerHost would ask about: no answer saved yet, not production, data allowed to cloud AI. */
-function undecidedHost(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): boolean {
-    return !agent.grants[h.id] && !isProduction(h, groups) && dataPolicy(h, groups) === 'allow';
-}
-
-async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
-    if (typeof ref !== 'string' || !ref.trim()) return false;
-    const { hosts, groups } = hostsAndGroups();
-    const found = hosts.filter((h) => h.id !== LOCAL_HOST_ID && (h.id === ref || h.label === ref));
-    if (found.length !== 1) return false;
-    const h = found[0];
-    if (!undecidedHost(ctx.agent, h, groups)) return false;
-    return offerAccess(ctx, {
-        id: h.id,
-        label: h.label,
-        message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
-        detail:
-            'Keep off: it can’t see or use this server.\n\n' +
-            'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
-            'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
-            'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
-    });
 }
 
 export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {

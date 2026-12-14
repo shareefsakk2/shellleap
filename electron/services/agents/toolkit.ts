@@ -6,7 +6,7 @@ import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
 import { AgentRecord, registry, GrantTier, grantFor, update } from './registry';
-import { ask, choose, fitsOnScreen, visible } from './approvals';
+import { ask, askWhy, ANSWER_MESSAGE, choose, fitsOnScreen, visible } from './approvals';
 import { LOCAL_LABEL } from '../shells';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
@@ -193,7 +193,7 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
         return;
     }
     const hash = crypto.createHash('sha256').update(c.what).digest('hex').slice(0, 32);
-    const ok = await ask({
+    const answer = await askWhy({
         key: `act:${ctx.agent.id}:${host.id}:${hash}`,
         title: c.danger ? 'Agent wants to make a destructive change' : 'Agent wants to make a change',
         message: c.message,
@@ -203,8 +203,8 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
         signal: ctx.signal,
         remember: c.remember && !c.danger ? { label: 'Allow for 15 minutes' } : undefined,
     });
-    audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: ok ? 'approved' : 'denied' });
-    if (!ok) throw new ToolRefused('The person using ShellLeap didn’t allow this.');
+    audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: answer === 'allowed' ? 'approved' : 'denied', reason: answer === 'allowed' ? undefined : answer });
+    if (answer !== 'allowed') throw new ToolRefused(ANSWER_MESSAGE[answer]);
     if (isVaultUnlocked()) ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
     const again = blocked(ctx.agent.id);
     if (!again.agent) throw new ToolRefused(again.why);
@@ -214,3 +214,32 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
 }
 
 export { visible };
+
+/** A server offerHost would ask about: no answer saved yet, not production, data allowed to cloud AI. */
+export function undecidedHost(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): boolean {
+    return !agent.grants[h.id] && !isProduction(h, groups) && dataPolicy(h, groups) === 'allow';
+}
+
+/**
+ * A saved server the person hasn't decided on for this agent, named in a call: ask them
+ * once in a native window and save the answer. Production servers and servers that don't
+ * send data to cloud AI are never offered; they're set in Settings. True when allowed.
+ */
+export async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
+    if (typeof ref !== 'string' || !ref.trim()) return false;
+    const { hosts, groups } = hostsAndGroups();
+    const found = hosts.filter((h) => h.id !== LOCAL_HOST_ID && (h.id === ref || h.label === ref));
+    if (found.length !== 1) return false;
+    const h = found[0];
+    if (!undecidedHost(ctx.agent, h, groups)) return false;
+    return offerAccess(ctx, {
+        id: h.id,
+        label: h.label,
+        message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
+        detail:
+            'Keep off: it can’t see or use this server.\n\n' +
+            'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
+            'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
+            'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
+    });
+}

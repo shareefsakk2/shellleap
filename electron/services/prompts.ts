@@ -20,6 +20,8 @@ export interface KeyboardQuestion {
     name?: string;
     instructions?: string;
     prompts: { prompt: string; echo: boolean }[];
+    /** Set when an agent's connection needs the login: shown so the person knows who asked. */
+    agent?: string;
 }
 
 export interface Prompter {

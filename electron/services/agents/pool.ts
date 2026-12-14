@@ -3,14 +3,16 @@ import { openChain, connectClient, describeError, ConnectContext, DEFAULT_TIMING
 import type { Prompter } from '../prompts';
 import { onVaultLock } from '../storage';
 import { buildTarget, findHost } from '../ai/vault';
-import { ask } from './approvals';
+import { BrowserWindow } from 'electron';
+import { askWhy, ANSWER_MESSAGE, Answer } from './approvals';
+import { rendererPrompter, cancelPrompts } from '../prompts';
 import { registry } from './registry';
 
 /**
  * SSH connections used only for agent work: one per agent and host, separate from the
  * person's own tabs, closed when idle, on lock, on Stop all and on revoke. A new server
- * key is shown to the person in a native window (main process, so no page can answer it);
- * a changed key, or a login that needs typing, fails instead.
+ * key or a login that needs typing is asked of the person (see agentPrompter); a changed
+ * key always fails.
  */
 
 const IDLE_MS = 5 * 60_000;
@@ -38,40 +40,61 @@ export function onPoolChange(fn: () => void) {
 const changed = () => listeners.forEach((fn) => fn());
 
 /**
- * New server keys: ask the person, who sees the fingerprint and trusts it or not.
- * Changed keys are never accepted here (the verifier refuses them whatever the answer).
- * Typed logins fail with a message the agent can pass on.
+ * Questions mid-login go to the person, never the agent. A new server key is shown in a
+ * native window with its fingerprint; a changed key is never accepted (the verifier refuses
+ * it whatever the answer). Passwords and one-time codes are asked in ShellLeap's login
+ * prompt; what the person types goes to the server only. `why` keeps how a question
+ * ended, so the agent hears "nobody answered" rather than a guess.
  */
-function agentPrompter(agentId: string, hostId: string): Prompter {
+function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }): Prompter {
+    const agentName = () => registry().agents.find((a) => a.id === agentId)?.name || 'An agent';
     return {
         hostKey: async (q) => {
             if (q.status !== 'new') return false;
-            const agent = registry().agents.find((a) => a.id === agentId);
             // A jump host's key comes through here too: name the saved host only when it's that one
             const saved = findHost(hostId);
             const label = saved && String(saved.address).toLowerCase() === q.host.toLowerCase() ? saved.label : q.host;
             const where = q.port === 22 ? q.host : `${q.host}:${q.port}`;
-            return ask({
+            why.answer = await askWhy({
                 key: `hostkey:${agentId}:${where}:${q.fingerprint}`,
                 title: 'Trust this server?',
-                message: `${agent?.name || 'An agent'} wants to connect to ${label === q.host ? where : `${label} (${where})`}, and ShellLeap hasn't seen this server's key before.`,
+                message: `${agentName()} wants to connect to ${label === q.host ? where : `${label} (${where})`}, and ShellLeap hasn't seen this server's key before.`,
                 detail: `${q.keyType} key fingerprint:\n${q.fingerprint}\n\nTrust it only if this is the server you expect. If you're unsure, compare it with the fingerprint on the server (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub). ShellLeap remembers the key for your own connections too.`,
                 allowLabel: 'Trust and connect',
             });
+            return why.answer === 'allowed';
         },
-        keyboard: async () => null,
+        keyboard: async (q) => {
+            const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible());
+            if (!win) {
+                why.answer = 'no-window';
+                return null;
+            }
+            if (win.isMinimized()) win.restore();
+            win.flashFrame(true);
+            const session = `agent:${agentId}:${hostId}:${Date.now()}`;
+            let timedOut = false;
+            const timer = setTimeout(() => ((timedOut = true), cancelPrompts(session)), LOGIN_PROMPT_MS);
+            try {
+                const answers = await rendererPrompter(win.webContents, session).keyboard({ ...q, agent: agentName() });
+                why.answer = answers ? 'allowed' : timedOut ? 'no-answer' : 'denied';
+                return answers;
+            } finally {
+                clearTimeout(timer);
+                if (!win.isDestroyed()) win.flashFrame(false);
+            }
+        },
     };
 }
 
-function hasSavedLogin(t: Target): boolean {
-    return !!(t.password || t.privateKey || t.useAgent) && (!t.jumpHost || hasSavedLogin(t.jumpHost));
-}
+/** How long a login prompt waits for the person before the agent's call gives up. */
+const LOGIN_PROMPT_MS = 2 * 60_000;
 
 async function open(agentId: string, hostId: string): Promise<Conn> {
     const target = buildTarget(hostId, true);
-    if (!hasSavedLogin(target)) throw new Error('This host has no saved login. Agents only use saved logins; add one (or an agent login) in the host’s settings.');
     const ctx: ConnectContext = {};
-    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: agentPrompter(agentId, hostId), ctx, noCache: true };
+    const why: { answer?: Answer } = {};
+    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: agentPrompter(agentId, hostId, why), ctx, noCache: true };
     let chain: { sock?: any; jumps: Client[] } = { jumps: [] };
     try {
         chain = await openChain(target, base);
@@ -86,8 +109,12 @@ async function open(agentId: string, hostId: string): Promise<Conn> {
     } catch (e: any) {
         chain.jumps.forEach((j) => j.end());
         let msg = describeError(e, ctx);
-        if (/not trusted/.test(msg)) msg = 'The person didn’t trust this server’s key (or didn’t answer in time). Ask them to check it, then try again.';
-        if (/cancelled/i.test(msg)) msg = 'This login needs someone to type a password or code, which agents can’t do. Save a login for the host first.';
+        if (/not trusted|cancelled/i.test(msg)) {
+            const what = /not trusted/.test(msg) ? 'trust this server’s key' : 'log in (password or one-time code)';
+            msg = why.answer && why.answer !== 'allowed' && why.answer !== 'denied'
+                ? `ShellLeap needed the person to ${what}. ${ANSWER_MESSAGE[why.answer]}`
+                : `The person was asked to ${what} in ShellLeap and declined. Ask them in chat before retrying.`;
+        }
         throw new Error(msg);
     }
 }
