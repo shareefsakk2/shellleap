@@ -47,8 +47,11 @@
     <p class="lede">On Windows, many people keep PuTTY open for the terminal and WinSCP for files. ShellLeap is a free, open-source SSH client that does both in one window, with your servers saved as hosts, and it runs the same way on Linux and on Apple silicon Macs.</p>
 
     <figure class="shot">
-      <img src="/media/shellleap-ssh-sftp-client-1040.webp" width="1040" height="670" decoding="async"
+      <picture>
+        <source media="(max-width: 640px)" srcset="/media/shellleap-ssh-sftp-client-mobile-760.webp 760w, /media/shellleap-ssh-sftp-client-mobile.webp 1260w" sizes="94vw" width="1260" height="1120">
+        <img fetchpriority="high" src="/media/shellleap-ssh-sftp-client-1040.webp" srcset="/media/shellleap-ssh-sftp-client-1040.webp 1040w, /media/shellleap-ssh-sftp-client.webp 2080w" sizes="(min-width: 1276px) 1180px, 94vw" width="1040" height="670" decoding="async"
         alt="ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server's /srv/app folder, with a terminal on the same server split below it listing the folder and its sizes.">
+      </picture>
     </figure>
 
     <h2>Terminal and files in one app</h2>

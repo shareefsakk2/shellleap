@@ -47,8 +47,11 @@
     <p class="lede">ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Like Termius, it keeps your servers as saved hosts in groups and opens them in tabs. Unlike Termius, there is no account to make, no plan to pick, and the source code is open under the GNU GPL v3.</p>
 
     <figure class="shot">
-      <img src="/media/shellleap-hosts-groups.webp" width="1400" height="1076" decoding="async"
+      <picture>
+        <source media="(max-width: 640px)" srcset="/media/shellleap-hosts-groups-mobile.webp" width="800" height="1000">
+        <img fetchpriority="high" src="/media/shellleap-hosts-groups.webp" width="1400" height="1076" decoding="async"
         alt="The Hosts page: a Staging group with web-01, connected with two tabs open, and worker-01, then a Production group with prod-db and api-1, each marked Production. Each card shows the user and address, the saved login and SSH and SFTP buttons.">
+      </picture>
     </figure>
 
     <h2>Where the two differ</h2>
