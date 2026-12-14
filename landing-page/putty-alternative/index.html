@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A PuTTY and WinSCP Alternative for Mac, Linux and Windows | ShellLeap</title>
+  <meta name="description"
+    content="ShellLeap puts an SSH terminal and an SFTP file browser in one free, open-source app, with tabs, saved hosts and OpenSSH keys. A PuTTY and WinSCP alternative that also runs on Mac and Linux.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://shellleap.com/putty-alternative/" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ShellLeap">
+  <meta property="og:url" content="https://shellleap.com/putty-alternative/">
+  <meta property="og:title" content="A PuTTY and WinSCP alternative for Mac, Linux and Windows">
+  <meta property="og:description"
+    content="An SSH terminal and an SFTP file browser in one free, open-source app, with tabs and saved hosts.">
+  <meta property="og:image" content="https://shellleap.com/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top wrap">
+    <a class="brand" href="/" aria-label="ShellLeap home">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span>ShellLeap</span>
+    </a>
+    <nav aria-label="Site">
+      <a href="/#features" class="nav-wide">Features</a>
+      <a href="/docs/">Docs</a>
+      <a href="https://github.com/shareefsakk2/shellleap" class="nav-source">Source</a>
+      <a href="/#download" class="nav-download">Download</a>
+    </nav>
+  </header>
+
+  <main id="main" class="page wrap">
+    <h1>A PuTTY and WinSCP alternative for Mac, Linux and Windows</h1>
+    <p class="lede">On Windows, many people keep PuTTY open for the terminal and WinSCP for files. ShellLeap is a free, open-source SSH client that does both in one window, with your servers saved as hosts, and it runs the same way on Linux and on Apple silicon Macs.</p>
+
+    <figure class="shot">
+      <img src="/media/shellleap-ssh-sftp-client-1040.webp" width="1040" height="670" decoding="async"
+        alt="ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server's /srv/app folder, with a terminal on the same server split below it listing the folder and its sizes.">
+    </figure>
+
+    <h2>Terminal and files in one app</h2>
+    <p>Each saved host opens as an SSH terminal or as an SFTP tab. The SFTP tab shows your own folders on the left and the server on the right; drag a file across to upload or download it, and split the tab to get a terminal on the same server below. Tabs can be dragged into order, duplicated, or reopened as SFTP.</p>
+    <p>ShellLeap uses OpenSSH key files, passphrases and your SSH agent as they are, and it can import hosts from your <code>~/.ssh/config</code>. Jump hosts, agent forwarding, one-time codes, and local, remote and SOCKS port forwarding are all set per host.</p>
+
+    <h2>How it compares</h2>
+    <div class="table-scroll">
+      <table class="compare">
+        <caption>ShellLeap, PuTTY and WinSCP, as of December 2026</caption>
+        <thead>
+          <tr><th scope="col"></th><th scope="col">ShellLeap</th><th scope="col">PuTTY</th><th scope="col">WinSCP</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Licence</th><td data-label="ShellLeap">GPL v3, free</td><td data-label="PuTTY">MIT, free</td><td data-label="WinSCP">GPL v3, free</td></tr>
+          <tr><th scope="row">Systems</th><td data-label="ShellLeap">Linux, Windows, Apple silicon Macs</td><td data-label="PuTTY">Windows; Unix from source or distribution packages; no official Mac build</td><td data-label="WinSCP">Windows</td></tr>
+          <tr><th scope="row">SSH terminal</th><td data-label="ShellLeap">Yes, with tabs and split panes</td><td data-label="PuTTY">Yes, one window per session</td><td data-label="WinSCP">Opens PuTTY for a terminal</td></tr>
+          <tr><th scope="row">File browser</th><td data-label="ShellLeap">Two-pane SFTP</td><td data-label="PuTTY">Command-line psftp and pscp</td><td data-label="WinSCP">Two-pane SFTP, SCP, FTP, S3 and WebDAV</td></tr>
+          <tr><th scope="row">Port forwarding</th><td data-label="ShellLeap">Local, remote and SOCKS</td><td data-label="PuTTY">Yes</td><td data-label="WinSCP">Only for its own connection</td></tr>
+          <tr><th scope="row">Saved logins</th><td data-label="ShellLeap">Encrypted vault with a master password</td><td data-label="PuTTY">Saved sessions; keys in .ppk files</td><td data-label="WinSCP">Saved sites, with an optional master password</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">From the <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/faq.html">PuTTY FAQ</a> and <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/">wishlist</a>, and the <a href="https://winscp.net/eng/docs/">WinSCP documentation</a>.</p>
+
+    <h2>Your logins, kept on your computer</h2>
+    <p>Hosts, passwords and private keys are encrypted with AES-256-GCM under one master password. Your system keychain can remember it, so most computers ask only once. There is no account and nothing is synced; an encrypted backup file moves everything to another computer. Each server's host key is confirmed once, and you are warned before anything is sent if it changes.</p>
+
+    <h2>When to keep PuTTY or WinSCP</h2>
+    <ul>
+      <li>Keep PuTTY for serial consoles and Telnet. ShellLeap only speaks SSH.</li>
+      <li>Keep WinSCP for FTP, FTPS, S3 or WebDAV, and for its scripting and .NET automation. ShellLeap's file browser is SFTP only.</li>
+      <li>PuTTY is a few megabytes; ShellLeap is an Electron app and much larger.</li>
+      <li>The Mac build is for Apple silicon only and isn't notarized by Apple, so macOS asks you to allow it the first time you open it.</li>
+    </ul>
+
+    <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/getting-started/install/">Install guide</a></p>
+
+    <div class="related">
+      <p>Also compare: <a href="/termius-alternative/">ShellLeap as a Termius alternative</a>. Or read how <a href="/ssh-mcp-server/">agents use your servers without your keys</a>.</p>
+    </div>
+  </main>
+
+  <footer class="wrap foot">
+    <p>ShellLeap is free and open source under the <a href="https://github.com/shareefsakk2/shellleap/blob/master/LICENSE">GNU GPL v3</a>.</p>
+    <ul>
+      <li><a href="/docs/">Docs</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap">Source code</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/issues">Report a problem</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/releases">All releases</a></li>
+    </ul>
+  </footer>
+
+  <!-- Cloudflare Web Analytics: cookieless page-view counts -->
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "029eb5d0f78c45d09b483f2029e9169d"}'></script>
+</body>
+
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>An Open-Source Termius Alternative, With No Account | ShellLeap</title>
+  <meta name="description"
+    content="ShellLeap is a free, open-source (GPL v3) alternative to Termius for Linux, Windows and macOS: saved hosts, SFTP and port forwarding with no account, and keys that stay on your computer.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://shellleap.com/termius-alternative/" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ShellLeap">
+  <meta property="og:url" content="https://shellleap.com/termius-alternative/">
+  <meta property="og:title" content="An open-source Termius alternative, with no account">
+  <meta property="og:description"
+    content="Saved hosts, SFTP and port forwarding with no account or subscription. Free and open source (GPL v3).">
+  <meta property="og:image" content="https://shellleap.com/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top wrap">
+    <a class="brand" href="/" aria-label="ShellLeap home">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span>ShellLeap</span>
+    </a>
+    <nav aria-label="Site">
+      <a href="/#features" class="nav-wide">Features</a>
+      <a href="/docs/">Docs</a>
+      <a href="https://github.com/shareefsakk2/shellleap" class="nav-source">Source</a>
+      <a href="/#download" class="nav-download">Download</a>
+    </nav>
+  </header>
+
+  <main id="main" class="page wrap">
+    <h1>An open-source Termius alternative, with no account</h1>
+    <p class="lede">ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Like Termius, it keeps your servers as saved hosts in groups and opens them in tabs. Unlike Termius, there is no account to make, no plan to pick, and the source code is open under the GNU GPL v3.</p>
+
+    <figure class="shot">
+      <img src="/media/shellleap-hosts-groups.webp" width="1400" height="1076" decoding="async"
+        alt="The Hosts page: a Staging group with web-01, connected with two tabs open, and worker-01, then a Production group with prod-db and api-1, each marked Production. Each card shows the user and address, the saved login and SSH and SFTP buttons.">
+    </figure>
+
+    <h2>Where the two differ</h2>
+    <div class="table-scroll">
+      <table class="compare">
+        <caption>ShellLeap and Termius, as of December 2026</caption>
+        <thead>
+          <tr><th scope="col"></th><th scope="col">ShellLeap</th><th scope="col">Termius</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Price</th><td data-label="ShellLeap">Free, every feature</td><td data-label="Termius">Free Starter plan; sync and the cloud vault are in paid plans</td></tr>
+          <tr><th scope="row">Source code</th><td data-label="ShellLeap">Open source (GPL v3)</td><td data-label="Termius">Closed source</td></tr>
+          <tr><th scope="row">Account</th><td data-label="ShellLeap">None</td><td data-label="Termius">Sync and the cloud vault use a Termius account</td></tr>
+          <tr><th scope="row">Where hosts and keys live</th><td data-label="ShellLeap">An encrypted vault on your computer only</td><td data-label="Termius">A local vault, or a synced cloud vault on paid plans</td></tr>
+          <tr><th scope="row">SFTP and port forwarding</th><td data-label="ShellLeap">Yes</td><td data-label="Termius">Yes, on the free plan too</td></tr>
+          <tr><th scope="row">Systems</th><td data-label="ShellLeap">Linux, Windows, Apple silicon Macs</td><td data-label="Termius">Linux, Windows, macOS, iOS, Android</td></tr>
+          <tr><th scope="row">AI</th><td data-label="ShellLeap">Optional, off by default; your own API key or a model on your computer</td><td data-label="Termius">AI autocomplete, through Termius</td></tr>
+          <tr><th scope="row">Coding agents (MCP)</th><td data-label="ShellLeap">Agents such as Claude Code use your servers through ShellLeap, without your keys</td><td data-label="Termius">Not that we could find</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Termius details come from its <a href="https://termius.com/pricing">pricing page</a> and <a href="https://docs.termius.com/">documentation</a>. Plans change; check there before you decide.</p>
+
+    <h2>What you keep from Termius</h2>
+    <p>The way of working is familiar. Hosts sit in groups, each with its own colour tag, and the command palette (Ctrl+Shift+P) connects to one when you type a few letters of its name. Terminals open in tabs and split panes, and an SFTP tab puts your own folders next to the server's so you can drag files across. Jump hosts, and local, remote and SOCKS port forwarding, are set per host.</p>
+    <p>To move your servers over, ShellLeap can read your <code>~/.ssh/config</code> and list every host in it; you pick the ones you want. It uses your OpenSSH key files and your SSH agent as they are.</p>
+
+    <h2>What changes</h2>
+    <ul>
+      <li><strong>Nothing leaves your computer.</strong> Hosts, passwords and private keys are encrypted with AES-256-GCM under a master password you choose. There is no ShellLeap server, so there is nothing to sign in to.</li>
+      <li><strong>No sync, by design.</strong> To move to another computer, export an encrypted backup file and import it there.</li>
+      <li><strong>AI is yours to switch on.</strong> AI commands, chat and tasks use your own Anthropic or OpenAI-compatible key, or a model running on your computer with Ollama, LM Studio or llama.cpp. Saved passwords, keys and common token formats are taken out before anything is sent.</li>
+      <li><strong>Agents without keys.</strong> ShellLeap runs an <a href="/ssh-mcp-server/">MCP server on your computer</a>, so Claude Code or another agent can work on your servers at the access level you set for each one, while ShellLeap keeps the keys.</li>
+    </ul>
+
+    <h2>When Termius is the better choice</h2>
+    <p>Stay with Termius if you need SSH on your phone or tablet, if you want hosts to sync between devices on their own, or if your team shares a vault. ShellLeap has none of those. Its Mac build runs on Apple silicon only and isn't notarized by Apple, so macOS asks you to allow it the first time you open it.</p>
+
+    <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/getting-started/install/">Install guide</a></p>
+
+    <div class="related">
+      <p>Also compare: <a href="/putty-alternative/">ShellLeap as a PuTTY and WinSCP alternative</a>.</p>
+    </div>
+  </main>
+
+  <footer class="wrap foot">
+    <p>ShellLeap is free and open source under the <a href="https://github.com/shareefsakk2/shellleap/blob/master/LICENSE">GNU GPL v3</a>.</p>
+    <ul>
+      <li><a href="/docs/">Docs</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap">Source code</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/issues">Report a problem</a></li>
+      <li><a href="https://github.com/shareefsakk2/shellleap/releases">All releases</a></li>
+    </ul>
+  </footer>
+
+  <!-- Cloudflare Web Analytics: cookieless page-view counts -->
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "029eb5d0f78c45d09b483f2029e9169d"}'></script>
+</body>
+
+</html>

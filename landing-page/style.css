@@ -801,3 +801,128 @@ main {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* Comparison and topic pages */
+
+.page {
+  padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(3rem, 6vw, 5rem);
+}
+
+.page > * {
+  max-width: 46rem;
+}
+
+.page h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(2.1rem, 4.6vw, 3.25rem);
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.page h2 {
+  margin: 2.75rem 0 0.75rem;
+  font-size: clamp(1.4rem, 2.4vw, 1.75rem);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.page p,
+.page li {
+  font-size: 1.1rem;
+  line-height: 1.6;
+}
+
+.page ul {
+  padding-left: 1.25rem;
+}
+
+.page li + li {
+  margin-top: 0.5rem;
+}
+
+.page .shot {
+  max-width: none;
+  margin-block: 2rem;
+}
+
+.page .note {
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.table-scroll {
+  max-width: none;
+  overflow-x: auto;
+  margin-block: 1.5rem;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.compare caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: 0.6rem;
+}
+
+.compare th,
+.compare td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.75rem 1rem 0.75rem 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.45;
+}
+
+.compare thead th {
+  border-top: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.compare tbody th {
+  font-weight: 700;
+  width: 30%;
+}
+
+.related {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+/* On phones each row becomes a small card: the row name, then one line per product */
+@media (max-width: 640px) {
+  .compare thead {
+    display: none;
+  }
+
+  .compare tr,
+  .compare tbody th,
+  .compare td {
+    display: block;
+    width: auto;
+  }
+
+  .compare tr {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .compare tbody th,
+  .compare td {
+    border: 0;
+    padding: 0.15rem 0;
+  }
+
+  .compare td[data-label]:not([data-label=""])::before {
+    content: attr(data-label) ": ";
+    font-weight: 700;
+  }
+}
