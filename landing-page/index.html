@@ -142,7 +142,7 @@
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="902"
-            poster="/media/shellleap-command-palette-connect-poster.webp"
+            data-poster="/media/shellleap-command-palette-connect-poster.webp"
             data-phone-poster="/media/shellleap-command-palette-connect-mobile-poster.webp" data-phone-size="900 750"
             aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web leaves web-01 as the match. Enter opens an SSH tab that connects at once, and uptime runs on the server.">
             <source media="(max-width: 640px)" src="/media/shellleap-command-palette-connect-mobile.mp4" type="video/mp4">
@@ -164,7 +164,7 @@
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="1144"
-            poster="/media/shellleap-sftp-drag-upload-poster.webp"
+            data-poster="/media/shellleap-sftp-drag-upload-poster.webp"
             data-phone-poster="/media/shellleap-sftp-drag-upload-mobile-poster.webp" data-phone-size="900 636"
             aria-label="Recording: in an SFTP tab for web-01, the pointer drags app-1.9.0.tar.gz from the local Downloads folder onto the server pane. The pane is outlined with the label Drop to upload to /srv/app, the transfer finishes, and the file appears in the server's folder.">
             <source media="(max-width: 640px)" src="/media/shellleap-sftp-drag-upload-mobile.mp4" type="video/mp4">
@@ -206,7 +206,7 @@
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="902"
-            poster="/media/shellleap-ai-command-bar-poster.webp"
+            data-poster="/media/shellleap-ai-command-bar-poster.webp"
             data-phone-poster="/media/shellleap-ai-command-bar-mobile-poster.webp" data-phone-size="900 750"
             aria-label="Recording: in a terminal on web-01, Ctrl+I opens the AI input at the bottom. Typing show the 5 biggest folders in /var puts the command du -sh /var/* 2&gt;/dev/null | sort -hr | head -5 at the prompt without running it. Enter runs it and the five folders are listed, /var/log first.">
             <source media="(max-width: 640px)" src="/media/shellleap-ai-command-bar-mobile.mp4" type="video/mp4">
@@ -229,7 +229,7 @@
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="902"
-            poster="/media/shellleap-ai-task-poster.webp"
+            data-poster="/media/shellleap-ai-task-poster.webp"
             data-phone-poster="/media/shellleap-ai-task-mobile-poster.webp" data-phone-size="900 750"
             aria-label="Recording: an AI task on web-01, find out why the disk is filling up. The task panel runs df -h / and du on /var/log by itself, then proposes rm -rf /var/log/archive in red. A system window asks Run this in your web-01 terminal? and warns it can’t be undone. Deny is clicked and the panel reads: You denied the command, so the task stopped.">
             <source media="(max-width: 640px)" src="/media/shellleap-ai-task-mobile.mp4" type="video/mp4">
@@ -252,7 +252,7 @@
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="902"
-            poster="/media/shellleap-agent-full-control-poster.webp"
+            data-poster="/media/shellleap-agent-full-control-poster.webp"
             data-phone-poster="/media/shellleap-agent-full-control-mobile-poster.webp" data-phone-size="900 750"
             aria-label="Recording: Claude Code, paired as an agent with Full control on web-01, types ls -la /srv/old-release into the open web-01 terminal, deletes /srv/old-release without any window, and lists /srv to show it is gone. Then Settings, AI and agents, Activity log lists each step: tool:send_to_terminal, tool:delete and agent:approval no window (Full control).">
             <source media="(max-width: 640px)" src="/media/shellleap-agent-full-control-mobile.mp4" type="video/mp4">

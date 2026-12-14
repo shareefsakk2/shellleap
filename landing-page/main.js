@@ -84,18 +84,45 @@ function setUpClips() {
   const clips = document.querySelectorAll('.clip')
   if (!clips.length) return
 
-  // Phones get a tighter crop of each recording; match the poster and box size to it
-  // so nothing jumps when playback starts (or never starts, under reduced motion).
-  if (window.matchMedia('(max-width: 640px)').matches) {
+  // Phones get a tighter crop of each recording; match the box size to it so nothing
+  // jumps when playback starts (or never starts, under reduced motion).
+  const phone = window.matchMedia('(max-width: 640px)').matches
+  const posterOf = (video) => (phone && video.dataset.phonePoster) || video.dataset.poster
+  clips.forEach((figure) => {
+    const video = figure.querySelector('video')
+    if (!video || !phone || !video.dataset.phonePoster) return
+    const [w, h] = (video.dataset.phoneSize || '').split(' ')
+    if (w && h) {
+      video.width = Number(w)
+      video.height = Number(h)
+    }
+  })
+
+  // Posters load only as a clip comes near the screen, and only the one this screen
+  // size shows, so they don't compete with the top of the page.
+  const showPoster = (video) => {
+    const src = posterOf(video)
+    if (src && video.getAttribute('poster') !== src) video.poster = src
+  }
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          showPoster(entry.target)
+          near.unobserve(entry.target)
+        }
+      },
+      { rootMargin: '800px 0px' },
+    )
     clips.forEach((figure) => {
       const video = figure.querySelector('video')
-      if (!video || !video.dataset.phonePoster) return
-      const [w, h] = (video.dataset.phoneSize || '').split(' ')
-      if (w && h) {
-        video.width = Number(w)
-        video.height = Number(h)
-      }
-      video.poster = video.dataset.phonePoster
+      if (video) near.observe(video)
+    })
+  } else {
+    clips.forEach((figure) => {
+      const video = figure.querySelector('video')
+      if (video) showPoster(video)
     })
   }
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
