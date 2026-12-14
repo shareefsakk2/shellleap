@@ -169,7 +169,18 @@ function patternRanges(text: string): Range[] {
     RANDOM_TOKEN.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = RANDOM_TOKEN.exec(text))) {
-        if (looksRandom(m[0])) out.push({ start: m.index, end: m.index + m[0].length, kind: 'random-token' });
+        const run = m[0];
+        // A run with both "/" and "-" or "_" is a path, not a key: base64 uses "+/" and
+        // base64url "-_", never both. Judge each folder name in it on its own instead.
+        if (run.includes('/') && /[-_]/.test(run)) {
+            let at = m.index;
+            for (const part of run.split('/')) {
+                if (part.length >= 32 && looksRandom(part)) out.push({ start: at, end: at + part.length, kind: 'random-token' });
+                at += part.length + 1;
+            }
+            continue;
+        }
+        if (looksRandom(run)) out.push({ start: m.index, end: m.index + run.length, kind: 'random-token' });
     }
     return out;
 }

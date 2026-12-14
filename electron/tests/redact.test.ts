@@ -170,3 +170,13 @@ test('passwords in variables, command options and docker config are removed', ()
     // Words that only contain "pass" are left alone
     assert.equal(redact('BYPASS_CACHE=yes', s).text, 'BYPASS_CACHE=yes');
 });
+
+test('long file paths are not taken for keys', () => {
+    const path = '/tmp/claude-1000/-home-afx-Experiments-tunnelx/84e27d02-599c-4390-881c-92422bd684c5/scratchpad/sltools/up.txt';
+    assert.equal(redact(`local: ${path}`).text, `local: ${path}`);
+    // A real key inside a path is still removed
+    const key = 'Zx9Qw3Er7Ty1Ui5Op2As8Df4Gh6Jk0LmNbVcX';
+    assert.equal(redact(`/srv/my-app/${key}/x`).text, `/srv/my-app/${REDACTED}/x`);
+    // base64 keys with "/" still go
+    assert.ok(redact('k=Ab3/xY9+Qw2Er5Ty8Ui1Op4As7Df0GhJkLmNb').text.includes(REDACTED));
+});
