@@ -50,7 +50,8 @@ function setup(token: string) {
     const bridge = path.join(dataDir(), BRIDGE);
     const env = { ELECTRON_RUN_AS_NODE: '1', SHELLLEAP_SOCKET: socketPath(), SHELLLEAP_TOKEN: token };
     const q = (s: string) => (process.platform === 'win32' ? `"${s}"` : `'${s.replace(/'/g, `'\\''`)}'`);
-    const claude = ['claude mcp add --transport stdio --scope user', ...Object.entries(env).map(([k, v]) => `--env ${k}=${q(v)}`), 'shellleap --', q(executable()), q(bridge)].join(' ');
+    // The name goes before the --env options: claude mcp add reads --env as taking several values
+    const claude = ['claude mcp add --transport stdio --scope user shellleap', ...Object.entries(env).map(([k, v]) => `--env ${k}=${q(v)}`), '--', q(executable()), q(bridge)].join(' ');
     const json = JSON.stringify({ mcpServers: { shellleap: { type: 'stdio', command: executable(), args: [bridge], env } } }, null, 2);
     return { claude, json };
 }

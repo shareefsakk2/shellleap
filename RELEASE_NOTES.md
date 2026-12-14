@@ -1,3 +1,21 @@
+# ShellLeap 1.2.3
+
+## New
+
+- **Live agent activity.** The footer has an **Activity** button next to Stop all. It opens a panel showing what agents are doing now, which requests are waiting for you, and what finished, with timings and refusal reasons.
+- **Agents can find servers you haven't decided on.** They're listed by name as "not decided", along with any open tabs on them. Using one asks you once: Keep off, Read only or Ask before changes.
+- **Logins that need typing no longer stop agents.** A password or one-time code is asked in ShellLeap, naming the agent. What you type goes to the server only.
+
+## Changed
+
+- **Production is only what you mark.** A group named "prod" or "production" no longer marks its hosts. Turn on **Production** on each host that needs it.
+- **Clearer answers for agents.** A refused change now says whether you clicked Deny, nobody answered within 2 minutes, or too many questions were waiting.
+
+## Fixed
+
+- The Claude Code setup command now works as pasted. The server name came after the `--env` options and was read as one of them.
+- The "An agent wants to use a server" window shows the port when it isn't 22.
+
 # ShellLeap 1.2.2
 
 ## Fixed

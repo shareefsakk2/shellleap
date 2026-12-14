@@ -242,7 +242,7 @@ export async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
     return offerAccess(ctx, {
         id: h.id,
         label: h.label,
-        message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}). What may it do there?`,
+        message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}${Number(h.port) && Number(h.port) !== 22 ? `:${h.port}` : ''}). What may it do there?`,
         detail:
             'Keep off: it can’t see or use this server.\n\n' +
             'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +

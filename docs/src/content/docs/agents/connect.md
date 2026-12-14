@@ -24,7 +24,7 @@ Agents are off until you turn them on. You don't need an AI provider for agents:
 
 The **Set up the agent** window then shows two ways to connect it:
 
-- **Claude Code: run this in a terminal**: a `claude mcp add --transport stdio --scope user … shellleap -- …` command. Copy it and run it.
+- **Claude Code: run this in a terminal**: a `claude mcp add --transport stdio --scope user shellleap … -- …` command. Copy it and run it.
 - **Other MCP clients: add this to their config**: an `mcpServers` JSON entry named `shellleap` for any MCP client that starts a stdio server.
 
 :::caution
