@@ -8,6 +8,7 @@ import { redact } from '../ai/redact';
 import { AgentRecord, registry, GrantTier, grantFor, update } from './registry';
 import { ask, askWhy, ANSWER_MESSAGE, choose, fitsOnScreen, visible } from './approvals';
 import { LOCAL_LABEL } from '../shells';
+import { callUpdated } from './live';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
 
@@ -21,6 +22,8 @@ export interface Ctx {
     signal: AbortSignal;
     secrets: ReturnType<typeof knownSecrets>;
     host?: VaultHost;
+    /** This call's row in the Live activity drawer. */
+    liveId?: number;
 }
 
 export interface Tool {
@@ -113,12 +116,14 @@ export function offerAccess(ctx: Ctx, place: { id: string; label: string; messag
     let p = offering.get(key);
     if (!p) {
         p = (async () => {
+            callUpdated(ctx.liveId, { waiting: true });
             const answer = await choose({
                 title: place.id === LOCAL_HOST_ID ? 'An agent wants to use this computer' : 'An agent wants to use a server',
                 message: place.message,
                 detail: place.detail,
                 buttons: ['Keep off', 'Read only', 'Ask before changes'],
             });
+            callUpdated(ctx.liveId, { waiting: false });
             if (answer < 0) return false;
             const level = (['off', 'read', 'ask'] as const)[answer] ?? 'off';
             update((r) => {
@@ -193,6 +198,7 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
         return;
     }
     const hash = crypto.createHash('sha256').update(c.what).digest('hex').slice(0, 32);
+    callUpdated(ctx.liveId, { waiting: true });
     const answer = await askWhy({
         key: `act:${ctx.agent.id}:${host.id}:${hash}`,
         title: c.danger ? 'Agent wants to make a destructive change' : 'Agent wants to make a change',
@@ -203,6 +209,7 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
         signal: ctx.signal,
         remember: c.remember && !c.danger ? { label: 'Allow for 15 minutes' } : undefined,
     });
+    callUpdated(ctx.liveId, { waiting: false });
     audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: answer === 'allowed' ? 'approved' : 'denied', reason: answer === 'allowed' ? undefined : answer });
     if (answer !== 'allowed') throw new ToolRefused(ANSWER_MESSAGE[answer]);
     if (isVaultUnlocked()) ctx.secrets = knownSecrets(); // the dialog may have been open for minutes

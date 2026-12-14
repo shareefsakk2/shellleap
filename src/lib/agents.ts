@@ -76,3 +76,49 @@ export function subscribeAgents() {
     window.electron.on('agents-changed', (_e: unknown, status: AgentsStatus) => useAgents.setState({ status }));
     useAgents.getState().refresh();
 }
+
+/** One agent tool call, as the Live activity drawer shows it. Details are already redacted. */
+export interface LiveCall {
+    id: number;
+    agent: string;
+    tool: string;
+    title: string;
+    host?: string;
+    detail?: string;
+    startedAt: number;
+    endedAt?: number;
+    /** An approval window or question is waiting for you. */
+    waiting?: boolean;
+    result?: 'ok' | 'refused' | 'failed';
+    reason?: string;
+}
+
+interface ActivityState {
+    calls: LiveCall[];
+    open: boolean;
+    setOpen: (open: boolean) => void;
+}
+
+export const useAgentActivity = create<ActivityState>((set) => ({
+    calls: [],
+    open: false,
+    setOpen: (open) => set({ open }),
+}));
+
+let followingActivity = false;
+/** Follow agent calls as they start, wait on you and finish. Kept in memory only; cleared on lock. */
+export function subscribeActivity() {
+    if (followingActivity || typeof window === 'undefined' || !window.electron) return;
+    followingActivity = true;
+    window.electron.on('agents-activity', (_e: unknown, call: LiveCall) =>
+        useAgentActivity.setState((s) => {
+            const i = s.calls.findIndex((c) => c.id === call.id);
+            const calls = i === -1 ? [...s.calls, call].slice(-200) : s.calls.map((c, j) => (j === i ? call : c));
+            return { calls };
+        })
+    );
+    window.electron.on('agents-activity-clear', () => useAgentActivity.setState({ calls: [] }));
+    aiCall<{ calls: LiveCall[] }>('agents-activity')
+        .then((r) => useAgentActivity.setState((s) => (s.calls.length ? s : { calls: r.calls ?? [] })))
+        .catch(() => {}); /* locked or agents off: starts empty */
+}

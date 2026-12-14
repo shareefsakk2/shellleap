@@ -14,6 +14,7 @@ import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
 import { closeForwardsWhere } from './changes';
 import { connectedAgents, disconnect, onServerChange, socketPath, startServer } from './server';
 import * as streams from './streams';
+import { liveCalls } from './live';
 
 /**
  * Settings → AI and agents. Anything that gives agents more access asks for the master
@@ -166,6 +167,7 @@ export function setupAgentHandlers() {
     onVaultUnlock(broadcast);
 
     handle('agents-status', () => ({}));
+    handle('agents-activity', () => ({ calls: liveCalls() }));
 
     handle('agents-enable', ({ on, password }) => {
         if (on) requirePassword(password, 'enable');

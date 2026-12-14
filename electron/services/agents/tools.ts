@@ -9,6 +9,7 @@ import { audit } from '../ai/audit';
 import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerAccess, offerHost, undecidedHost, LOCAL_HOST_ID } from './toolkit';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
 import { shellName, undecidedShells } from './terminalTools';
+import { callStarted, callUpdated } from './live';
 
 /** What the person chose for this agent on this computer's terminals. */
 function localAccess(agent: Ctx['agent']): string {
@@ -447,6 +448,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         }
     };
     running.set(agentId, (running.get(agentId) ?? 0) + 1);
+    ctx.liveId = callStarted({ agent: agent.name, tool: t.name, title: t.title, host: typeof args.host === 'string' ? args.host.slice(0, 120) : undefined, detail: detail() });
     try {
         validate(t, args);
         if (t.hostScoped) {
@@ -460,6 +462,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
                 ctx.host = resolveHost(ctx.agent, args.host);
             }
             hostLabel = ctx.host.label;
+            callUpdated(ctx.liveId, { host: hostLabel });
             if (t.tier === 1) await requireRead(ctx, ctx.host, t.name);
             // Change tools never raise access past what was set: the person sets it in Settings
             if (t.tier >= 2) requireTier(ctx.agent, ctx.host, Math.max(t.tier, t.needs?.(args) ?? 0));
@@ -477,11 +480,13 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         let text = typeof clean === 'string' ? clean : JSON.stringify(clean, null, 1);
         if (text.length > MAX_RESULT) text = text.slice(0, MAX_RESULT) + '\n[ShellLeap: result cut at 256 KB]';
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
+        callUpdated(ctx.liveId, { endedAt: Date.now(), waiting: false, result: 'ok' });
         return { text, isError: false };
     } catch (e: any) {
         const refused = e instanceof ToolRefused || e instanceof files.PathRefused;
         const message = redact(String(e?.message || e).slice(0, 1000), isVaultUnlocked() ? knownSecrets() : secrets).text;
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: refused ? 'denied' : 'failed', reason: message });
+        callUpdated(ctx.liveId, { endedAt: Date.now(), waiting: false, result: refused ? 'refused' : 'failed', reason: message.slice(0, 300) });
         return { text: message, isError: true };
     } finally {
         running.set(agentId, (running.get(agentId) ?? 1) - 1);

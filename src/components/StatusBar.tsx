@@ -7,7 +7,9 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useHostStore } from '@/stores/hostStore';
 import { useConnectionStore, stateLabel } from '@/stores/connectionStore';
 import { StatusDot } from './StatusDot';
-import { subscribeAgents, useAgents } from '@/lib/agents';
+import { subscribeAgents, subscribeActivity, useAgents, useAgentActivity } from '@/lib/agents';
+import { AgentActivity } from './ai/AgentActivity';
+import { cn } from './ui';
 
 interface Stats {
     cpuLoad?: number;
@@ -57,7 +59,12 @@ export function StatusBar() {
 
     const agents = useAgents((s) => s.status);
     const actAgents = useAgents((s) => s.act);
-    useEffect(() => subscribeAgents(), []);
+    useEffect(() => (subscribeAgents(), subscribeActivity()), []);
+    const activityOpen = useAgentActivity((s) => s.open);
+    const setActivityOpen = useAgentActivity((s) => s.setOpen);
+    const agentCalls = useAgentActivity((s) => s.calls);
+    const runningCalls = agentCalls.filter((c) => !c.endedAt).length;
+    const waitingCalls = agentCalls.filter((c) => !c.endedAt && c.waiting).length;
     const agentConns = agents?.connected ?? [];
     const agentNames = [...new Set(agentConns.map((c) => c.name))];
 
@@ -138,15 +145,23 @@ export function StatusBar() {
             </div>
 
             <div className="flex items-center gap-4 shrink-0">
-                {agentConns.length > 0 && (
-                    <span className="flex items-center gap-2 text-fg" title={`Connected: ${agentNames.join(', ')}${agents?.streams ? `\n${agents.streams} log ${agents.streams === 1 ? 'stream' : 'streams'} open` : ''}`}>
-                        <Bot size={12} className="text-success" />
-                        {agentNames.length === 1 ? `${agentNames[0]} connected` : `${agentNames.length} agents connected`}
-                        <button className="rounded px-1.5 text-danger hover:bg-danger/10" onClick={() => actAgents('agents-stop-all').catch((e) => console.warn('[Agents] Stop all failed:', (e as Error)?.message))}>
-                            Stop all
+                {(agentConns.length > 0 || agentCalls.length > 0) && (
+                    <span className="flex items-center gap-2 text-fg" title={agentConns.length ? `Connected: ${agentNames.join(', ')}${agents?.streams ? `\n${agents.streams} log ${agents.streams === 1 ? 'stream' : 'streams'} open` : ''}` : undefined}>
+                        <Bot size={12} className={agentConns.length ? 'text-success' : 'text-subtle'} />
+                        {agentConns.length === 0 ? 'No agents connected' : agentNames.length === 1 ? `${agentNames[0]} connected` : `${agentNames.length} agents connected`}
+                        <button
+                            className={cn('rounded px-1.5 hover:bg-hover', waitingCalls ? 'text-warning' : 'text-fg', activityOpen && 'bg-hover')}
+                            aria-expanded={activityOpen}
+                            onClick={() => setActivityOpen(!activityOpen)}
+                        >
+                            {waitingCalls ? `Activity (${waitingCalls} waiting for you)` : runningCalls ? `Activity (${runningCalls} running)` : 'Activity'}
                         </button>
+                        {agentConns.length > 0 && <button className="rounded px-1.5 text-danger hover:bg-danger/10" onClick={() => actAgents('agents-stop-all').catch((e) => console.warn('[Agents] Stop all failed:', (e as Error)?.message))}>
+                            Stop all
+                        </button>}
                     </span>
                 )}
+                <AgentActivity />
                 {sshCount > 0 && (
                     <span className="flex items-center gap-1" title="SSH tabs">
                         <Terminal size={11} className="text-ssh" /> {sshCount}

@@ -5,6 +5,15 @@ description: See every AI request and agent action, and check that the log has n
 
 ShellLeap writes every model request and every agent action to an activity log on your computer.
 
+## Watch it live
+
+While agents work, the footer shows **Activity** next to **Stop all**. Click it to open the **Agent activity** panel:
+
+- **Now** lists requests that are running, with what they run and on which server. A request waiting on a ShellLeap window from you is marked **Waiting for you**, and the footer button says how many are waiting.
+- **Earlier** lists finished requests, with how long they took and why any were refused or failed.
+
+The panel covers this session only and clears when ShellLeap locks. The activity log below is the permanent record.
+
 ## Open it
 
 **Settings → AI and agents → Privacy → Activity log**:
