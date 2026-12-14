@@ -2,13 +2,15 @@ import { Client, SFTPWrapper } from 'ssh2';
 import { openChain, connectClient, describeError, ConnectContext, DEFAULT_TIMING, Target } from '../connect';
 import type { Prompter } from '../prompts';
 import { onVaultLock } from '../storage';
-import { buildTarget } from '../ai/vault';
+import { buildTarget, findHost } from '../ai/vault';
+import { ask } from './approvals';
+import { registry } from './registry';
 
 /**
  * SSH connections used only for agent work: one per agent and host, separate from the
- * person's own tabs, closed when idle, on lock, on Stop all and on revoke. Nothing here
- * ever asks the person anything mid-handshake: an unknown or changed server key, or a
- * login that needs typing, fails instead.
+ * person's own tabs, closed when idle, on lock, on Stop all and on revoke. A new server
+ * key is shown to the person in a native window (main process, so no page can answer it);
+ * a changed key, or a login that needs typing, fails instead.
  */
 
 const IDLE_MS = 5 * 60_000;
@@ -35,11 +37,31 @@ export function onPoolChange(fn: () => void) {
 }
 const changed = () => listeners.forEach((fn) => fn());
 
-/** Never asks: unknown keys and typed logins fail with a message the agent can pass on. */
-const refuse: Prompter = {
-    hostKey: async () => false,
-    keyboard: async () => null,
-};
+/**
+ * New server keys: ask the person, who sees the fingerprint and trusts it or not.
+ * Changed keys are never accepted here (the verifier refuses them whatever the answer).
+ * Typed logins fail with a message the agent can pass on.
+ */
+function agentPrompter(agentId: string, hostId: string): Prompter {
+    return {
+        hostKey: async (q) => {
+            if (q.status !== 'new') return false;
+            const agent = registry().agents.find((a) => a.id === agentId);
+            // A jump host's key comes through here too: name the saved host only when it's that one
+            const saved = findHost(hostId);
+            const label = saved && String(saved.address).toLowerCase() === q.host.toLowerCase() ? saved.label : q.host;
+            const where = q.port === 22 ? q.host : `${q.host}:${q.port}`;
+            return ask({
+                key: `hostkey:${agentId}:${where}:${q.fingerprint}`,
+                title: 'Trust this server?',
+                message: `${agent?.name || 'An agent'} wants to connect to ${label === q.host ? where : `${label} (${where})`}, and ShellLeap hasn't seen this server's key before.`,
+                detail: `${q.keyType} key fingerprint:\n${q.fingerprint}\n\nTrust it only if this is the server you expect. If you're unsure, compare it with the fingerprint on the server (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub). ShellLeap remembers the key for your own connections too.`,
+                allowLabel: 'Trust and connect',
+            });
+        },
+        keyboard: async () => null,
+    };
+}
 
 function hasSavedLogin(t: Target): boolean {
     return !!(t.password || t.privateKey || t.useAgent) && (!t.jumpHost || hasSavedLogin(t.jumpHost));
@@ -49,7 +71,7 @@ async function open(agentId: string, hostId: string): Promise<Conn> {
     const target = buildTarget(hostId, true);
     if (!hasSavedLogin(target)) throw new Error('This host has no saved login. Agents only use saved logins; add one (or an agent login) in the host’s settings.');
     const ctx: ConnectContext = {};
-    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: refuse, ctx, noCache: true };
+    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: agentPrompter(agentId, hostId), ctx, noCache: true };
     let chain: { sock?: any; jumps: Client[] } = { jumps: [] };
     try {
         chain = await openChain(target, base);
@@ -64,7 +86,7 @@ async function open(agentId: string, hostId: string): Promise<Conn> {
     } catch (e: any) {
         chain.jumps.forEach((j) => j.end());
         let msg = describeError(e, ctx);
-        if (/not trusted/.test(msg)) msg = 'ShellLeap doesn’t know this server’s key yet. Connect to it once yourself in ShellLeap, then try again.';
+        if (/not trusted/.test(msg)) msg = 'The person didn’t trust this server’s key (or didn’t answer in time). Ask them to check it, then try again.';
         if (/cancelled/i.test(msg)) msg = 'This login needs someone to type a password or code, which agents can’t do. Save a login for the host first.';
         throw new Error(msg);
     }

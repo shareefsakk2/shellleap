@@ -167,7 +167,7 @@ export default function HostsPage() {
                     hostTouched.id === host.id && Date.now() - hostTouched.at < 4000 && 'animate-flash'
                 )}
             >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-start gap-2.5 min-w-0">
                     <div
                         className={cn(
                             'relative w-7 h-7 rounded-lg bg-accent-soft flex items-center justify-center shrink-0',
@@ -177,8 +177,9 @@ export default function HostsPage() {
                         <Server size={14} />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                            <h3 className="text-[14px] font-medium text-fg truncate">{host.label}</h3>
+                        {/* The name identifies the server: wrap it in full, never cut it off */}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 min-h-7">
+                            <h3 className="text-[14px] font-medium text-fg leading-snug [overflow-wrap:anywhere]">{host.label}</h3>
                             {production && (
                                 <span
                                     className="shrink-0 rounded-md border border-danger/40 bg-danger-soft px-1.5 py-px text-[11px] font-medium text-danger"
@@ -196,7 +197,7 @@ export default function HostsPage() {
                         </div>
                     </div>
                     {/* Last opened, swapped for the actions button on hover */}
-                    <div className="relative shrink-0 h-6 flex items-center justify-end min-w-6">
+                    <div className="relative shrink-0 h-7 flex items-center justify-end min-w-6">
                         <span
                             className="inline-flex items-center gap-1 text-[12px] text-subtle whitespace-nowrap group-hover:invisible group-focus-within:invisible"
                             title={lastOpened ? `Last opened ${new Date(lastOpened).toLocaleString()}` : 'Never opened'}

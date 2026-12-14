@@ -14,6 +14,12 @@ The credentials stay in ShellLeap's main process, decrypted only while ShellLeap
 - **list_hosts** and **get_host** give the name, address, user, port, group, jump host and port forwards. Never passwords or keys.
 - The agent gets a token for ShellLeap, not for your servers. Revoke it, and the agent has nothing left.
 
+## New server keys are yours to trust
+
+The first time an agent reaches a server whose key ShellLeap hasn't seen, ShellLeap shows you a **Trust this server?** window with the key's fingerprint. The agent's request waits for your answer. **Trust and connect** saves the key, for your own connections too, and the request carries on. **Deny**, or no answer within two minutes, refuses it. The agent can never accept a key for itself.
+
+If a server's key has changed, ShellLeap refuses without asking, for agents and for you. See [Hosts and groups](/docs/connecting/hosts-and-groups/).
+
 ## Files that hold secrets are never read
 
 Files that can hold secrets by their name or folder, such as private keys, `.env` files and credential files, are refused when an agent asks to read them.
