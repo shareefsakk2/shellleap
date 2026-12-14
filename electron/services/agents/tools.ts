@@ -63,13 +63,18 @@ const TOOLS: Tool[] = [
     {
         name: 'list_hosts',
         title: 'List hosts',
-        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "read only", "ask before changes" or "full control", as the person set it. A saved server the person hasn’t decided on isn’t listed: name it in a call (as the person named it to you) and ShellLeap asks them once.',
+        description: 'Servers saved in ShellLeap that this agent may use, with id, name, address, user, port, group and port forwards. Never includes passwords or keys. `access` is "read only", "ask before changes" or "full control", as the person set it, or "not decided": the person hasn’t chosen yet; use it in any call and ShellLeap asks them once (Keep off, Read only or Ask before changes). Servers the person turned off, and production servers they haven’t allowed, aren’t listed.',
         tier: 0,
         hostScoped: false,
         input: schema({}),
         run: async (_a, ctx) => {
-            const { hosts, groups } = visibleHosts(ctx.agent);
-            return hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: accessOf(ctx.agent, h, groups), production: isProduction(h, groups) }));
+            const { hosts, all, groups } = visibleHosts(ctx.agent);
+            const usable = hosts.map((h) => ({ ...publicHost(h, groups, hosts), access: accessOf(ctx.agent, h, groups), production: isProduction(h, groups) }));
+            // Not decided yet: named so the agent can ask for one; no details until the person chooses
+            const undecided = all
+                .filter((h) => undecidedHost(ctx.agent, h, groups))
+                .map((h) => ({ id: String(h.id), label: String(h.label ?? ''), group: groupPath(h.groupId, groups), access: 'not decided' }));
+            return [...usable, ...undecided];
         },
     },
     {
@@ -416,13 +421,18 @@ function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count:
  * once in a native window and save the answer. Production servers and servers that don't
  * send data to cloud AI are never offered; they're set in Settings. True when allowed.
  */
+/** A server offerHost would ask about: no answer saved yet, not production, data allowed to cloud AI. */
+function undecidedHost(agent: Ctx['agent'], h: VaultHost, groups: PolicyGroup[]): boolean {
+    return !agent.grants[h.id] && !isProduction(h, groups) && dataPolicy(h, groups) === 'allow';
+}
+
 async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
     if (typeof ref !== 'string' || !ref.trim()) return false;
     const { hosts, groups } = hostsAndGroups();
     const found = hosts.filter((h) => h.id !== LOCAL_HOST_ID && (h.id === ref || h.label === ref));
     if (found.length !== 1) return false;
     const h = found[0];
-    if (ctx.agent.grants[h.id] || isProduction(h, groups) || dataPolicy(h, groups) !== 'allow') return false;
+    if (!undecidedHost(ctx.agent, h, groups)) return false;
     return offerAccess(ctx, {
         id: h.id,
         label: h.label,

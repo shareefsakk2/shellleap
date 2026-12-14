@@ -207,9 +207,9 @@ test('production hosts are hidden until allowed, and still need the data policy'
     assert.equal((await call('read_file', { host: 'h-prod', path: 'app.log' })).isError, false);
 });
 
-test('an undecided server is hidden; naming it asks once and the answer is saved', async () => {
+test('an undecided server is listed by name only; using it asks once and the answer is saved', async () => {
     update((r) => delete r.agents.find((a) => a.id === agentId)!.grants['h-stg']);
-    assert.deepEqual(JSON.parse((await call('list_hosts')).text), []);
+    assert.deepEqual(JSON.parse((await call('list_hosts')).text), [{ id: 'h-stg', label: 'staging', access: 'not decided' }]);
     // No answer (timeout, no window): refused, nothing saved
     let r = await call('read_file', { host: 'staging', path: 'app.log' });
     assert.equal(r.isError, true);

@@ -25,7 +25,7 @@ A server that is set never to send data to AI, or only to a model on this comput
 
 ### First use
 
-When an agent names a server you haven't decided on, ShellLeap asks you once in a system window, **An agent wants to use a server**, with **Keep off**, **Read only** and **Ask before changes**. Your answer is saved on the agent's card. **Full control** can only be set in Settings. Production servers are never offered this way.
+Servers you haven't decided on appear in the agent's host list by name only, marked **not decided**, so it knows they exist. When an agent uses one, ShellLeap asks you once in a system window, **An agent wants to use a server**, with **Keep off**, **Read only** and **Ask before changes**. Your answer is saved on the agent's card. **Full control** can only be set in Settings. Production servers are never offered this way.
 
 ## Approving changes
 
