@@ -1,3 +1,10 @@
+# ShellLeap 1.2.2
+
+## Fixed
+
+- **Agents no longer stop at a server ShellLeap hasn't seen before.** ShellLeap now shows a "Trust this server?" window with the key's fingerprint, and the agent's request waits for your answer. You no longer have to connect to the host yourself first. A server whose key has changed is still refused.
+- **Host cards show the full server name.** Long names wrap instead of being cut off.
+
 # ShellLeap 1.2.1
 
 ## New
