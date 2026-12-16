@@ -23,8 +23,8 @@ export const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'
 
 const AUTH_TIMEOUT_MS = 5000;
 const MAX_LINE = 1024 * 1024;
-const MAX_CONNECTIONS = 16;
-const MAX_PER_AGENT = 4;
+/** Each Claude/Codex session opens its own connection, and people run many at once. */
+const MAX_CONNECTIONS = 50;
 
 const INSTRUCTIONS =
     'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "read only", "ask before changes", "full control", or "not decided" (using it asks the person once). Reading needs no approval. Every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap showing exactly what will happen, and waits for the person; destructive ones are asked every time. Secrets are replaced with [REDACTED]; never write [REDACTED] back into a file. The person’s local terminal tabs on this computer appear in list_sessions as "This computer (tab N)"; only read_terminal and send_to_terminal work there, with their own level. Never ask the person for passwords or keys.';
@@ -110,7 +110,6 @@ function authorize(c: Conn): string | null {
         }
         return r.error;
     }
-    if ([...conns.values()].filter((o) => o.agentId === r.agent.id).length >= MAX_PER_AGENT) return `${r.agent.name} already has ${MAX_PER_AGENT} connections open.`;
     c.token = undefined;
     c.agentId = r.agent.id;
     c.agentName = r.agent.name;
