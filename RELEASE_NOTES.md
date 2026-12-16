@@ -1,3 +1,9 @@
+# ShellLeap 1.2.5
+
+## Fixed
+
+- **Many agent sessions at once.** An agent could hold only 4 connections, so a fifth Claude or Codex session using the same agent was refused with "already has 4 connections open". That limit is gone; up to 50 connections are allowed in total.
+
 # ShellLeap 1.2.4
 
 ## Fixed
