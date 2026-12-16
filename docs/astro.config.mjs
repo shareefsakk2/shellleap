@@ -16,6 +16,8 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'ShellLeap on GitHub', href: 'https://github.com/shareefsakk2/shellleap' }],
 			editLink: { baseUrl: 'https://github.com/shareefsakk2/shellleap/edit/master/docs/' },
 			customCss: ['./src/styles/theme.css'],
+			// Cloudflare Web Analytics: cookieless page-view counts, same token as the landing page
+			head: [{ tag: 'script', attrs: { defer: true, src: 'https://static.cloudflareinsights.com/beacon.min.js', 'data-cf-beacon': '{"token": "029eb5d0f78c45d09b483f2029e9169d"}' } }],
 			components: { SocialIcons: './src/components/SocialIcons.astro' },
 			sidebar: [
 				{ label: 'Getting started', items: ['index', 'getting-started/install', 'getting-started/first-start'] },
