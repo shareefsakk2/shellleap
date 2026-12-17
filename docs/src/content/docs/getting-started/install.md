@@ -46,6 +46,7 @@ ShellLeap runs as a single copy. Opening it again brings the open window to the 
 ShellLeap never updates itself. It tells you when a new version is out, and you download and install it yourself.
 
 - Once a day, ShellLeap asks GitHub for the latest release. The request carries no identifier and no version number.
+- It does this by downloading a small file, `latest.json`, from the latest release. GitHub counts how many times that file is downloaded, which is how we see roughly how many copies of ShellLeap are in use. Nothing in it tells us who you are or which computer asked.
 - When a newer version is out, a notice says **ShellLeap *version* is available**, with three buttons: **Skip this version**, **What's new** and **Download**.
 - **Download** opens the file for your system in your browser. If you run the AppImage, that is the AppImage; otherwise on Linux it is the `.deb`.
 - Install the new file the same way as the first time. Your hosts, keys and settings stay.

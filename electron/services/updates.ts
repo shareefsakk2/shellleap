@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { isNewer, parseVersion, readRelease, Release, validRelease } from './updateCheck';
+import { isNewer, parseVersion, readRelease, Release, RELEASES, validRelease } from './updateCheck';
 
 /**
  * Tells the user when a newer ShellLeap is out. It only looks: it asks GitHub for the
@@ -9,8 +9,12 @@ import { isNewer, parseVersion, readRelease, Release, validRelease } from './upd
  * runs anything itself.
  *
  * The request carries no identifier and no version number, only a generic User-Agent.
+ * It reads latest.json, a file attached to each release. GitHub counts downloads of
+ * release files, which is how the project sees roughly how many copies are in use.
  */
 
+const LATEST_FILE = `${RELEASES}/latest/download/latest.json`;
+/** For a release that is still uploading its files, or one from before latest.json. */
 const API = 'https://api.github.com/repos/shareefsakk2/shellleap/releases/latest';
 const FIRST_CHECK_MS = 10_000;
 const EVERY_MS = 24 * 60 * 60 * 1000;
@@ -86,10 +90,12 @@ export async function checkForUpdates(): Promise<UpdateState> {
     error = undefined;
     broadcast();
     try {
-        const res = await fetch(API, {
-            headers: { accept: 'application/vnd.github+json', 'user-agent': 'ShellLeap-update-check' },
+        const ask = (url: string) => fetch(url, {
+            headers: { accept: 'application/vnd.github+json, application/json', 'user-agent': 'ShellLeap-update-check' },
             signal: AbortSignal.timeout(15_000),
         });
+        let res = await ask(LATEST_FILE);
+        if (res.status === 404) res = await ask(API);
         if (res.status === 404) {
             prefs.latest = undefined;
         } else if (!res.ok) {

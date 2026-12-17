@@ -50,3 +50,24 @@ test('only well-formed GitHub releases of this repo are read', () => {
     assert.equal(odd?.pageUrl, 'https://github.com/shareefsakk2/shellleap/releases/tag/v1.1.0');
     assert.equal(readRelease(null), null);
 });
+
+test('latest.json written by the release workflow reads like the API answer', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'latest-json-'));
+    for (const name of [...assets.map((n) => n.replace(/1\.1\.0/g, '1.2.0')), 'notes.txt']) fs.writeFileSync(path.join(dir, name), '');
+    const root = path.resolve(__dirname, '../../..');
+    execFileSync(process.execPath, [path.join(root, 'scripts/write-latest-json.mjs'), 'v1.2.0', dir]);
+    const body = JSON.parse(fs.readFileSync(path.join(dir, 'latest.json'), 'utf8'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(body.assets.length, 4, 'installers only');
+    const r = readRelease(body, 'darwin', 'arm64', false);
+    assert.deepEqual(r, {
+        version: '1.2.0',
+        pageUrl: 'https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.0',
+        downloadUrl: 'https://github.com/shareefsakk2/shellleap/releases/download/v1.2.0/ShellLeap-1.2.0-arm64.dmg',
+        fileName: 'ShellLeap-1.2.0-arm64.dmg',
+    });
+});

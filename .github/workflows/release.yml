@@ -71,6 +71,9 @@ jobs:
           pattern: release-artifacts-*
           merge-multiple: true
 
+      - name: Write latest.json for the update check
+        run: node scripts/write-latest-json.mjs "${{ github.ref_name }}" dist/release
+
       - name: Create Release and Upload
         uses: softprops/action-gh-release@v2
         with:
@@ -80,6 +83,7 @@ jobs:
             dist/release/*.AppImage
             dist/release/*.dmg
             dist/release/*.exe
+            dist/release/latest.json
           draft: false
           prerelease: false
           generate_release_notes: true

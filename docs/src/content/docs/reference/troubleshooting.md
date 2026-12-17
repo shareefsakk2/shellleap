@@ -75,7 +75,7 @@ Yes. It is free and open source under the GNU General Public License v3.0 or lat
 
 ### Does ShellLeap need an account or the internet?
 
-No. There is no account and no cloud sync. The only request ShellLeap makes on its own is the daily update check to GitHub, which you can turn off. AI requests go only to the provider you set up.
+No. There is no account and no cloud sync. The only request ShellLeap makes on its own is the daily update check to GitHub, which you can turn off. GitHub counts these checks, so we see roughly how many copies are in use, but not who or where. AI requests go only to the provider you set up.
 
 ### I forgot my master password
 

@@ -65,7 +65,7 @@ export function UpdateSettings({ Row }: { Row: (p: { label: string; description?
 
     return (
         <>
-            <Row label="Check for updates automatically" description="Once a day, ShellLeap asks GitHub for the latest release and tells you if there is a newer one. Nothing is downloaded without you.">
+            <Row label="Check for updates automatically" description="Once a day, ShellLeap asks GitHub for the latest release and tells you if there is a newer one. Nothing is downloaded without you. GitHub counts these checks, which tells us roughly how many copies are in use; nothing identifies you.">
                 <Toggle label="Check for updates automatically" checked={!!state?.auto} onChange={(c) => setAuto(c)} />
             </Row>
             <Row label={`Version ${state?.current ?? ''}`} description={status}>

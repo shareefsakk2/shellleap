@@ -87,7 +87,7 @@ The top of the tab names ShellLeap and its licence: free and open source under G
 
 **Updates**:
 
-- **Check for updates automatically**: once a day, ShellLeap asks GitHub for the latest release and tells you if there is a newer one. Nothing is downloaded without you. On by default.
+- **Check for updates automatically**: once a day, ShellLeap asks GitHub for the latest release and tells you if there is a newer one. Nothing is downloaded without you. On by default. GitHub counts these checks, which tells us roughly how many copies are in use; nothing identifies you.
 - **Version** row: shows your version and the last check. **Check for updates** checks now. When a newer version is out, a **Download** button appears.
 
 **Links**: **Website**, **Release notes**, **Source code** and **Report a problem**, each with an **Open** button.
