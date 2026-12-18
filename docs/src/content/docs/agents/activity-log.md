@@ -38,7 +38,7 @@ Changes made under **Full control** are logged as `no window (Full control)`, so
 ## How it is protected
 
 - Each entry is encrypted on its own with AES-256-GCM, with a key derived from your master password.
-- Each entry carries a hash of the one before it, so a changed or removed entry breaks the chain.
+- Each entry carries a hash of the one before it, so a changed entry, or one removed from the middle, breaks the chain. Deleting the newest entries does not.
 - If the chain is broken, the window says: "The log was changed outside ShellLeap: entries from number *n* on can't be trusted."
 
 The log can only be read while ShellLeap is unlocked.
