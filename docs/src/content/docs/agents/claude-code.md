@@ -3,9 +3,9 @@ title: Use Claude Code on your servers, safely
 description: Let Claude Code work on your servers without giving it your SSH keys. Start read-only on one server, then allow changes one approval at a time.
 ---
 
-This is a walk-through for a first session: pair Claude Code with ShellLeap, let it read from one server, then let it try a change and see the approval window. It takes about ten minutes. The reference pages say more about each part: [Connect an agent](/docs/agents/connect/), [Access levels](/docs/agents/access-levels/), [Why agents never see keys](/docs/agents/keys/) and [Activity log](/docs/agents/activity-log/).
+This is a walk-through for a first session: pair Claude Code with ShellLeap, let it read from one server, then let it try a change and see the approval window. The reference pages say more about each part: [Connect an agent](/docs/agents/connect/), [Access levels](/docs/agents/access-levels/), [Why agents never see keys](/docs/agents/keys/) and [Activity log](/docs/agents/activity-log/).
 
-The idea: Claude Code never connects to your server. It asks ShellLeap, on your own computer, to do things. ShellLeap makes the SSH connection with the credentials in its vault, checks what that agent may do on that server, and sends back only the result.
+The idea: through ShellLeap, Claude Code never connects to your server itself. It asks ShellLeap, on your own computer, to do things. ShellLeap makes the SSH connection with the credentials in its vault, checks what that agent may do on that server, and sends back only the result.
 
 ## Before you start
 
@@ -13,7 +13,7 @@ The idea: Claude Code never connects to your server. It asks ShellLeap, on your 
 - You have at least one server saved. See [Hosts and groups](/docs/connecting/hosts-and-groups/).
 - Pick the server for this first session. A test or staging server is best.
 - **Optional, and a good idea:** give that server an **Agent login**, a separate low-privilege account that ShellLeap uses only when an agent connects. See [Production servers](/docs/connecting/production-servers/#agent-login).
-- Servers that matter should be marked **Production**. Agents can't use a production server unless you choose otherwise, and any level above **Off** needs your master password.
+- Servers that matter should be marked **Production**. Agents can't use a production server unless you choose otherwise, and giving an agent access to one asks for your master password.
 
 You don't need an AI provider set up in ShellLeap. The agent brings its own model.
 
@@ -61,7 +61,7 @@ Then check that the safeguards hold. Try these, which should be refused or chang
 Things to know:
 
 - The window belongs to ShellLeap's main process, not to a page, so nothing the agent sends can click it for you.
-- For commands there is a third button, **Allow for 15 minutes**, for the same exact request. It is never offered for destructive changes. Destructive changes (they appear in red) are asked every time.
+- If a command only reads (it passes the same read-only list that **Read only** uses), the window has a third button, **Allow for 15 minutes**, for that exact request. A command that changes something, such as restarting a service, never gets it. Destructive changes (they appear in red) are asked every time.
 - If you deny a request, the same request within a minute is refused without asking again. If nobody answers within 2 minutes, nothing is done.
 - If a request is too long to read in one window, it is refused and the agent is told to split it up.
 - **Full control** skips all of this. It can only be set in Settings and needs your master password. Don't use it on a server you wouldn't let someone type on unwatched.
@@ -70,7 +70,7 @@ Things to know:
 
 Open **Settings → AI and agents → Privacy → Activity log → View**. Every call is a row: when, which agent, the action (for example `tool:tail_log`), the server, and the result (allowed, approved, denied or failed). The newest are first.
 
-Each entry is encrypted on its own and carries a hash of the one before it. If an entry was changed or removed, the window says the log was changed outside ShellLeap. See [how the log is protected](/docs/agents/activity-log/#how-it-is-protected).
+Each entry is encrypted on its own and carries a hash of the one before it. If an entry was changed, or one was removed from the middle, the window says the log was changed outside ShellLeap. Deleting the newest entries is not caught. See [how the log is protected](/docs/agents/activity-log/#how-it-is-protected).
 
 ## Stop it
 
