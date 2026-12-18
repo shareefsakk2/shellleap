@@ -26,6 +26,55 @@ Download it from [shellleap.com](https://shellleap.com) or the [releases page](h
 
 The Mac build is for Apple silicon only. For Windows there's an installer (`.exe`), and for Linux a `.deb` and an AppImage.
 
+## Use it from a coding agent (MCP)
+
+ShellLeap has a built-in MCP server. A coding agent such as Claude Code can use the servers you saved in ShellLeap without ever getting their passwords or keys.
+
+The agent asks ShellLeap to do something, for example "read this log on web-01". ShellLeap opens the SSH connection with the credentials in its vault, does the work, and sends back only the result. The agent holds a token for ShellLeap, not for your servers. You don't need an AI provider in ShellLeap for this: the agent brings its own model.
+
+### Connect an agent
+
+1. Open **Settings → AI and agents** and turn on **Allow agents**. Agents are off until you do.
+2. Click **Pair an agent**, name it, choose what it may do on each server, and confirm with your master password.
+3. ShellLeap shows a `claude mcp add --transport stdio` command for Claude Code, and an `mcpServers` entry for any other MCP client that starts a stdio server. The token is shown once.
+
+Agents only work while ShellLeap is open and unlocked. The agent's MCP client starts a small bridge script, and the bridge talks to ShellLeap over a local socket (a named pipe on Windows) in a folder only your user can open. Nothing listens on the network. Step by step: [Connect an agent](https://shellleap.com/docs/agents/connect/).
+
+### What you allow
+
+You choose one level per agent and per server:
+
+| Level | What the agent may do |
+| --- | --- |
+| Off | Can't see the server. |
+| Read only | Reads files, logs and status, and runs a short list of read-only commands. |
+| Ask before changes | Reads freely. Every change opens a window showing exactly what will happen. |
+| Full control | Reads and changes anything without asking, deletes included. Needs your master password. |
+
+A server you haven't decided on is listed by name only. The first time the agent uses it, ShellLeap asks you. Production servers are never offered this way. Each agent also has its own level for the local terminal tabs on your computer.
+
+### Tools
+
+ShellLeap exposes MCP tools only. Which ones work on a server depends on its level.
+
+- **Hosts:** `list_hosts`, `get_host`, `list_groups`, `list_forwards`, `list_snippets`, `check_reachable`, `list_sessions`
+- **Reading:** `list_dir`, `stat`, `read_file`, `search_files`, `tail_log`, `stream_log`, `read_stream`, `stop_stream`, `system_info`, `list_processes`, `service_status`, `list_containers`, `run_readonly`
+- **Changing:** `run_command`, `run_snippet`, `write_file`, `mkdir`, `move`, `chmod`, `delete`, `upload`, `download`, `get_transfer_status`, `open_forward`, `close_forward`
+- **Your terminal tabs:** `read_terminal`, `send_to_terminal`
+
+### What stays protected
+
+- Files that can hold secrets, such as private keys, `.env` files and credential files, are never read.
+- Saved passwords, keys, your hosts' environment values and known token formats are replaced with `[REDACTED]` in everything the agent gets back. ShellLeap can't recognise every secret. With Full control an agent can run a command that prints a file, so use Read only or Ask before changes where that matters.
+- A server whose host key ShellLeap hasn't seen asks you first ("Trust this server?"). The agent can't accept a key for itself.
+- Agents can't type in a terminal tab that forwards your SSH agent.
+- If nobody answers an approval window within 2 minutes, the change is refused.
+- **Stop all agents** and **Revoke** cut agents off at once. Every action goes into an encrypted, chained activity log.
+
+### Limits
+
+Files are read up to 1 MB and transferred up to 100 MB. A command times out after 60 seconds (30 for `run_readonly`). Up to 50 agent connections can be open at once. On Windows, agents can read local terminal tabs but can't type in them yet.
+
 ## Building it yourself
 
 You need Node.js 20 or newer.
