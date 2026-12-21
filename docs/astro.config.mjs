@@ -26,6 +26,7 @@ export default defineConfig({
 					items: ['connecting/hosts-and-groups', 'connecting/jump-hosts', 'connecting/production-servers', 'connecting/import-ssh-config', 'connecting/keychain'],
 				},
 				{ label: 'Working on servers', items: ['servers/terminal', 'servers/sftp', 'servers/port-forwarding'] },
+				{ label: 'Guides', items: ['guides/linux-ssh-client', 'guides/sftp-file-transfer'] },
 				{ label: 'AI (optional)', items: ['ai/turn-on-ai', 'ai/command-bar', 'ai/chat', 'ai/tasks'] },
 				{ label: 'Agents', items: ['agents/connect', 'agents/claude-code', 'agents/access-levels', 'agents/activity-log', 'agents/keys'] },
 				{ label: 'Compare', items: ['compare/similar-tools'] },
