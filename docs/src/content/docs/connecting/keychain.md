@@ -41,7 +41,7 @@ Each identity shows its type, such as **OpenSSH private key** or **Password**, a
 - Key files you point to are not copied. Only their path is stored.
 - The master password itself can be remembered in your system keychain. See [First start](/docs/getting-started/first-start/#the-system-keychain).
 - Nothing is synced anywhere. There is no account.
-- AI requests and agents never get passwords or keys. See [Why agents never see keys](/docs/agents/keys/).
+- ShellLeap doesn't give saved passwords or keys to AI or agents, and it removes the ones it recognises from what they get back. See [How ShellLeap keeps keys from agents](/docs/agents/keys/).
 
 ## Trusted hosts
 

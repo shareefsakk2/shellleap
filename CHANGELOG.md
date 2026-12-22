@@ -2,6 +2,8 @@
 
 Notes for the newest version are on the [latest release](https://github.com/shareefsakk2/shellleap/releases/latest).
 
+**If you use agents or AI tasks, use 1.2.6 or later.** In 1.1.0 to 1.2.5, Read only and the checks that keep secret files from agents and AI had gaps. 1.2.6 fixes the ones we found; see the [1.2.6 release notes](https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.6).
+
 ## 1.2.5
 
 ### Fixed
@@ -44,7 +46,7 @@ Notes for the newest version are on the [latest release](https://github.com/shar
 ### New
 
 - **AI tasks in local terminal tabs** on Linux and macOS. On your own computer a task always asks before any change; commands that only read run on their own, and destructive ones get the danger warning.
-- **Agents can use your local terminal**: a new "This computer" access level for each agent, next to the per-server ones. The first time an agent asks, you choose Keep off, Read only or Ask before changes; Full control is only set in Settings. Only the terminal tools reach local tabs, never files, SFTP or forwards. Every action is in the activity log as "This computer".
+- **Agents can use your local terminal**: a new "This computer" access level for each agent, next to the per-server ones. The first time an agent asks, you choose Keep off, Read only or Ask before changes; Full control is only set in Settings. Only the terminal tools reach local tabs, never files, SFTP or forwards. Actions are in the activity log as "This computer".
 
 ### Known limits
 
@@ -84,7 +86,7 @@ Notes for the newest version are on the [latest release](https://github.com/shar
 
 ## 1.1.0
 
-ShellLeap 1.1 adds optional AI help, using your own API key or a model on your own computer. It also lets coding agents such as Claude Code use your saved servers, without ever seeing a password or key. AI is off until you turn it on.
+ShellLeap 1.1 adds optional AI help, using your own API key or a model on your own computer. It also lets coding agents such as Claude Code use your saved servers without being given their passwords or keys. AI is off until you turn it on.
 
 ### New
 
@@ -97,15 +99,15 @@ ShellLeap 1.1 adds optional AI help, using your own API key or a model on your o
 - **Knows the system it's on.** Requests say whether the server runs Linux, macOS, BSD or Windows, detected when you connect. On your own computer, they name the OS and its shell. Commands come out right for the shell you're in.
 - **Agents (MCP).** Pair Claude Code or another MCP client in Settings → AI and agents.
   - For each agent you make one choice per server: **Off**, **Read only**, **Ask before changes** or **Full control**. You can choose when you pair it, and change it on the agent's card.
-  - A server you haven't decided on is hidden. The first time the agent asks for it, a window lets you choose Keep off, Read only or Ask before changes, and your answer is saved. Production servers are never offered this way.
+  - A server you haven't decided on is hidden (since 1.2.3 it is listed by name only). The first time the agent asks for it, a window lets you choose Keep off, Read only or Ask before changes, and your answer is saved. Production servers are never offered this way.
   - Ask before changes opens a window for every change, in red if it can't be undone. Full control makes changes without asking, and needs your master password.
   - Production servers need your master password for anything but Off.
-  - Files that can hold secrets are never read.
+  - Files whose names show they can hold secrets, such as private keys and `.env` files, were meant to be refused. Some could still be read; this was fixed in 1.2.6.
 - **Providers.** Anthropic, any OpenAI-compatible server (with an OpenRouter preset), or a model on this computer. Keys are stored encrypted with your master password, and the window never sees them again.
-- **Privacy.** Saved passwords, keys and tokens are replaced with [REDACTED] before anything is sent.
+- **Privacy.** Saved passwords and keys, and tokens ShellLeap recognises, are replaced with [REDACTED] before anything is sent.
   - "Local models only" refuses every provider that isn't on this computer.
   - "Show each request first" lets you read exactly what will be sent before you press Send.
-  - Every request and agent action is written to an encrypted, chained Activity log.
+  - Requests and agent actions are written to an encrypted, chained Activity log.
 - **Update notice.** Once a day ShellLeap asks GitHub for the latest release and tells you when there's a newer one. You can turn this off, or check by hand, under Settings → Behavior → Updates.
 
 - **Lock.** Lock ShellLeap from the sidebar, with Ctrl+Shift+L, or in Settings → Security. Locking closes your sessions, and ShellLeap stays locked until you type your master password, even after a restart.

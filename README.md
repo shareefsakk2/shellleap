@@ -32,7 +32,7 @@ Windows and macOS may warn you the first time, because the installers aren't sig
 
 ## Use it from a coding agent (MCP)
 
-ShellLeap has a built-in MCP server. A coding agent such as Claude Code can use the servers you saved in ShellLeap without ever getting their passwords or keys.
+ShellLeap has a built-in MCP server. A coding agent such as Claude Code can use the servers you saved in ShellLeap without being given their passwords or keys.
 
 The agent asks ShellLeap to do something, for example "read this log on web-01". ShellLeap opens the SSH connection with the credentials in its vault, does the work, and sends back only the result. The agent holds a token for ShellLeap, not for your servers. You don't need an AI provider in ShellLeap for this: the agent brings its own model.
 
@@ -77,7 +77,7 @@ ShellLeap exposes MCP tools only. Which ones work on a server depends on its lev
 - A server whose host key ShellLeap hasn't seen asks you first ("Trust this server?"). The agent can't accept a key for itself.
 - Agents can't type in a terminal tab that forwards your SSH agent.
 - If nobody answers an approval window within 2 minutes, the change is refused.
-- **Stop all agents** and **Revoke** cut agents off at once. Every action goes into an encrypted, chained activity log.
+- **Stop all agents** and **Revoke** cut agents off at once. Actions are recorded in an encrypted, chained [activity log](https://shellleap.com/docs/agents/activity-log/).
 
 ### Limits
 

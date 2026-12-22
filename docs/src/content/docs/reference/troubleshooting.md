@@ -65,7 +65,7 @@ With **On this computer**, the **Server URL** must name a loopback address such 
 
 ### The agent can't find a server
 
-A server you haven't decided on is hidden from the agent. When the agent names it in a call, ShellLeap asks you. Production servers are never offered this way: set the level on the agent's card instead.
+A server you haven't decided on is listed by name only, marked **not decided**. When the agent uses it, ShellLeap asks you. Production servers are never offered this way: set the level on the agent's card instead.
 
 ## FAQ
 

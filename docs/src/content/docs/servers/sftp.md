@@ -55,4 +55,4 @@ With [AI turned on](/docs/ai/turn-on-ai/), the server-side menu also has:
 - **Edit with AI…**: describe the change, review the diff, then click **Apply and upload**;
 - **Ask about this folder…**.
 
-Files whose names show they can hold secrets, such as keys and `.env` files, are never read for AI. In other files, secrets are replaced with `[REDACTED]` before sending. A file that contains secrets can't be edited with AI, because the edit would write `[REDACTED]` over the real values.
+ShellLeap doesn't read files for AI when their names show they can hold secrets, such as keys and `.env` files. In other files, secrets it recognises are replaced with `[REDACTED]` before sending. A file that contains secrets can't be edited with AI, because the edit would write `[REDACTED]` over the real values.

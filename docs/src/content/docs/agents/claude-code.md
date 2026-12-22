@@ -3,7 +3,7 @@ title: Use Claude Code on your servers, safely
 description: Let Claude Code work on your servers without giving it your SSH keys. Start read-only on one server, then allow changes one approval at a time.
 ---
 
-This is a walk-through for a first session: pair Claude Code with ShellLeap, let it read from one server, then let it try a change and see the approval window. The reference pages say more about each part: [Connect an agent](/docs/agents/connect/), [Access levels](/docs/agents/access-levels/), [Why agents never see keys](/docs/agents/keys/) and [Activity log](/docs/agents/activity-log/).
+This is a walk-through for a first session: pair Claude Code with ShellLeap, let it read from one server, then let it try a change and see the approval window. The reference pages say more about each part: [Connect an agent](/docs/agents/connect/), [Access levels](/docs/agents/access-levels/), [How ShellLeap keeps keys from agents](/docs/agents/keys/) and [Activity log](/docs/agents/activity-log/).
 
 The idea: through ShellLeap, Claude Code never connects to your server itself. It asks ShellLeap, on your own computer, to do things. ShellLeap makes the SSH connection with the credentials in its vault, checks what that agent may do on that server, and sends back only the result.
 

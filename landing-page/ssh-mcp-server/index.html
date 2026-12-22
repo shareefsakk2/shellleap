@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>An SSH MCP Server That Keeps Your Keys | ShellLeap</title>
   <meta name="description"
-    content="ShellLeap runs a local MCP server so Claude Code and other agents can read logs and run commands on your SSH servers, at the access level you set per server, without ever getting a password or key.">
+    content="ShellLeap runs a local MCP server so Claude Code and other agents can read logs and run commands on your SSH servers, at the access level you set per server, without being given your passwords or keys.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
   <meta property="og:url" content="https://shellleap.com/ssh-mcp-server/">
   <meta property="og:title" content="An SSH MCP server that keeps your keys">
   <meta property="og:description"
-    content="Let Claude Code and other agents work on your servers with the access you choose per server, never your passwords or keys.">
+    content="Let Claude Code and other agents work on your servers with the access you choose per server, without giving them your passwords or keys.">
   <meta property="og:image" content="https://shellleap.com/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -76,7 +76,7 @@
         </tbody>
       </table>
     </div>
-    <p>Destructive changes are asked every time, except on a server you set to Full control. Stop all agents cuts every agent off at once, and agents only work while ShellLeap is open and unlocked. Every action goes in an activity log that is encrypted and chained, so an edited line, or one removed from the middle, shows up.</p>
+    <p>Destructive changes are asked every time, except on a server you set to Full control. Stop all agents cuts every agent off at once, and agents only work while ShellLeap is open and unlocked. Actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that is encrypted and chained, so an edited line, or one removed from the middle, shows up.</p>
     <p class="note">With Full control, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, but it can't recognise every secret. Use Read only or Ask before changes where that matters. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</p>
 
     <h2>What an agent can do through it</h2>
@@ -84,7 +84,7 @@
 
     <h2>Connect Claude Code</h2>
     <p>In ShellLeap, open Settings, then AI and agents, turn on Allow agents and click Pair an agent. Choose its level on each server and confirm with your master password. ShellLeap then shows a <code>claude mcp add --transport stdio</code> command to run in a terminal, and an <code>mcpServers</code> entry for any other MCP client that starts a stdio server. The bridge talks to ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe); nothing listens on the network.</p>
-    <p>You don't need an AI provider in ShellLeap for this: the agent brings its own model. The step-by-step guide is in the docs under <a href="/docs/agents/connect/">Connect an agent</a>, with <a href="/docs/agents/access-levels/">access levels</a> and <a href="/docs/agents/keys/">why agents never see keys</a>.</p>
+    <p>You don't need an AI provider in ShellLeap for this: the agent brings its own model. The step-by-step guide is in the docs under <a href="/docs/agents/connect/">Connect an agent</a>, with <a href="/docs/agents/access-levels/">access levels</a> and <a href="/docs/agents/keys/">how ShellLeap keeps keys from agents</a>.</p>
 
     <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/agents/connect/">Connect an agent</a></p>
 

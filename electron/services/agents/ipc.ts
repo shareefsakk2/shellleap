@@ -86,11 +86,11 @@ function levelDetail(level: AccessLevel, host: string): string {
         if (level === 'read') return 'It can read what your local terminal tabs show. It can’t type in them. This gives no file access on this computer.';
         if (level === 'ask') return 'It can read your local terminal tabs without asking. Every time it wants to type in one, a window like this one shows you exactly what first, in red if it can’t be undone.';
         if (level === 'full')
-            return 'It can type and run anything in your local terminal tabs without asking, deletes and commands that can’t be undone included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo). Every action is still written to the activity log.';
+            return 'It can type and run anything in your local terminal tabs without asking, deletes and commands that can’t be undone included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo). Actions are still recorded in the activity log.';
     }
     if (level === 'read') return `It can list folders, read files, follow logs, run commands from a short read-only list and read your open ${host} terminal tabs. ShellLeap refuses anything else. That is a safeguard, not a guarantee: for a server that matters, use a login that has only read permission.`;
     if (level === 'ask') return `It can read without asking. Every change (commands, edits, uploads, port forwards, typing in your terminals) opens a window like this one first, in red if it can’t be undone.`;
-    if (level === 'full') return `It can read and change anything on ${host}, including deleting files and running commands that can’t be undone, without asking you. Every action is still written to the activity log.`;
+    if (level === 'full') return `It can read and change anything on ${host}, including deleting files and running commands that can’t be undone, without asking you. Actions are still recorded in the activity log.`;
     return '';
 }
 

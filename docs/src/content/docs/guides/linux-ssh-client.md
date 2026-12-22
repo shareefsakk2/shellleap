@@ -62,7 +62,7 @@ There is no password reset. If you forget the master password, the vault can't b
 
 ## Coding agents
 
-ShellLeap also runs an MCP server on your own computer. Claude Code or another MCP client can use your saved servers through it without being given their passwords or keys. This is off until you turn it on. It is not a guarantee against every leak: an agent with Full control can run a command that prints a file, and [Why agents never see keys](/docs/agents/keys/) says what is and isn't caught. See [Connect an agent](/docs/agents/connect/) and [Use Claude Code on your servers, safely](/docs/agents/claude-code/).
+ShellLeap also runs an MCP server on your own computer. Claude Code or another MCP client can use your saved servers through it without being given their passwords or keys. This is off until you turn it on. It is not a guarantee against every leak: an agent with Full control can run a command that prints a file, and [How ShellLeap keeps keys from agents](/docs/agents/keys/) says what is and isn't caught. See [Connect an agent](/docs/agents/connect/) and [Use Claude Code on your servers, safely](/docs/agents/claude-code/).
 
 ## What it doesn't do
 

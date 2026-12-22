@@ -32,7 +32,7 @@ Saved passwords, keys and tokens are replaced with `[REDACTED]` before anything 
 
 ## Agents
 
-Coding agents such as Claude Code can use your saved servers through ShellLeap. You choose, per agent and per server, what each one may do. Agents never get your passwords or keys. Start with [Connect an agent](/docs/agents/connect/).
+Coding agents such as Claude Code can use your saved servers through ShellLeap. You choose, per agent and per server, what each one may do. ShellLeap doesn't give agents your passwords or keys. Start with [Connect an agent](/docs/agents/connect/).
 
 ## Get help
 

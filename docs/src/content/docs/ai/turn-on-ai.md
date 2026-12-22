@@ -70,7 +70,7 @@ Every request is checked for secrets first, and each one is replaced with `[REDA
 
 Terminal output is checked with wrapped lines joined, so a secret split across two lines is still caught.
 
-Files whose names show they can hold secrets, such as private keys and `.env` files, are never read for AI.
+ShellLeap doesn't read files for AI when their names show they can hold secrets, such as private keys and `.env` files. A command you approve in an AI task, or one run at **Full control**, still can.
 
 ## Per-host limits
 

@@ -1,9 +1,9 @@
 ---
-title: Why agents never see keys
+title: How ShellLeap keeps keys from agents
 description: How ShellLeap lets agents use your servers without giving them passwords, keys or tokens.
 ---
 
-An agent paired with ShellLeap can work on your servers, but it never gets the passwords or keys that open them. This page explains why that holds.
+An agent paired with ShellLeap can work on your servers, but ShellLeap doesn't give it the passwords or keys that open them. This page explains how that works, and where it stops.
 
 ## ShellLeap makes the connection, not the agent
 
@@ -38,7 +38,7 @@ Give a host an **Agent login**, a separate identity used when an agent connects.
 
 ## You see what it does
 
-Every action is written to the [Activity log](/docs/agents/activity-log/), and every change under **Ask before changes** waits for you.
+Actions are recorded in the [Activity log](/docs/agents/activity-log/), and every change under **Ask before changes** waits for you.
 
 :::note
 An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and a low-privilege **Agent login**.

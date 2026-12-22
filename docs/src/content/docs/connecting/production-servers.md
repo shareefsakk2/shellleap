@@ -31,7 +31,7 @@ This setting, under **AI and agents** in the host form, decides what may leave t
 
 Agents can only use a host that is set to send data to cloud AI. A host set to **Never** or **Only to a model on this computer** can't be chosen for agents. Its row in the agent settings says why.
 
-Saved passwords and keys are never sent, whatever you choose here.
+ShellLeap removes your saved passwords and keys from what it sends, whatever you choose here. It can't recognise every secret.
 
 ## Agent login
 

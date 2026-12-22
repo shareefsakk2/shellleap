@@ -72,7 +72,7 @@ export function AgentSettings({ Row, Section }: { Row: RowC; Section: SectionC }
         <>
             <Section
                 title="Agents"
-                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. For each agent you choose, server by server, what it may do: Off, Read only, Ask before changes, or Full control. Agents never get passwords or keys, and everything they do is in the activity log."
+                description="Let coding agents such as Claude Code use your saved servers through ShellLeap. For each agent you choose, server by server, what it may do: Off, Read only, Ask before changes, or Full control. ShellLeap doesn’t give agents your passwords or keys, and records what they do in the activity log."
             >
                 <Row label="Allow agents" description="Off until you turn it on. Turning it on asks for your master password.">
                     <Toggle

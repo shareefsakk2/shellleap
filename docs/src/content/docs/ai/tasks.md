@@ -63,7 +63,7 @@ With **Ask before changes**, each command that isn't read-only opens a system wi
 
 **Deny** stops the task: "You denied the command, so the task stopped."
 
-The question is a native system window, not part of the ShellLeap page. Every command, run or denied, is written to the [Activity log](/docs/agents/activity-log/).
+The question is a native system window, not part of the ShellLeap page. Commands, run or denied, are recorded in the [Activity log](/docs/agents/activity-log/).
 
 A command with `!` in it is refused, because bash could rewrite it from your history, and it would not run as you approved it.
 

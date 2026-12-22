@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Free SSH &amp; SFTP Client, Safe for AI Agents | ShellLeap</title>
   <meta name="description"
-    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Keys stay encrypted on your computer. AI agents like Claude Code get only the access you choose, never your keys.">
+    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Keys stay encrypted on your computer. AI agents like Claude Code get the access you choose, and aren’t given your keys.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
@@ -20,7 +20,7 @@
   <meta property="og:url" content="https://shellleap.com/">
   <meta property="og:title" content="ShellLeap: the free SSH and SFTP client where you hold the keys, even with AI agents">
   <meta property="og:description"
-    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, never your keys.">
+    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, without giving them your keys.">
   <meta property="og:image" content="https://shellleap.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ShellLeap: the free SSH and SFTP client where you hold the keys, even with AI agents">
   <meta name="twitter:description"
-    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, never your keys.">
+    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, without giving them your keys.">
   <meta name="twitter:image" content="https://shellleap.com/og-image.png">
   <meta name="twitter:image:alt" content="The ShellLeap logo and window, with the line: an SSH client that doesn't ask you to sign in.">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -91,7 +91,7 @@
           <p class="lede">
             ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Hosts and keys stay encrypted on
             your computer, with no account. When you want help, ask for a command in plain words, or let agents like
-            Claude Code work on your servers, with the access you choose for each one and never a key in their hands.
+            Claude Code work on your servers, with the access you choose for each one, and without handing them your keys.
           </p>
           <div class="actions">
             <a class="button" id="primary-download" href="#download">Download
@@ -242,7 +242,7 @@
       <section class="topic wrap" aria-labelledby="agents-title">
         <div class="text">
           <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
-          <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without ever getting a password or key. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
+          <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without being given your passwords or keys. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
             <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on is listed by name only; when the agent first uses it, a window lets you choose, and your answer is saved.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
@@ -266,7 +266,7 @@
 
     <section class="vault privacy" aria-labelledby="privacy-title">
       <div class="wrap vault-inner">
-        <h2 id="privacy-title">What goes to the model, and what never does</h2>
+        <h2 id="privacy-title">What goes to the model, and what is held back</h2>
         <p class="band-lede">With a cloud provider, the text you ask about goes to that provider once ShellLeap has taken the secrets out. With a model on this computer, it stays here.</p>
         <dl class="facts facts-three">
           <div>
@@ -275,7 +275,7 @@
           </div>
           <div>
             <dt>Secrets stay out</dt>
-            <dd>Secrets are taken out before anything is sent, and you can turn on a preview that shows exactly what will be sent and where before each request. In an agent-mode task, each step’s output goes along too, with secrets taken out.</dd>
+            <dd>Secrets ShellLeap recognises are taken out before anything is sent, and you can turn on a preview that shows exactly what will be sent and where before each request. In an agent-mode task, each step’s output goes along too, after the same check.</dd>
           </div>
           <div>
             <dt>Local models only</dt>
@@ -291,7 +291,7 @@
           </div>
           <div>
             <dt>Everything is logged</dt>
-            <dd>Every model request and agent action goes in an activity log that’s encrypted and chained, so an edited line, or one removed from the middle, shows up.</dd>
+            <dd>Model requests and agent actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that’s encrypted and chained, so an edited line, or one removed from the middle, shows up.</dd>
           </div>
         </dl>
       </div>

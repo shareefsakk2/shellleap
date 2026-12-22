@@ -3,7 +3,9 @@ title: Activity log
 description: See every AI request and agent action, and check that the log has not been changed.
 ---
 
-ShellLeap writes every model request and every agent action to an activity log on your computer.
+ShellLeap records model requests and agent actions in an activity log on your computer.
+
+If ShellLeap can't write to the log, for example because the disk is full, the action still goes ahead and the log has a gap. Keep some disk space free if you rely on it.
 
 ## Watch it live
 
