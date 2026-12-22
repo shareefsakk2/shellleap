@@ -48,7 +48,7 @@ You don't have to retype your servers.
 
 - Saved hosts in groups, with search, and the command palette (<kbd>Ctrl+Shift+P</kbd>) to open one by typing a few letters. Type `user@server` to connect to a new one.
 - Tabs that keep running when you switch away, split panes, and a local terminal that runs your login shell (`$SHELL`).
-- A two-pane SFTP browser: your computer on one side, the server on the other. See [Transfer files with SFTP](/docs/guides/sftp-file-transfer/).
+- A two-pane SFTP browser: your computer on one side, the server on the other. See [Transfer files with SFTP](/docs/servers/sftp/).
 - Port forwarding, snippets, and host key checks that warn you when a server's key changes.
 - Shortcuts that stay out of your way. ShellLeap uses <kbd>Ctrl+Shift</kbd> for most of its own, so <kbd>Ctrl+B</kbd> for tmux and <kbd>Ctrl+K</kbd> in the shell still reach the terminal. In the terminal, copy is <kbd>Ctrl+Shift+C</kbd> and paste is <kbd>Ctrl+Shift+V</kbd>. See [Keyboard shortcuts](/docs/reference/shortcuts/).
 
@@ -67,7 +67,7 @@ ShellLeap also runs an MCP server on your own computer. Claude Code or another M
 ## What it doesn't do
 
 - **No sync.** Move your hosts to another computer with one encrypted backup file from **Settings → Backup**.
-- **No whole-folder SFTP transfers yet.** You transfer files, not folders. The [SFTP guide](/docs/guides/sftp-file-transfer/) shows a workaround.
+- **No whole-folder SFTP transfers yet.** You transfer files, not folders. The [SFTP page](/docs/servers/sftp/#move-a-whole-folder) shows a workaround.
 - **No ARM build for Linux**, no `.rpm`, Flatpak or Snap.
 - **No password reset** for the master password.
 - If `ssh` in your terminal already does everything you need, you may not need this. ShellLeap is for when you want saved hosts, tabs, a file browser and a vault in one window.

@@ -5,7 +5,7 @@ description: Pair Claude Code or another MCP client with ShellLeap so it can use
 
 Coding agents such as Claude Code can use your saved servers through ShellLeap. ShellLeap acts as an MCP server on your own computer. The agent asks ShellLeap to do things; ShellLeap holds the passwords and keys, checks what the agent may do, and asks you when it needs to.
 
-<video controls muted loop playsinline preload="none" width="1400" height="902" poster="/docs/media/shellleap-agent-full-control-poster.webp" aria-label="Recording: Claude Code, paired as an agent with Full control on web-01, types ls -la /srv/old-release into the open web-01 terminal, deletes /srv/old-release without any window, and lists /srv to show it is gone. Then Settings, AI and agents, Activity log lists each step: tool:send_to_terminal, tool:delete and agent:approval no window (Full control)."><source src="/docs/media/shellleap-agent-full-control.mp4" type="video/mp4"></video>
+<video controls muted loop playsinline preload="none" width="1400" height="1114" poster="/docs/media/shellleap-agent-approval-poster.webp" aria-label="Recording: a test MCP client asks to run a gzip command on web-1, where its access level is Ask before changes. ShellLeap opens a window titled Agent wants to make a change, showing the exact command and the server, with the buttons Deny and Run once. The pointer clicks Run once, and the client gets exit code 0 and the file listing."><source src="/docs/media/shellleap-agent-approval.mp4" type="video/mp4"></video>
 
 ## Turn on agents
 

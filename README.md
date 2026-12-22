@@ -62,6 +62,8 @@ You choose one level per agent and per server:
 | Ask before changes | Reads freely. Every change opens a window showing exactly what will happen. |
 | Full control | Reads and changes anything without asking, deletes included. Needs your master password. |
 
+![The window ShellLeap opens at Ask before changes. It is titled Agent wants to make a change and says “Test client” wants to run this command on web-1, shows the full gzip command and the server address, and has the buttons Deny and Run once.](landing-page/public/media/shellleap-agent-approval-window.webp)
+
 A server you haven't decided on is listed by name only. The first time the agent uses it, ShellLeap asks you. Production servers are never offered this way. Each agent also has its own level for the local terminal tabs on your computer.
 
 On a server whose shell ShellLeap doesn't recognise as Linux, macOS or BSD, such as a Windows server, read-only commands and following a log are refused. Listing, reading and searching files still work.

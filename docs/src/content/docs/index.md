@@ -7,7 +7,7 @@ ShellLeap is a free, open-source SSH and SFTP client for Linux, Windows and macO
 
 There is no account and no cloud sync. Your hosts, passwords and keys stay on your computer, encrypted with a master password.
 
-![ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server's /srv/app folder, with a terminal on the same server split below it.](/docs/media/shellleap-ssh-sftp-client.webp)
+<img src="/docs/media/shellleap-ssh-sftp-client.webp" width="2080" height="1340" decoding="async" alt="ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server&#x27;s /srv/app folder, with a terminal on the same server split below it.">
 
 ## What it does
 

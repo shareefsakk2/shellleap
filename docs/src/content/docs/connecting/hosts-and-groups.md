@@ -5,7 +5,7 @@ description: Save a server once, sort servers into groups, and open SSH or SFTP 
 
 A host is a saved server: its address, login and settings. Open the **Hosts** page from the sidebar.
 
-![The Hosts page: a Staging group with web-01 and worker-01, then a Production group with prod-db and api-1, each marked Production. Each card shows the user and address, the saved login and SSH and SFTP buttons.](/docs/media/shellleap-hosts-groups.webp)
+<img src="/docs/media/shellleap-hosts-groups.webp" width="1400" height="1076" decoding="async" alt="The Hosts page: a Staging group with web-01 and worker-01, then a Production group with prod-db and api-1, each marked Production. Each card shows the user and address, the saved login and SSH and SFTP buttons.">
 
 ## Add a host
 
@@ -58,7 +58,7 @@ Other ways to open a host:
 
 In the command palette, type `user@server` or `user@server:2222` and press <kbd>Enter</kbd>. The host is saved so you can open it again and edit it later.
 
-<video controls muted loop playsinline preload="none" width="1400" height="902" poster="/docs/media/shellleap-command-palette-connect-poster.webp" aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web leaves web-01 as the match. Enter opens an SSH tab that connects at once, and uptime runs on the server."><source src="/docs/media/shellleap-command-palette-connect.mp4" type="video/mp4"></video>
+<video controls muted loop playsinline preload="none" width="1400" height="902" poster="/docs/media/shellleap-command-palette-connect-poster.webp" aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web-1 and pressing Enter opens an SSH tab that connects, and uptime runs on the server. The palette opens again, split r finds Split right: SSH terminal, and a second terminal opens beside the first, where ls /srv/app lists the files."><source src="/docs/media/shellleap-command-palette-connect.mp4" type="video/mp4"></video>
 
 ## Search
 

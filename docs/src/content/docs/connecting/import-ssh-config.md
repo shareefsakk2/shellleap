@@ -5,7 +5,7 @@ description: Add the hosts you already have in ~/.ssh/config in one go.
 
 If you already use `ssh` from a terminal, you can bring your hosts into ShellLeap from your SSH config.
 
-![The Import from SSH config dialog over the Hosts page, reading ~/.ssh/config. bastion and metrics are marked Already added; web-1 and web-2 are selected and go via bastion; metrics uses the key id_ed25519. The button reads Import 3 hosts.](/docs/media/shellleap-import-ssh-config.webp)
+<img src="/docs/media/shellleap-import-ssh-config.webp" width="1560" height="1280" decoding="async" alt="The Import from SSH config dialog over the Hosts page, reading ~/.ssh/config. bastion and metrics are marked Already added; web-1 and web-2 are selected and go via bastion; metrics uses the key id_ed25519. The button reads Import 3 hosts.">
 
 ## Import
 

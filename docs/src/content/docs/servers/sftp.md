@@ -1,9 +1,18 @@
 ---
-title: SFTP
-description: Browse files on a server, drag files to upload or download them, follow transfers, and edit remote files.
+title: Transfer files with SFTP
+description: Upload, download and edit files on a server in a two-pane SFTP tab. Drag and drop, replace prompts, edit in place, and how to move a whole folder.
+sidebar:
+  label: SFTP
 ---
 
-An SFTP tab has two panes: your computer on the left and the server on the right. Open one with the **SFTP** button on a host card, **Open SFTP browser**, or <kbd>Shift+Enter</kbd> on a host in the command palette (when SSH is your default).
+An SFTP tab has two panes: your computer on the left and the server on the right. It uses the same saved host and login as the terminal, so there is nothing separate to set up.
+
+Any of these opens one:
+
+- the **SFTP** button on the host's card;
+- **SFTP** next to a host in the new-session picker (<kbd>Ctrl+Shift+N</kbd>);
+- **Open as SFTP** in the right-click menu of an open SSH tab;
+- <kbd>Shift+Enter</kbd> on the host in the command palette, when SSH is your default. If SFTP is your default, <kbd>Enter</kbd> opens it.
 
 <video controls muted loop playsinline preload="none" width="1400" height="1144" poster="/docs/media/shellleap-sftp-drag-upload-poster.webp" aria-label="Recording: in an SFTP tab for web-01, the pointer drags app-1.9.0.tar.gz from the local Downloads folder onto the server pane. The pane is outlined with the label Drop to upload to /srv/app, the transfer finishes, and the file appears in the server's folder."><source src="/docs/media/shellleap-sftp-drag-upload.mp4" type="video/mp4"></video>
 
@@ -23,11 +32,24 @@ Drag files from one pane to the other. The pane you drag onto is outlined and sa
 
 You can also right-click a file and choose **Upload** or **Download**. With several files selected, the item reads **Upload 3 files** or **Download 3 files**.
 
-Only files can be transferred, not folders. Select the files inside a folder instead.
+Only files can be transferred, not folders. See [Move a whole folder](#move-a-whole-folder).
 
 Before an upload, ShellLeap checks the local files. If one looks like it holds secrets, such as a private key or an `.env` file, it asks **Upload files that may hold secrets?** first, with **Cancel upload** and **Upload anyway**. This check works with AI off.
 
 If a file with the same name is already there, ShellLeap asks **Replace file?** with **Cancel**, **Skip** and **Replace**. When several files clash, turn on **Apply to all remaining** to answer once.
+
+## Move a whole folder
+
+If you drag only a folder, ShellLeap says "Folders can’t be transferred yet. Select files instead." If you drag files and folders together, it transfers the files and leaves the folders out. There is no sync between two folders and no scheduled transfer. Two ways around it:
+
+- Select the files inside the folder instead. This works for one level at a time.
+- Pack the folder into one file. Open an SSH tab on the same host (right-click the SFTP tab and choose **Open as SSH**) and run:
+
+  ```bash
+  tar -czf app.tar.gz -C /srv app
+  ```
+
+  Then download `app.tar.gz` in the SFTP tab. To go the other way, upload the archive and unpack it in the SSH tab with `tar -xzf app.tar.gz -C /srv`.
 
 ## Transfers
 
@@ -56,3 +78,8 @@ With [AI turned on](/docs/ai/turn-on-ai/), the server-side menu also has:
 - **Ask about this folder…**.
 
 ShellLeap doesn't read files for AI when their names show they can hold secrets, such as keys and `.env` files. In other files, secrets it recognises are replaced with `[REDACTED]` before sending. A file that contains secrets can't be edited with AI, because the edit would write `[REDACTED]` over the real values.
+
+## Next
+
+- [SFTP through a jump host](/docs/guides/sftp-through-jump-host/)
+- [Import your hosts from `~/.ssh/config`](/docs/connecting/import-ssh-config/)

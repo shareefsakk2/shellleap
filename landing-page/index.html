@@ -147,8 +147,8 @@
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="902"
             data-poster="/media/shellleap-command-palette-connect-poster.webp"
-            data-phone-poster="/media/shellleap-command-palette-connect-mobile-poster.webp" data-phone-size="900 750"
-            aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web leaves web-01 as the match. Enter opens an SSH tab that connects at once, and uptime runs on the server.">
+            data-phone-poster="/media/shellleap-command-palette-connect-mobile-poster.webp" data-phone-size="900 714"
+            aria-label="Recording: Ctrl+Shift+P opens the command palette. Typing web-1 and pressing Enter opens an SSH tab that connects, and uptime runs on the server. The palette opens again, split r finds Split right: SSH terminal, and a second terminal opens beside the first, where ls /srv/app lists the files.">
             <source media="(max-width: 640px)" src="/media/shellleap-command-palette-connect-mobile.mp4" type="video/mp4">
             <source src="/media/shellleap-command-palette-connect.mp4" type="video/mp4">
           </video>
@@ -257,12 +257,12 @@
           <p><a href="/ssh-mcp-server/">How the MCP server keeps your keys from agents</a></p>
         </div>
         <figure class="shot clip">
-          <video muted loop playsinline preload="none" width="1400" height="902"
-            data-poster="/media/shellleap-agent-full-control-poster.webp"
-            data-phone-poster="/media/shellleap-agent-full-control-mobile-poster.webp" data-phone-size="900 750"
-            aria-label="Recording: Claude Code, paired as an agent with Full control on web-01, types ls -la /srv/old-release into the open web-01 terminal, deletes /srv/old-release without any window, and lists /srv to show it is gone. Then Settings, AI and agents, Activity log lists each step: tool:send_to_terminal, tool:delete and agent:approval no window (Full control).">
-            <source media="(max-width: 640px)" src="/media/shellleap-agent-full-control-mobile.mp4" type="video/mp4">
-            <source src="/media/shellleap-agent-full-control.mp4" type="video/mp4">
+          <video muted loop playsinline preload="none" width="1400" height="1114"
+            data-poster="/media/shellleap-agent-approval-poster.webp"
+            data-phone-poster="/media/shellleap-agent-approval-mobile-poster.webp" data-phone-size="900 890"
+            aria-label="Recording: a test MCP client asks to run a gzip command on web-1, where its access level is Ask before changes. ShellLeap opens a window titled Agent wants to make a change, showing the exact command and the server, with the buttons Deny and Run once. The pointer clicks Run once, and the client gets exit code 0 and the file listing.">
+            <source media="(max-width: 640px)" src="/media/shellleap-agent-approval-mobile.mp4" type="video/mp4">
+            <source src="/media/shellleap-agent-approval.mp4" type="video/mp4">
           </video>
           <button class="clip-toggle" type="button" hidden>Pause</button>
         </figure>
