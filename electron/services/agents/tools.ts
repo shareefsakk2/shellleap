@@ -6,7 +6,10 @@ import { redact } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { checkReadonly, CommandRejected, pathArguments } from '../ai/commands';
 import { audit } from '../ai/audit';
-import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerAccess, offerHost, undecidedHost, LOCAL_HOST_ID } from './toolkit';
+import { Ctx, Json, Tool, ToolRefused, HOST, str, int, schema, effectiveTier, visibleHosts, resolveHost, blocked, requireTier, offerHost, undecidedHost, LOCAL_HOST_ID, loginOf, recheck, standing, during } from './toolkit';
+import { workSource } from '../stopWork';
+import { notice } from './approvals';
+import { maybeRunning } from './changeHelpers';
 import { CHANGE_TOOLS, agentForwards, agentShells } from './changes';
 import { shellName, undecidedShells } from './terminalTools';
 import { callStarted, callUpdated } from './live';
@@ -236,8 +239,9 @@ const TOOLS: Tool[] = [
         hostScoped: true,
         input: schema({ host: HOST, path: str('Log file path') }, ['host', 'path']),
         run: async (a, ctx) => {
-            const { real } = await files.checked(ctx.agent.id, ctx.host!.id, a.path, unblocked(ctx.host));
-            return streams.openStream(ctx.agent.id, ctx.connId, ctx.host!.id, real);
+            const { s, real } = await files.checked(ctx.agent.id, ctx.host!.id, a.path, unblocked(ctx.host));
+            await files.checkFollow(ctx.agent.id, ctx.host!.id, s, real, ctx.signal);
+            return streams.openStream(ctx.agent.id, ctx.connId, ctx.host!.id, real, standing(ctx, 1));
         },
         detail: (a) => a.path,
     },
@@ -250,15 +254,7 @@ const TOOLS: Tool[] = [
         input: schema({ stream_id: str('From stream_log'), cursor: int('From the previous read_stream', 0, Number.MAX_SAFE_INTEGER), max_lines: int('Default 200', 1, 2000) }, ['stream_id']),
         run: async (a, ctx) => {
             // Access can drop while a stream runs (production, data policy, grant): stop serving it
-            const hostId = streams.streamHost(ctx.agent.id, a.stream_id);
-            if (hostId) {
-                const { hosts, groups } = hostsAndGroups();
-                const h = hosts.find((x) => x.id === hostId);
-                if (!h || effectiveTier(ctx.agent, h, groups) < 1) {
-                    streams.stopStream(ctx.agent.id, a.stream_id);
-                    throw new ToolRefused('This agent can no longer read from that host, so the stream was stopped.');
-                }
-            }
+            if (!streams.mayReadStream(ctx.agent.id, a.stream_id)) throw new ToolRefused('This agent can no longer read from that host, so the stream was stopped.');
             return streams.readStream(ctx.agent.id, a.stream_id, a.cursor, a.max_lines ?? 200);
         },
     },
@@ -281,7 +277,7 @@ const TOOLS: Tool[] = [
         run: async (_a, ctx) => {
             const parts: Record<string, string> = {};
             for (const [k, cmd] of [['kernel', 'uname -a'], ['uptime', 'uptime'], ['disk', 'df -h'], ['memory', 'free -m'], ['cpus', 'nproc']] as const) {
-                const r = await exec(ctx.agent.id, ctx.host!.id, cmd, { timeoutMs: 10_000, maxBytes: 32 * 1024, signal: ctx.signal });
+                const r = await exec(ctx.agent.id, ctx.host!.id, cmd, { timeoutMs: 10_000, maxBytes: 32 * 1024, ...during(ctx) });
                 parts[k] = (r.stdout || r.stderr).trim();
             }
             return parts;
@@ -295,7 +291,7 @@ const TOOLS: Tool[] = [
         hostScoped: true,
         input: schema({ host: HOST, limit: int('How many, default 50', 1, 500) }, ['host']),
         run: async (a, ctx) => {
-            const opts = { timeoutMs: 10_000, maxBytes: CMD_OUTPUT, signal: ctx.signal };
+            const opts = { timeoutMs: 10_000, maxBytes: CMD_OUTPUT, ...during(ctx) };
             let r = await exec(ctx.agent.id, ctx.host!.id, 'ps aux --sort=-%cpu', opts);
             // BusyBox and BSD ps have no --sort: plain list instead
             if (r.code !== 0) r = await exec(ctx.agent.id, ctx.host!.id, 'ps aux', opts);
@@ -313,7 +309,7 @@ const TOOLS: Tool[] = [
         input: schema({ host: HOST, service: str('Unit name, like nginx or nginx.service') }, ['host', 'service']),
         run: async (a, ctx) => {
             if (typeof a.service !== 'string' || !/^[A-Za-z0-9@._:-]{1,128}$/.test(a.service)) throw new ToolRefused('That is not a valid unit name');
-            const r = await exec(ctx.agent.id, ctx.host!.id, `systemctl status --no-pager --lines=30 -- '${a.service}'`, { timeoutMs: 10_000, maxBytes: CMD_OUTPUT, signal: ctx.signal });
+            const r = await exec(ctx.agent.id, ctx.host!.id, `systemctl status --no-pager --lines=30 -- '${a.service}'`, { timeoutMs: 10_000, maxBytes: CMD_OUTPUT, ...during(ctx) });
             return { exit_code: r.code, output: (r.stdout + r.stderr).trim() };
         },
         detail: (a) => String(a.service),
@@ -326,7 +322,7 @@ const TOOLS: Tool[] = [
         hostScoped: true,
         input: schema({ host: HOST }, ['host']),
         run: async (_a, ctx) => {
-            const r = await exec(ctx.agent.id, ctx.host!.id, "docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'", { timeoutMs: 15_000, maxBytes: CMD_OUTPUT, signal: ctx.signal });
+            const r = await exec(ctx.agent.id, ctx.host!.id, "docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'", { timeoutMs: 15_000, maxBytes: CMD_OUTPUT, ...during(ctx) });
             if (r.code !== 0) return { error: (r.stderr || 'docker is not available').trim() };
             return r.stdout
                 .trim()
@@ -342,7 +338,7 @@ const TOOLS: Tool[] = [
         name: 'run_readonly',
         title: 'Run read-only command',
         description:
-            'Run one read-only command (ls, cat, grep, journalctl, systemctl status, docker ps, df, ss...). No pipes, redirects, variables or wildcards; options that write or run programs are refused, as are files on the denied list. Times out after 30 s; output is capped at 128 KB.',
+            'Run one command from a short read-only list: ls, stat, du, df, find, cat, head, tail, wc, grep, free, uptime, uname, ps aux, ss, netstat, ip addr, systemctl status, journalctl, dmesg and a few more, with their common options. Words may have only letters, digits, spaces and _ / . , : = @ % + -. No pipes, redirects, variables, wildcards or patterns such as a|b. Files on the denied list are refused. For containers use list_containers; to find files by name use search_files; anything else needs run_command. Times out after 30 s; output is capped at 128 KB.',
         tier: 1,
         hostScoped: true,
         input: schema({ host: HOST, command: str('The command, as you would type it') }, ['host', 'command']),
@@ -353,10 +349,10 @@ const TOOLS: Tool[] = [
             } catch (e: any) {
                 throw new ToolRefused(e instanceof CommandRejected ? e.message : 'That command is not allowed');
             }
-            await files.checkPathArgs(ctx.agent.id, ctx.host!.id, pathArguments(String(a.command)), unblocked(ctx.host));
-            const r = await exec(ctx.agent.id, ctx.host!.id, quoted, { timeoutMs: CMD_TIMEOUT, maxBytes: CMD_OUTPUT, signal: ctx.signal });
+            await files.checkPathArgs(ctx.agent.id, ctx.host!.id, String(a.command), pathArguments(String(a.command)), unblocked(ctx.host), ctx.signal);
+            const r = await exec(ctx.agent.id, ctx.host!.id, quoted, { timeoutMs: CMD_TIMEOUT, maxBytes: CMD_OUTPUT, ...during(ctx) });
             // Colour codes inside a value would hide it from redaction (which runs on the result)
-            return { exit_code: r.code, stdout: stripAnsi(r.stdout), stderr: stripAnsi(r.stderr), truncated: r.truncated || undefined, timed_out: r.timedOut || undefined };
+            return { exit_code: r.code, stdout: stripAnsi(r.stdout), stderr: stripAnsi(r.stderr), truncated: r.truncated || undefined, timed_out: r.timedOut || undefined, ...maybeRunning(r) };
         },
         detail: (a) => String(a.command ?? ''),
     },
@@ -385,6 +381,10 @@ export function toolList() {
 const calls = new Map<string, number[]>();
 const RATE = 60;
 const running = new Map<string, number>();
+/** Calls in progress, so taking access away also stops what an agent already started. */
+const inFlight = new Set<{ ctx: Ctx; stop: AbortController }>();
+// A call ends its open question, command or transfer when its signal does
+workSource(() => [...inFlight].map((c) => ({ allowed: () => (recheck({ ...c.ctx }), true), stop: () => c.stop.abort() })));
 
 /** Light argument check against the declared schema: types, required, no extras. */
 function validate(t: Tool, args: Json) {
@@ -419,7 +419,7 @@ function redactDeep(v: unknown, secrets: ReturnType<typeof knownSecrets>, count:
     return v;
 }
 
-export async function callTool(agentId: string, connId: string, name: string, args: Json, signal: AbortSignal): Promise<CallResult> {
+export async function callTool(agentId: string, connId: string, name: string, args: Json, cancelled: AbortSignal): Promise<CallResult> {
     // Re-read the registry each call: revoke, pause and lock apply at once
     args = args ?? {};
     const first = blocked(agentId);
@@ -437,7 +437,10 @@ export async function callTool(agentId: string, connId: string, name: string, ar
     if ((running.get(agentId) ?? 0) >= 4) return { text: 'At most 4 calls at once. Wait for one to finish.', isError: true };
 
     const secrets = knownSecrets();
+    const stop = new AbortController();
+    const signal = AbortSignal.any([cancelled, stop.signal]);
     const ctx: Ctx = { agent, connId, signal, secrets };
+    const flight = { ctx, stop };
     let hostLabel: string | undefined;
     const detail = () => {
         if (!t.detail) return undefined;
@@ -448,6 +451,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         }
     };
     running.set(agentId, (running.get(agentId) ?? 0) + 1);
+    inFlight.add(flight);
     ctx.liveId = callStarted({ agent: agent.name, tool: t.name, title: t.title, host: typeof args.host === 'string' ? args.host.slice(0, 120) : undefined, detail: detail() });
     try {
         validate(t, args);
@@ -461,19 +465,21 @@ export async function callTool(agentId: string, connId: string, name: string, ar
                 ctx.agent = again.agent;
                 ctx.host = resolveHost(ctx.agent, args.host);
             }
+            ctx.login = loginOf(ctx.host);
             hostLabel = ctx.host.label;
             callUpdated(ctx.liveId, { host: hostLabel });
             if (t.tier === 1) await requireRead(ctx, ctx.host, t.name);
             // Change tools never raise access past what was set: the person sets it in Settings
-            if (t.tier >= 2) requireTier(ctx.agent, ctx.host, Math.max(t.tier, t.needs?.(args) ?? 0));
+            ctx.need = Math.max(t.tier, t.needs?.(args) ?? 0);
+            if (t.tier >= 2) requireTier(ctx.agent, ctx.host, ctx.need);
         }
         // An approval can wait minutes: check again right before anything runs
-        const again = blocked(agentId);
-        if (!again.agent) throw new ToolRefused(again.why);
-        if (signal.aborted) throw new ToolRefused('Cancelled.');
+        recheck(ctx);
         const out = await t.run(args, ctx);
         // Locked or stopped while it ran: what came back is not handed over
         if (signal.aborted || !isVaultUnlocked()) throw new ToolRefused('Stopped: ShellLeap was locked or the call was cancelled.');
+        // A line typed in a tab may have closed that tab
+        if (!ctx.tab) recheck(ctx);
         const count = { n: 0 };
         // The list again: a secret saved while an approval waited must be caught too (cached for 2 s)
         const clean = redactDeep(out, isVaultUnlocked() ? knownSecrets() : secrets, count);
@@ -482,13 +488,21 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: 'allowed', bytes: Buffer.byteLength(text), redactions: count.n });
         callUpdated(ctx.liveId, { endedAt: Date.now(), waiting: false, result: 'ok' });
         return { text, isError: false };
-    } catch (e: any) {
+    } catch (err: any) {
+        let e = err;
+        if (stop.signal.aborted) e = new ToolRefused(`Stopped: the person changed what this agent may do. ${ctx.started || !ctx.need || ctx.need < 2 ? 'Part of it may already be done.' : 'Nothing was done.'}`);
+        if (ctx.leftRunning) {
+            e = new ToolRefused(`${String(e?.message ?? e)} The server did not confirm that the command ended. It may still be running there.`);
+            // Someone just took access away and must not think it is all over
+            if (stop.signal.aborted) notice(`A command by “${agent.name}” may still be running on ${hostLabel ?? 'a server'}`, `ShellLeap told the server to stop it, but the server didn’t confirm that it ended. Older servers ignore that request. To be sure, log in and check:\n\n${(detail() ?? t.title).slice(0, 300)}`);
+        }
         const refused = e instanceof ToolRefused || e instanceof files.PathRefused;
         const message = redact(String(e?.message || e).slice(0, 1000), isVaultUnlocked() ? knownSecrets() : secrets).text;
         audit({ actor: agent.name, action: `tool:${t.name}`, host: hostLabel ?? ctx.host?.label, detail: detail(), decision: refused ? 'denied' : 'failed', reason: message });
         callUpdated(ctx.liveId, { endedAt: Date.now(), waiting: false, result: refused ? 'refused' : 'failed', reason: message.slice(0, 300) });
         return { text: message, isError: true };
     } finally {
+        inFlight.delete(flight);
         running.set(agentId, (running.get(agentId) ?? 1) - 1);
     }
 }

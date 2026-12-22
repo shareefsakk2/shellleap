@@ -2,11 +2,13 @@ import { Client, SFTPWrapper } from 'ssh2';
 import { openChain, connectClient, describeError, ConnectContext, DEFAULT_TIMING, Target } from '../connect';
 import type { Prompter } from '../prompts';
 import { onVaultLock } from '../storage';
-import { buildTarget, findHost } from '../ai/vault';
+import { buildTarget, findHost, hostsAndGroups } from '../ai/vault';
 import { BrowserWindow } from 'electron';
 import { askWhy, ANSWER_MESSAGE, Answer } from './approvals';
 import { rendererPrompter, cancelPrompts } from '../prompts';
 import { registry } from './registry';
+import { loginOf, mayConnect } from './toolkit';
+import { workSource } from '../stopWork';
 
 /**
  * SSH connections used only for agent work: one per agent and host, separate from the
@@ -16,6 +18,8 @@ import { registry } from './registry';
  */
 
 const IDLE_MS = 5 * 60_000;
+/** How long to wait for a server to confirm that a stopped command ended. */
+const CONFIRM_MS = 1500;
 
 interface Conn {
     key: string;
@@ -27,10 +31,19 @@ interface Conn {
     lastUsed: number;
     busy: number;
     closed: boolean;
+    /** The login it was opened with: see loginOf. */
+    login: string;
+    /** Commands on it now: when it closes, they get a moment to be stopped first. */
+    commands: number;
+    end: () => void;
 }
 
 const conns = new Map<string, Conn>();
-const connecting = new Map<string, Promise<Conn>>();
+const connecting = new Map<string, { agentId: string; hostId: string; login: string; ctl: AbortController; conn: Promise<Conn> }>();
+workSource(() => [
+    ...[...conns.values()].map((c) => ({ allowed: () => mayConnect(c.agentId, c.hostId, c.login), stop: () => close(c) })),
+    ...[...connecting.values()].map((c) => ({ allowed: () => mayConnect(c.agentId, c.hostId, c.login), stop: () => c.ctl.abort() })),
+]);
 const listeners = new Set<() => void>();
 
 export function onPoolChange(fn: () => void) {
@@ -46,7 +59,7 @@ const changed = () => listeners.forEach((fn) => fn());
  * prompt; what the person types goes to the server only. `why` keeps how a question
  * ended, so the agent hears "nobody answered" rather than a guess.
  */
-function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }): Prompter {
+function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }, signal: AbortSignal): Prompter {
     const agentName = () => registry().agents.find((a) => a.id === agentId)?.name || 'An agent';
     return {
         hostKey: async (q) => {
@@ -61,6 +74,7 @@ function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }
                 message: `${agentName()} wants to connect to ${label === q.host ? where : `${label} (${where})`}, and ShellLeap hasn't seen this server's key before.`,
                 detail: `${q.keyType} key fingerprint:\n${q.fingerprint}\n\nTrust it only if this is the server you expect. If you're unsure, compare it with the fingerprint on the server (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub). ShellLeap remembers the key for your own connections too.`,
                 allowLabel: 'Trust and connect',
+                signal,
             });
             return why.answer === 'allowed';
         },
@@ -75,12 +89,15 @@ function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }
             const session = `agent:${agentId}:${hostId}:${Date.now()}`;
             let timedOut = false;
             const timer = setTimeout(() => ((timedOut = true), cancelPrompts(session)), LOGIN_PROMPT_MS);
+            const onStop = () => cancelPrompts(session);
+            signal.addEventListener('abort', onStop);
             try {
                 const answers = await rendererPrompter(win.webContents, session).keyboard({ ...q, agent: agentName() });
                 why.answer = answers ? 'allowed' : timedOut ? 'no-answer' : 'denied';
                 return answers;
             } finally {
                 clearTimeout(timer);
+                signal.removeEventListener('abort', onStop);
                 if (!win.isDestroyed()) win.flashFrame(false);
             }
         },
@@ -90,16 +107,25 @@ function agentPrompter(agentId: string, hostId: string, why: { answer?: Answer }
 /** How long a login prompt waits for the person before the agent's call gives up. */
 const LOGIN_PROMPT_MS = 2 * 60_000;
 
-async function open(agentId: string, hostId: string): Promise<Conn> {
+async function open(agentId: string, hostId: string, login: string, signal: AbortSignal): Promise<Conn> {
     const target = buildTarget(hostId, true);
     const ctx: ConnectContext = {};
     const why: { answer?: Answer } = {};
-    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: agentPrompter(agentId, hostId, why), ctx, noCache: true };
+    const base = { timing: { ...DEFAULT_TIMING, readyTimeout: 15_000 }, prompter: agentPrompter(agentId, hostId, why, signal), ctx, noCache: true };
     let chain: { sock?: any; jumps: Client[] } = { jumps: [] };
     try {
         chain = await openChain(target, base);
+        if (signal.aborted) throw new Error('Stopped');
         const client = await connectClient(target, { ...base, sock: chain.sock });
-        const c: Conn = { key: `${agentId}:${hostId}`, agentId, hostId, client, jumps: chain.jumps, lastUsed: Date.now(), busy: 0, closed: false };
+        const end = () => {
+            try { client.end(); } catch { /* gone */ }
+            chain.jumps.forEach((j) => { try { j.end(); } catch { /* gone */ } });
+        };
+        if (signal.aborted) {
+            end();
+            throw new Error('Stopped');
+        }
+        const c: Conn = { key: `${agentId}:${hostId}`, agentId, hostId, client, jumps: chain.jumps, lastUsed: Date.now(), busy: 0, closed: false, login, commands: 0, end };
         const drop = () => close(c);
         client.on('close', drop);
         client.on('error', drop);
@@ -123,24 +149,38 @@ function close(c: Conn) {
     if (c.closed) return;
     c.closed = true;
     if (conns.get(c.key) === c) conns.delete(c.key);
-    try { c.client.end(); } catch { /* gone */ }
-    c.jumps.forEach((j) => { try { j.end(); } catch { /* gone */ } });
+    c.sftp?.then((s) => s.end()).catch(() => {}); // files stop at once
+    // Commands on it are being stopped too: let the server say so before the line is cut
+    if (c.commands) setTimeout(c.end, CONFIRM_MS + 500).unref();
+    else c.end();
     changed();
 }
 
 export async function connection(agentId: string, hostId: string): Promise<Conn> {
     const key = `${agentId}:${hostId}`;
     const have = conns.get(key);
-    if (have && !have.closed) {
-        have.lastUsed = Date.now();
-        return have;
+    let c = have && !have.closed ? have : undefined;
+    if (!c) {
+        let p = connecting.get(key);
+        if (!p) {
+            const { hosts } = hostsAndGroups();
+            const host = hosts.find((h) => h.id === hostId);
+            if (!host) throw new Error('That server is no longer saved.');
+            const login = loginOf(host, hosts);
+            const ctl = new AbortController();
+            const cut = new Promise<never>((_, no) => ctl.signal.addEventListener('abort', () => no(new Error('Stopped'))));
+            const conn = Promise.race([open(agentId, hostId, login, ctl.signal), cut]).finally(() => {
+                if (connecting.get(key)?.ctl === ctl) connecting.delete(key);
+            });
+            p = { agentId, hostId, login, ctl, conn };
+            connecting.set(key, p);
+        }
+        c = await p.conn;
     }
-    let p = connecting.get(key);
-    if (!p) {
-        p = open(agentId, hostId).finally(() => connecting.delete(key));
-        connecting.set(key, p);
-    }
-    return p;
+    // Connecting can take minutes (a login prompt), and this is the way to every command and file
+    if (c.closed || !mayConnect(agentId, hostId, c.login)) throw new Error('Stopped: this agent may no longer use that server.');
+    c.lastUsed = Date.now();
+    return c;
 }
 
 export interface ExecResult {
@@ -149,14 +189,28 @@ export interface ExecResult {
     code: number | null;
     truncated: boolean;
     timedOut: boolean;
+    /** It was told to stop, but the server didn't confirm: it may still be running there. */
+    unconfirmed?: boolean;
+}
+
+export interface ExecOptions {
+    timeoutMs: number;
+    maxBytes: number;
+    signal?: AbortSignal;
+    /** Throws if the command may no longer run: asked right before it starts. */
+    still?: () => void;
+    /** Called when a stopped command may live on. */
+    onLeft?: () => void;
 }
 
 /** Run one command with no terminal, a time limit and an output cap. */
-export async function exec(agentId: string, hostId: string, command: string, opts: { timeoutMs: number; maxBytes: number; signal?: AbortSignal }): Promise<ExecResult> {
+export async function exec(agentId: string, hostId: string, command: string, opts: ExecOptions): Promise<ExecResult> {
     if (opts.signal?.aborted) throw new Error('Cancelled');
     const c = await connection(agentId, hostId);
     if (opts.signal?.aborted) throw new Error('Cancelled');
+    opts.still?.();
     c.busy++;
+    c.commands++;
     changed();
     try {
         return await new Promise<ExecResult>((resolve, reject) => {
@@ -179,10 +233,43 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                     into.push(piece);
                     if (truncated) stop();
                 };
-                const stop = () => {
-                    try { stream.signal('KILL'); } catch { /* not supported */ }
-                    try { stream.close(); } catch { /* closed */ }
+                let ended = false;
+                let stopping: NodeJS.Timeout | undefined;
+                let done = false;
+                const finish = (code: number | null) => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    clearTimeout(stopping);
+                    opts.signal?.removeEventListener('abort', onAbort);
+                    // A cut output ends on its last whole line, so it never ends on part of a secret
+                    const text = (b: Buffer[]) => {
+                        const t = Buffer.concat(b).toString('utf8');
+                        return truncated || timedOut ? t.slice(0, t.lastIndexOf('\n') + 1) : t;
+                    };
+                    const unconfirmed = !!stopping && !ended;
+                    if (unconfirmed) opts.onLeft?.();
+                    resolve({ stdout: text(out), stderr: text(errOut), code: code ?? null, truncated, timedOut, unconfirmed: unconfirmed || undefined });
                 };
+                /**
+                 * Ask the server to end the command, and wait a moment for it to say it did. OpenSSH
+                 * before 7.9 ignores the request, and closing the channel doesn't end a command with
+                 * no terminal, so without that answer the command counts as maybe still running.
+                 */
+                const stop = () => {
+                    if (stopping) return;
+                    try { stream.signal('KILL'); } catch { /* not supported */ }
+                    stopping = setTimeout(() => {
+                        try { stream.close(); } catch { /* closed */ }
+                        finish(null);
+                    }, CONFIRM_MS);
+                };
+                stream.on('exit', () => {
+                    ended = true;
+                    if (!stopping) return;
+                    try { stream.close(); } catch { /* closed */ }
+                    finish(null);
+                });
                 const timer = setTimeout(() => {
                     timedOut = true;
                     stop();
@@ -192,28 +279,21 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                 if (opts.signal?.aborted) stop();
                 stream.on('data', take(out));
                 stream.stderr.on('data', take(errOut));
-                stream.on('close', (code: number | null) => {
-                    clearTimeout(timer);
-                    opts.signal?.removeEventListener('abort', onAbort);
-                    // A cut output ends on its last whole line, so it never ends on part of a secret
-                    const text = (b: Buffer[]) => {
-                        const t = Buffer.concat(b).toString('utf8');
-                        return truncated || timedOut ? t.slice(0, t.lastIndexOf('\n') + 1) : t;
-                    };
-                    resolve({ stdout: text(out), stderr: text(errOut), code: code ?? null, truncated, timedOut });
-                });
+                stream.on('close', (code: number | null) => finish(code));
             });
         });
     } finally {
         c.busy--;
+        if (--c.commands === 0 && c.closed) c.end();
         c.lastUsed = Date.now();
         changed();
     }
 }
 
 /** A long-running command whose output arrives in pieces (stream_log). */
-export async function spawn(agentId: string, hostId: string, command: string, onData: (s: string) => void, onEnd: () => void): Promise<() => void> {
+export async function spawn(agentId: string, hostId: string, command: string, onData: (s: string) => void, onEnd: () => void, still?: () => void): Promise<() => void> {
     const c = await connection(agentId, hostId);
+    still?.();
     c.busy++;
     changed();
     return new Promise((resolve, reject) => {
@@ -257,10 +337,12 @@ export async function sftp(agentId: string, hostId: string): Promise<SFTPWrapper
 
 export function closeAgent(agentId: string) {
     for (const c of [...conns.values()]) if (c.agentId === agentId) close(c);
+    for (const c of [...connecting.values()]) if (c.agentId === agentId) c.ctl.abort();
 }
 
 export function closeAll() {
     for (const c of [...conns.values()]) close(c);
+    for (const c of [...connecting.values()]) c.ctl.abort();
 }
 
 export function activeConnections(): { agentId: string; hostId: string; busy: number }[] {

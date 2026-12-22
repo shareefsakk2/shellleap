@@ -6,9 +6,10 @@ import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
 import { redact } from '../ai/redact';
 import { AgentRecord, registry, GrantTier, grantFor, update } from './registry';
-import { ask, askWhy, ANSWER_MESSAGE, choose, fitsOnScreen, visible } from './approvals';
+import { askWhy, ANSWER_MESSAGE, choose, fitsOnScreen, visible, forgetApprovals, rememberedApprovals } from './approvals';
 import { LOCAL_LABEL } from '../shells';
 import { callUpdated } from './live';
+import { workSource } from '../stopWork';
 
 /** Shared pieces of the agent tools: types, schema helpers, access rules, approvals. */
 
@@ -24,6 +25,17 @@ export interface Ctx {
     host?: VaultHost;
     /** This call's row in the Live activity drawer. */
     liveId?: number;
+    /** What the call was judged on, for looking it all up again: the login, and the tier it needs. */
+    login?: string;
+    need?: number;
+    /** Typing in or reading a tab: the server that tab counts as now, if the agent may still see it. */
+    tab?: (agent: AgentRecord) => VaultHost | undefined;
+    /** Allowed without a window because of Full control: it stops when Full control goes. */
+    unasked?: boolean;
+    /** The change was allowed, so part of it may be done. */
+    started?: boolean;
+    /** A command was told to stop, and the server didn't confirm that it ended. */
+    leftRunning?: boolean;
 }
 
 export interface Tool {
@@ -103,7 +115,13 @@ export function resolveHost(agent: AgentRecord, ref: unknown): VaultHost {
     return named[0];
 }
 
-const offering = new Map<string, Promise<boolean>>();
+interface Offer {
+    answer: Promise<boolean>;
+    ctl: AbortController;
+    open: () => boolean;
+}
+const offering = new Map<string, Offer>();
+workSource(() => [...offering.values()].map((o) => ({ allowed: o.open, stop: () => o.ctl.abort() })));
 
 /**
  * A place (a saved server, or this computer) the person hasn't decided on for this agent, named
@@ -113,18 +131,29 @@ const offering = new Map<string, Promise<boolean>>();
 export function offerAccess(ctx: Ctx, place: { id: string; label: string; message: string; detail: string }): Promise<boolean> {
     const key = `${ctx.agent.id}:${place.id}`;
     // Several calls naming the same place share one question
-    let p = offering.get(key);
-    if (!p) {
-        p = (async () => {
+    const have = offering.get(key);
+    if (have) return have.answer;
+    const ctl = new AbortController();
+    /** The agent still has access, and the person hasn't decided meanwhile (or marked it Production, or deleted it). */
+    const open = () => {
+        const { agent } = blocked(ctx.agent.id);
+        if (!agent || agent.grants[place.id]) return false;
+        if (place.id === LOCAL_HOST_ID) return true;
+        const { hosts, groups } = hostsAndGroups();
+        const h = hosts.find((x) => x.id === place.id);
+        return !!h && undecidedHost(agent, h, groups);
+    };
+    const answer = (async () => {
             callUpdated(ctx.liveId, { waiting: true });
             const answer = await choose({
                 title: place.id === LOCAL_HOST_ID ? 'An agent wants to use this computer' : 'An agent wants to use a server',
                 message: place.message,
                 detail: place.detail,
                 buttons: ['Keep off', 'Read only', 'Ask before changes'],
+                signal: ctl.signal,
             });
             callUpdated(ctx.liveId, { waiting: false });
-            if (answer < 0) return false;
+            if (answer < 0 || !open()) return false;
             const level = (['off', 'read', 'ask'] as const)[answer] ?? 'off';
             update((r) => {
                 const x = r.agents.find((y) => y.id === ctx.agent.id);
@@ -132,10 +161,9 @@ export function offerAccess(ctx: Ctx, place: { id: string; label: string; messag
             });
             audit({ actor: 'person', action: 'agents:grant', host: place.label, detail: `${ctx.agent.name}: ${{ off: 'Off', read: 'Read only', ask: 'Ask before changes' }[level]} (asked on first use)`, decision: 'allowed' });
             return level !== 'off';
-        })().finally(() => offering.delete(key));
-        offering.set(key, p);
-    }
-    return p;
+    })().finally(() => offering.delete(key));
+    offering.set(key, { answer, ctl, open });
+    return answer;
 }
 
 /** Why this agent can't make calls right now ('' when it can). Read fresh every time. */
@@ -160,6 +188,80 @@ export function requireTier(agent: AgentRecord, host: VaultHost, need: number) {
     );
 }
 
+/** Where, as whom and through what an agent logs in. When this changes, it is not the server that was allowed. */
+export function loginOf(h: VaultHost, hosts: VaultHost[] = hostsAndGroups().hosts, seen: string[] = []): string {
+    const jump = h.jumpHostId && !seen.includes(h.id) ? hosts.find((x) => x.id === h.jumpHostId) : undefined;
+    return JSON.stringify([h.address, Number(h.port) || 22, h.username, h.agentIdentityId || h.identityId || '', h.jumpHostId ?? '', jump ? loginOf(jump, hosts, [...seen, h.id]) : '']);
+}
+
+/**
+ * Look up the agent, the server and the level again, and refuse unless this call may still
+ * go on. Used after every wait and right before anything is done; stopWork uses the same
+ * check to decide what to stop.
+ */
+export function recheck(ctx: Ctx, need = ctx.need ?? 0) {
+    if (ctx.signal.aborted) throw new ToolRefused('Cancelled.');
+    const now = blocked(ctx.agent.id);
+    if (!now.agent) throw new ToolRefused(now.why);
+    ctx.agent = now.agent;
+    const was = ctx.host;
+    if (!was) return;
+    let host: VaultHost | undefined;
+    if (ctx.tab) host = ctx.tab(now.agent);
+    else {
+        const { hosts } = hostsAndGroups();
+        host = hosts.find((h) => h.id === was.id);
+        if (host && ctx.login && loginOf(host, hosts) !== ctx.login) host = undefined;
+        if (host && was.unblockedPaths?.some((x) => !host!.unblockedPaths?.includes(x))) host = undefined;
+    }
+    if (!host) throw new ToolRefused(`${was.label} was removed or its settings changed in ShellLeap. Call list_hosts, then try again.`);
+    ctx.host = host;
+    if (need > 0) requireTier(now.agent, host, need);
+    if (ctx.unasked && !now.agent.grants[host.id]?.auto) throw new ToolRefused(`${now.agent.name} no longer has Full control on ${host.label}. Try again, and the person is asked.`);
+}
+
+/** The same question as a yes or no, for between the steps of a change. */
+export function stopped(ctx: Ctx): boolean {
+    try {
+        recheck(ctx);
+        return false;
+    } catch {
+        return true;
+    }
+}
+
+/** For what outlives its call (a followed log, a port forward): the same check, later. Throws when it must end. */
+export function standing(ctx: Ctx, need: number): () => void {
+    const own: Ctx = { ...ctx, need, signal: new AbortController().signal };
+    return () => recheck(own);
+}
+
+/** For running a command: stop with the call, look everything up right before it starts, note one that may live on. */
+export const during = (ctx: Ctx) => ({ signal: ctx.signal, still: () => recheck(ctx), onLeft: () => void (ctx.leftRunning = true) });
+
+/** Whether the agent may at least read from this server, logging in as it did (for its server connection). */
+export function mayConnect(agentId: string, hostId: string, login?: string): boolean {
+    const { agent } = blocked(agentId);
+    const { hosts, groups } = hostsAndGroups();
+    const host = hosts.find((h) => h.id === hostId);
+    return !!agent && !!host && effectiveTier(agent, host, groups) >= 1 && (login === undefined || loginOf(host, hosts) === login);
+}
+
+// "Allow for 15 minutes" ends with the access it was given under
+workSource(() =>
+    rememberedApprovals().flatMap((key) => {
+        const m = /^act:([^:]+):(.+):[0-9a-f]+$/.exec(key);
+        if (!m) return [];
+        const allowed = () => {
+            const { agent } = blocked(m[1]);
+            const { hosts, groups } = hostsAndGroups();
+            const host = hosts.find((h) => h.id === m[2]);
+            return !!agent && !!host && effectiveTier(agent, host, groups) >= 2;
+        };
+        return [{ allowed, stop: () => forgetApprovals(key) }];
+    })
+);
+
 export { isObscure } from '../ai/commands';
 
 export interface Change {
@@ -182,28 +284,29 @@ export interface Change {
  * since the dialog may have been open for a while.
  */
 export async function approve(ctx: Ctx, c: Change): Promise<void> {
-    const host = ctx.host!;
+    const shown = () => `${c.detail}\n\n${ctx.host!.label}: ${ctx.host!.username}@${ctx.host!.address}`;
     // A window taller than the screen hides its end and its buttons: what isn't seen isn't approved
-    if (!fitsOnScreen(c.message, `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`))
+    if (!fitsOnScreen(c.message, shown()))
         throw new ToolRefused('This is too long to show the person in one approval window. Split it up; for a long script, write it to a file with write_file and run the file.');
-    // Access may have changed while files were being read: use the agent's record as it is now
-    const now = blocked(ctx.agent.id);
-    if (!now.agent) throw new ToolRefused(now.why);
-    ctx.agent = now.agent;
-    requireTier(ctx.agent, host, c.need);
+    // Access may have changed while files were being read
+    ctx.need = Math.max(ctx.need ?? 0, c.need);
+    recheck(ctx);
+    const host = ctx.host!;
     // "Full control" on this host: no window
     if (ctx.agent.grants[host.id]?.auto) {
+        ctx.unasked = true;
         audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (Full control): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
-        requireTier(ctx.agent, host, c.need);
+        ctx.started = true;
         return;
     }
-    const hash = crypto.createHash('sha256').update(c.what).digest('hex').slice(0, 32);
+    // The login is part of it: a remembered approval doesn't carry over to another machine
+    const hash = crypto.createHash('sha256').update(`${ctx.login ?? ''}\n${c.what}`).digest('hex').slice(0, 32);
     callUpdated(ctx.liveId, { waiting: true });
     const answer = await askWhy({
         key: `act:${ctx.agent.id}:${host.id}:${hash}`,
         title: c.danger ? 'Agent wants to make a destructive change' : 'Agent wants to make a change',
         message: c.message,
-        detail: `${c.detail}\n\n${host.label}: ${host.username}@${host.address}`,
+        detail: shown(),
         allowLabel: c.allowLabel,
         danger: c.danger,
         signal: ctx.signal,
@@ -213,11 +316,8 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: answer === 'allowed' ? 'approved' : 'denied', reason: answer === 'allowed' ? undefined : answer });
     if (answer !== 'allowed') throw new ToolRefused(ANSWER_MESSAGE[answer]);
     if (isVaultUnlocked()) ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
-    const again = blocked(ctx.agent.id);
-    if (!again.agent) throw new ToolRefused(again.why);
-    if (ctx.signal.aborted) throw new ToolRefused('Cancelled.');
-    ctx.agent = again.agent;
-    requireTier(ctx.agent, host, c.need);
+    recheck(ctx);
+    ctx.started = true;
 }
 
 export { visible };

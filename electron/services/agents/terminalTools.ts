@@ -2,7 +2,7 @@ import { hostsForLogin } from '../ai/vault';
 import { redactTerminal } from '../ai/redact';
 import { destructiveReason, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE } from '../ai/commands';
 import { openTerminals, sshTarget, terminalBuffer, terminalWrite, localTypingRefusal, LOCAL_LABEL } from '../shells';
-import { Ctx, Tool, ToolRefused, str, int, bool, schema, approve, visible, effectiveTier, visibleHosts, requireTier, blocked, offerAccess, offerHost, undecidedHost, localHost, LOCAL_HOST_ID } from './toolkit';
+import { Ctx, Tool, ToolRefused, str, int, bool, schema, approve, visible, effectiveTier, visibleHosts, recheck, blocked, offerAccess, offerHost, undecidedHost, localHost, LOCAL_HOST_ID } from './toolkit';
 import type { VaultHost } from '../ai/vault';
 
 /** The person's open terminals, as agents see and use them. */
@@ -83,6 +83,8 @@ export async function shellFor(ctx: Ctx, id: unknown): Promise<AgentShell> {
         if (!sh) throw new ToolRefused('No such terminal. Call list_sessions.');
     }
     ctx.host = sh.host;
+    // The tab counts as whichever of its saved servers allows least, looked up again each time
+    ctx.tab = (agent) => agentShells({ ...ctx, agent }).find((x) => x.id === id)?.host;
     if (sh.local && !ctx.agent.grants[LOCAL_HOST_ID]) {
         const allowed = await offerAccess(ctx, {
             id: LOCAL_HOST_ID,
@@ -114,7 +116,8 @@ export const TERMINAL_TOOLS: Tool[] = [
         input: schema({ session_id: str('From list_sessions'), lines: int('How many lines, default 100', 1, 2000) }, ['session_id']),
         run: async (a, ctx) => {
             const sh = await shellFor(ctx, a.session_id);
-            requireTier(ctx.agent, sh.host, 1);
+            recheck(ctx, 1);
+            ctx.need = 1;
             const buf = terminalBuffer(sh.id);
             if (buf === null) throw new ToolRefused('That terminal is closed');
             // Redacted as one text before it is cut into lines, so a secret the shell wrapped isn't split
@@ -159,7 +162,7 @@ export const TERMINAL_TOOLS: Tool[] = [
             }
             // Judged as a command even without Enter: whatever is typed may be run by the next Enter
             const destructive = destructiveReason(text);
-            requireTier(ctx.agent, sh.host, destructive ? 3 : 2);
+            recheck(ctx, destructive ? 3 : 2);
             await approve(ctx, {
                 what: `type\n${sh.id}\n${text}\n${a.enter ? 'enter' : ''}`,
                 message: `“${ctx.agent.name}” wants to type in your ${where}${a.enter ? ' and press Enter' : ''}:`,

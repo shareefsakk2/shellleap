@@ -1,6 +1,8 @@
 import type { SFTPWrapper, Stats } from 'ssh2';
-import { sftp } from './pool';
-import { changeRisk, deniedReason } from '../ai/policy';
+import { posix } from 'path';
+import { exec, sftp } from './pool';
+import { changeRisk, deniedReason, isNetworkPath, leadsElsewhere } from '../ai/policy';
+import { listsOnly, printsEnvironmentOnBsd, quotesHold } from '../ai/commands';
 
 /**
  * File access for agents over their own SFTP channel. Every path is resolved on the
@@ -21,12 +23,42 @@ export function sftpError(e: any, path: string): Error {
     return new Error(`${path}: ${e?.message || e}`);
 }
 
+/** Only "no such file" and "permission denied" mean a command can't read it either. */
+const unreadable = (e: any) => {
+    if (e?.code !== 2 && e?.code !== 3) throw e instanceof PathRefused ? e : new PathRefused('ShellLeap couldn’t check this file or folder on the server, so nothing was read.');
+    return null;
+};
+
+const follows = new WeakSet<SFTPWrapper>();
+
+/**
+ * Where a path really leads. Some SFTP servers only tidy the text and leave links in it, which
+ * would hide a link to a key: there, a path with a link in it is refused.
+ */
+async function realOf(s: SFTPWrapper, path: string): Promise<string> {
+    const real = await p<string>((cb) => s.realpath(path, cb));
+    if (follows.has(s)) return real;
+    // On Linux this is always a link
+    if (await p<string>((cb) => s.realpath('/proc/self', cb)).then((x) => /^\/proc\/\d+$/.test(x), () => false)) {
+        follows.add(s);
+        return real;
+    }
+    const names = real.split('/').filter(Boolean);
+    const all = names.map((_n, i) => `/${names.slice(0, i + 1).join('/')}`).filter((x) => !/^\/[A-Za-z]:$/.test(x));
+    const st = await Promise.all(all.map((x) => p<Stats>((cb) => s.lstat(x, cb)).catch(unreadable)));
+    const link = st.findIndex((x) => x?.isSymbolicLink());
+    if (link >= 0) throw new PathRefused(`${all[link]} is a link, and this server doesn’t say where links lead. Use the real path.`);
+    return real;
+}
+
 export async function resolve(s: SFTPWrapper, path: string): Promise<string> {
     if (typeof path !== 'string' || !path || path.length > 4096 || path.includes('\0')) throw new PathRefused('Give a file path');
+    // On a Windows server this would connect to another computer
+    if (isNetworkPath(path)) throw new PathRefused('Start the path with one slash');
     try {
-        return await p<string>((cb) => s.realpath(path, cb));
+        return await realOf(s, path);
     } catch (e) {
-        throw sftpError(e, path);
+        throw e instanceof PathRefused ? e : sftpError(e, path);
     }
 }
 
@@ -93,27 +125,77 @@ export async function checkedEntry(agentId: string, hostId: string, path: string
     return { s, real, st, risk: r.destructive };
 }
 
+/** What the login shell on a server proved about itself: its system, and the folder commands start in. */
+export interface Shell {
+    os: string;
+    cwd: string;
+}
+/** Fixed text that changes nothing. A shell that ignores single quotes prints something else. */
+const PROBE = "echo 'a & echo b;c'\\''d'; uname -s; pwd -P";
+const UNIX = /^(Linux|Darwin|FreeBSD|OpenBSD|NetBSD|DragonFly)$/;
+const shells = new WeakMap<SFTPWrapper, Shell>();
+
+/**
+ * Read-only commands run without asking, so they need a shell known to read them as checked:
+ * a Unix one that keeps quoted text whole and sees the same files as SFTP. Windows (cmd and
+ * PowerShell), network devices and anything else unrecognised get none; the file tools still work.
+ */
+export async function knownShell(agentId: string, hostId: string, signal?: AbortSignal, needsFiles = true): Promise<Shell> {
+    // A server without SFTP can still answer uptime
+    const s = await sftp(agentId, hostId).catch((e) => (needsFiles ? Promise.reject(e) : null));
+    const have = s && shells.get(s);
+    if (have) return have;
+    const r = await exec(agentId, hostId, PROBE, { timeoutMs: 10_000, maxBytes: 16 * 1024, signal });
+    // A login file may print something first: only the last three lines count
+    const [quoted, os, cwd] = r.stdout.trimEnd().split(/\r?\n/).slice(-3);
+    const fail = (why: string) => new PathRefused(`${why}, so ShellLeap can’t be sure a read-only command stays read-only here. list_dir, read_file, search_files and tail_log still work; run_command asks the person.`);
+    if (quoted !== "a & echo b;c'd" || !UNIX.test(os ?? '') || !cwd?.startsWith('/')) throw fail('This server’s shell isn’t one ShellLeap recognises (Linux, macOS or BSD)');
+    if (!s) return { os, cwd };
+    const same = await p<string>((cb) => s.realpath(cwd, cb)).then((x) => x === cwd, () => false);
+    if (!same) throw fail('Commands and SFTP see different files on this server');
+    shells.set(s, { os, cwd });
+    return { os, cwd };
+}
+
+/** For stream_log, which runs tail: the file exists, its name can be quoted safely, the shell is known. */
+export async function checkFollow(agentId: string, hostId: string, s: SFTPWrapper, real: string, signal?: AbortSignal) {
+    const st = await p<Stats>((cb) => s.stat(real, cb)).catch((e) => Promise.reject(sftpError(e, real)));
+    if (!st.isFile()) throw new PathRefused(`${real} is not a regular file`);
+    if (!quotesHold(real)) throw new PathRefused('A file with a quote, line break or unusual symbol in its name can’t be followed. Use tail_log.');
+    await knownShell(agentId, hostId, signal);
+}
+
 /**
  * For run_readonly: resolve every argument that names an existing file or folder and
  * refuse the command if one is on the denied list. Arguments that don't exist (patterns,
- * names) are left alone; the command will fail on them anyway.
+ * names) are left alone; the command will fail on them anyway. Relative names count from
+ * the folder the command starts in, which a login file can make different from SFTP's.
  */
-export async function checkPathArgs(agentId: string, hostId: string, args: string[], unblocked: string[] = []) {
+export async function checkPathArgs(agentId: string, hostId: string, command: string, args: string[], unblocked: string[] = [], signal?: AbortSignal) {
+    const { os, cwd } = await knownShell(agentId, hostId, signal, args.length > 0);
+    if (/BSD|Dragon/.test(os) && printsEnvironmentOnBsd(command)) throw new PathRefused('On this system ps -e shows process environments. Use ps aux.');
+    if (args.length > 64) throw new PathRefused('Name at most 64 files or words in one read-only command.');
     if (!args.length) return;
     const s = await sftp(agentId, hostId);
-    for (const a of args.slice(0, 64)) {
-        let real: string;
-        try {
-            real = await p<string>((cb) => s.realpath(a, cb));
-        } catch {
-            continue; // not on the host: nothing to check
-        }
+    // zcat x opens x.gz when there is no x
+    const queue = /^z/.test(command) ? args.flatMap((a) => [a, ...['.gz', '.z', '-z', '.Z', '-gz', '_z', '.bz2', '.xz', '.zst'].map((x) => a + x)]) : args;
+    for (const a of queue) {
+        const full = a.startsWith('/') ? a : `${cwd}/${a}`;
+        if (!listsOnly(command) && leadsElsewhere(posix.normalize(full))) throw new PathRefused(`Refused: ${a} is a device or leads to files ShellLeap can’t check.`);
+        // Too long for a file name (a search pattern): nothing can be read by it
+        if (full.length > 4096 || full.split('/').some((x) => Buffer.byteLength(x) > 255)) continue;
+        const real = await realOf(s, full).catch(unreadable);
         // realpath of a missing file can still succeed on some servers; only existing paths matter
-        try {
-            await p<Stats>((cb) => s.stat(real, cb));
-        } catch {
-            continue; // not on the host: nothing to check
+        const st = real === null ? null : await p<Stats>((cb) => s.stat(real, cb)).catch(unreadable);
+        if (real === null || !st) {
+            // The command may still see a file that SFTP can't: go by the name
+            const named = a.includes('/') ? deniedReason(posix.normalize(full)) : null;
+            if (named) throw new PathRefused(`Refused: ${named}. Agents can’t read files that can hold secrets.`);
+            continue;
         }
+        // A disk or memory device holds every file on it
+        const type = st.mode & 0o170000;
+        if ((type === 0o060000 || type === 0o020000) && real !== '/dev/null' && !listsOnly(command)) throw new PathRefused(`Refused: ${real} is a device, not a file.`);
         const why = unblocked.includes(real) ? null : deniedReason(real);
         if (why) throw new PathRefused(`Refused: ${why}. Agents can’t read files that can hold secrets.`);
     }

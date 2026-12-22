@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { changeRisk, deniedReason, isNetworkPath } from '../ai/policy';
 import * as files from './files';
-import { Tool, ToolRefused, HOST, str, schema, approve, visible } from './toolkit';
+import { Tool, ToolRefused, HOST, str, schema, approve, visible, stopped } from './toolkit';
 import { MAX_TRANSFER, unblocked, sftpError, risky, isBinary, BINARY_NOTE, inDataDir, localPath, secretKinds, statOf, sameTarget, replaceFile } from './changeHelpers';
 
 /** Uploads and downloads by agents, and the record of them. */
@@ -66,7 +66,7 @@ export const TRANSFER_TOOLS: Tool[] = [
             await sameTarget(ctx, a.remote_path, dst);
             const t: Transfer = { id: crypto.randomUUID(), agentId: ctx.agent.id, kind: 'upload', from: real, to: dst.real, bytes: st.size, state: 'done', at: new Date().toISOString() };
             try {
-                await replaceFile(dst.s, dst.real, data, { mode: st.mode });
+                await replaceFile(dst.s, dst.real, data, { mode: st.mode }, () => stopped(ctx));
             } catch (e: any) {
                 t.state = 'failed';
                 t.error = e.message;
@@ -116,12 +116,15 @@ export const TRANSFER_TOOLS: Tool[] = [
                 allowLabel: 'Download',
                 need: 2,
             });
+            // The window can sit open for minutes: a link put there meanwhile must not change what is downloaded
+            if ((await files.checked(ctx.agent.id, ctx.host!.id, a.remote_path, unblocked(ctx))).real !== real) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was downloaded.`);
             const t: Transfer = { id: crypto.randomUUID(), agentId: ctx.agent.id, kind: 'download', from: real, to: local, bytes: st.size, state: 'done', at: new Date().toISOString() };
             const tmp = path.join(folder, `.shellleap-dl-${crypto.randomBytes(6).toString('hex')}`);
             try {
                 const buf = await files.readRange(s, real, 0, st.size).catch((e) => Promise.reject(sftpError(e, real)));
                 if (isBinary(buf) !== binary) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was downloaded.`);
                 const kinds = await secretKinds(buf, ctx);
+                if (stopped(ctx)) throw new ToolRefused('Stopped. Nothing was downloaded.');
                 if (kinds.length) throw new ToolRefused(`Refused: ${real} contains what look like ${kinds.join(', ')}, and a downloaded file isn’t redacted.`);
                 fs.writeFileSync(tmp, buf, { mode: 0o600, flag: 'wx' });
                 fs.linkSync(tmp, local); // fails if something appeared there meanwhile

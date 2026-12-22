@@ -4,6 +4,7 @@ import { StreamRedactor } from '../ai/redact';
 import { knownSecrets } from '../ai/vault';
 import { shellQuote } from '../ai/commands';
 import { isVaultUnlocked, onVaultLock } from '../storage';
+import { workSource } from '../stopWork';
 
 /**
  * stream_log: follow a log file and hand new lines to the agent from a cursor.
@@ -32,9 +33,12 @@ interface Stream {
     stop?: () => void;
     timer: NodeJS.Timeout;
     redactor: StreamRedactor;
+    /** Throws when the agent may no longer read this. */
+    still: () => void;
 }
 
 const streams = new Map<string, Stream>();
+workSource(() => [...streams.values()].filter((s) => !s.ended).map((s) => ({ allowed: () => (s.still(), true), stop: (why) => end(s, why) })));
 
 /**
  * Use the current secret list (cached for 2 s): a secret saved since the stream began is
@@ -66,7 +70,7 @@ function add(s: Stream, text: string, final = false) {
     }
 }
 
-export async function openStream(agentId: string, connId: string, hostId: string, realPath: string) {
+export async function openStream(agentId: string, connId: string, hostId: string, realPath: string, still: () => void) {
     const mine = [...streams.values()].filter((s) => s.agentId === agentId && !s.ended);
     if (mine.length >= PER_AGENT) throw new Error(`At most ${PER_AGENT} streams at once. Stop one with stop_stream first.`);
     const s: Stream = {
@@ -82,6 +86,7 @@ export async function openStream(agentId: string, connId: string, hostId: string
         started: Date.now(),
         timer: setTimeout(() => end(s, 'ran for 10 minutes'), MAX_AGE_MS),
         redactor: new StreamRedactor(knownSecrets()),
+        still,
     };
     streams.set(s.id, s);
     try {
@@ -98,8 +103,14 @@ export async function openStream(agentId: string, connId: string, hostId: string
                 if (safe) add(s, safe);
                 if (s.bytes > MAX_BYTES) end(s, 'reached 4 MB');
             },
-            () => end(s, 'the server closed it')
+            () => end(s, 'the server closed it'),
+            still
         );
+        // Stopped while it was starting: end it now that there is something to end
+        if (s.ended) {
+            s.stop();
+            throw new Error(`Following the log was stopped: ${s.ended}.`);
+        }
     } catch (e) {
         end(s, 'could not start');
         streams.delete(s.id);
@@ -126,10 +137,17 @@ export function readStream(agentId: string, id: string, cursor: number | undefin
     return out;
 }
 
-/** The host a stream reads from, if it is this agent's. */
-export function streamHost(agentId: string, id: string): string | undefined {
+/** Whether this agent may still read from the server its stream follows. Ends the stream when not. */
+export function mayReadStream(agentId: string, id: string): boolean {
     const s = streams.get(id);
-    return s && s.agentId === agentId ? s.hostId : undefined;
+    if (!s || s.agentId !== agentId) return true; // readStream says it is unknown
+    try {
+        s.still();
+        return true;
+    } catch {
+        end(s, 'access was taken away');
+        return false;
+    }
 }
 
 export function stopStream(agentId: string, id: string) {

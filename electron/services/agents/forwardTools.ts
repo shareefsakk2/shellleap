@@ -1,10 +1,10 @@
 import net from 'net';
 import crypto from 'crypto';
-import { hostsAndGroups } from '../ai/vault';
 import { onVaultLock } from '../storage';
 import { registerForwardedPorts, reservedModelPorts } from '../localPorts';
 import { connection } from './pool';
-import { Tool, ToolRefused, HOST, str, int, schema, approve, visible, requireTier, blocked } from './toolkit';
+import { Tool, ToolRefused, HOST, str, int, schema, approve, visible, recheck, standing } from './toolkit';
+import { workSource } from '../stopWork';
 
 /** Local port forwards opened by agents. */
 
@@ -20,9 +20,12 @@ export interface Forward {
     sockets: Set<net.Socket>;
     timer: NodeJS.Timeout;
     release: () => void;
+    /** Throws when the agent may no longer have it open. */
+    still: () => void;
 }
 export const FORWARD_LIFETIME = 60 * 60_000;
 export const forwards = new Map<string, Forward>();
+workSource(() => [...forwards.values()].map((f) => ({ allowed: () => (f.still(), true), stop: () => closeForward(f) })));
 
 export function closeForward(f: Forward) {
     if (!forwards.delete(f.id)) return;
@@ -74,16 +77,16 @@ export const FORWARD_TOOLS: Tool[] = [
                 need: 2,
             });
             const c = await connection(ctx.agent.id, ctx.host!.id);
+            recheck(ctx);
+            const still = standing(ctx, 2);
             const agentId = ctx.agent.id;
             const hostId = ctx.host!.id;
             const sockets = new Set<net.Socket>();
             const server = net.createServer((sock) => {
                 // Each new connection checks access again: lock, Stop all, revoke, a lowered grant
-                const now = blocked(agentId);
-                const host = now.agent ? hostsAndGroups().hosts.find((h) => h.id === hostId) : undefined;
-                let ok = !!host;
-                if (host) try { requireTier(now.agent!, host, 2); } catch { ok = false; }
-                if (!ok) {
+                try {
+                    still();
+                } catch {
                     sock.destroy();
                     closeForwardsWhere((x) => x.agentId === agentId && x.hostId === hostId);
                     return;
@@ -92,6 +95,7 @@ export const FORWARD_TOOLS: Tool[] = [
                 sock.on('close', () => sockets.delete(sock));
                 c.client.forwardOut('127.0.0.1', 0, toHost, a.remote_port, (err, ch) => {
                     if (err) return sock.destroy();
+                    if (sock.destroyed) return ch.close(); // closed while the server was answering
                     sock.pipe(ch).pipe(sock);
                     sock.on('error', () => ch.close());
                     ch.on('error', () => sock.destroy());
@@ -106,6 +110,13 @@ export const FORWARD_TOOLS: Tool[] = [
                 server.close();
                 throw new ToolRefused(`Port ${bound} is the local AI model’s port; agents can’t forward it.`);
             }
+            try {
+                recheck(ctx); // access may have gone while the port was being opened
+            } catch (e) {
+                server.close();
+                for (const sock of sockets) sock.destroy();
+                throw e;
+            }
             c.busy++; // keeps the connection from closing as idle
             let released = false;
             const f: Forward = {
@@ -118,6 +129,7 @@ export const FORWARD_TOOLS: Tool[] = [
                 to,
                 server,
                 sockets,
+                still,
                 timer: setTimeout(() => closeForward(f), FORWARD_LIFETIME),
                 release: () => {
                     if (!released) {

@@ -24,6 +24,7 @@ mock('../services/storage', {
     onVaultLock: () => () => {},
     onVaultUnlock: () => () => {},
     dataDir: () => '/nonexistent',
+    watchStore: () => {},
 });
 
 type H = { id: string; label: string; address: string; username: string; groupId?: string; production?: boolean; agentForward?: boolean; aiPolicy?: any; unblockedPaths?: string[] };
@@ -70,6 +71,8 @@ mock('../services/agents/approvals', {
     ANSWER_MESSAGE: { denied: 'The person using ShellLeap clicked Deny.', 'no-answer': 'Nobody answered.', busy: 'Busy.', 'no-window': 'No window.', 'too-big': 'Too big.', cancelled: 'Cancelled.', 'recently-denied': 'Recently denied.' },
     visible: (s: string) => s,
     forgetApprovals: () => {},
+    rememberedApprovals: () => [],
+    notice: () => {},
     choose: async () => (chosen++, pick),
     // A 768px-high laptop screen
     dialogLineBudget: () => 24,
@@ -139,18 +142,25 @@ const fakeSftp = {
     readdir: (_p: string, cb: any) => cb(null, []),
 };
 const ran: string[] = [];
+/** What the login shell answers when asked what it is. */
+const SAYS = "a & echo b;c'd\n";
+const LINUX = SAYS + 'Linux\n/home/tester\n';
+let shellSays = LINUX;
 mock('../services/agents/pool', {
     sftp: async () => fakeSftp,
     exec: async (_a: string, _h: string, cmd: string) => {
+        if (cmd.startsWith("echo 'a & echo b;c'")) return { stdout: shellSays, stderr: '', code: 0, truncated: false, timedOut: false };
         ran.push(cmd);
         return { stdout: 'out secretpw\n', stderr: '', code: 0, truncated: false, timedOut: false };
     },
-    spawn: async () => () => {},
+    spawn: async (_a: string, _h: string, cmd: string) => (ran.push(cmd), () => {}),
 });
 
 // require, not import: these must load after the mocks above, and imports are hoisted
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { callTool } = require('../services/agents/tools') as typeof import('../services/agents/tools');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { stopWork } = require('../services/stopWork') as typeof import('../services/stopWork');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { addAgent, update, registry } = require('../services/agents/registry') as typeof import('../services/agents/registry');
 
@@ -294,6 +304,137 @@ test('run_readonly: command rules and denied path arguments run nothing', async 
     assert.doesNotMatch(ok.text, /secretpw/);
     const last = audits.at(-1);
     assert.doesNotMatch(String(last.detail), /secretpw/, 'audit detail is redacted');
+});
+
+test('run_readonly: every argument is checked', async () => {
+    grant('h-stg', { tier: 1 });
+    const r = await call('run_readonly', { host: 'staging', command: `cat ${Array(64).fill('app.log').join(' ')} .env` });
+    assert.equal(r.isError, true);
+    assert.deepEqual(ran, []);
+});
+
+/** The shell is asked once per connection, so each case gets a new SFTP channel. */
+async function withShell(says: string, fn: () => Promise<void>) {
+    const pool = require('../services/agents/pool');
+    const before = pool.sftp;
+    shellSays = says;
+    pool.sftp = async () => channel;
+    const channel = { ...fakeSftp };
+    try {
+        await fn();
+    } finally {
+        pool.sftp = before;
+        shellSays = LINUX;
+    }
+}
+
+test('run_readonly and stream_log: a shell that is not a known Unix one gets nothing', async () => {
+    grant('h-stg', { tier: 1 });
+    const shells = {
+        cmd: "'a \r\nb;c'; uname -s; pwd -P\r\n",
+        'PowerShell on Windows': "a & echo b;c'd\r\n",
+        'Git tools on Windows': SAYS + 'MINGW64_NT-10.0\n/c/Users/tester\n',
+        'a switch': '% Unknown command\n',
+        silent: '',
+        'SFTP elsewhere': SAYS + 'Linux\nsrv/app\n',
+    };
+    for (const [name, says] of Object.entries(shells))
+        await withShell(says, async () => {
+            for (const [tool, args] of [['run_readonly', { command: 'ls' }], ['stream_log', { path: 'app.log' }]] as const) {
+                const r = await call(tool, { host: 'staging', ...args });
+                assert.equal(r.isError, true, name);
+                assert.match(r.text, /recognises/, name);
+            }
+            assert.equal((await call('read_file', { host: 'staging', path: 'app.log' })).isError, false, 'file tools need no shell');
+        });
+    assert.deepEqual(ran, []);
+    // A login message before the answer is fine
+    await withShell('Welcome!\n' + LINUX, async () => assert.equal((await call('run_readonly', { host: 'staging', command: 'ls' })).isError, false));
+});
+
+test('stream_log: a name that a shell could read as more than a name is refused', async () => {
+    grant('h-stg', { tier: 1 });
+    for (const path of ["x\\' ; touch pwned #", 'x\ntouch pwned\n', "x\\'.log"]) {
+        assert.equal((await call('stream_log', { host: 'staging', path })).isError, true, 'missing file');
+        FILES[`/home/tester/${path}`] = 'x';
+        const r = await call('stream_log', { host: 'staging', path });
+        delete FILES[`/home/tester/${path}`];
+        assert.equal(r.isError, true, path);
+        assert.match(r.text, /can’t be followed/);
+    }
+    assert.deepEqual(ran, []);
+    const ok = await call('stream_log', { host: 'staging', path: 'app.log' });
+    assert.equal(ok.isError, false, ok.text);
+    await call('stop_stream', { stream_id: JSON.parse(ok.text).stream_id });
+    assert.deepEqual(ran, ['tail -n 0 -f -- /home/tester/app.log']);
+});
+
+test('run_readonly: relative names count from where the shell starts, and a failed check refuses', async () => {
+    grant('h-stg', { tier: 1 });
+    DIRS.add('/srv/app');
+    LINKS['/srv/app/notes'] = '/home/tester/.env';
+    try {
+        await withShell(SAYS + 'Linux\n/srv/app\n', async () => {
+            const r = await call('run_readonly', { host: 'staging', command: 'cat notes' });
+            assert.equal(r.isError, true);
+            assert.match(r.text, /Refused/);
+        });
+    } finally {
+        delete LINKS['/srv/app/notes'];
+        DIRS.delete('/srv/app');
+    }
+    // A container's file, which SFTP can't see at that path
+    assert.match((await call('run_readonly', { host: 'staging', command: 'cat /proc/77/root/app/.env' })).text, /Refused/);
+    const real = fakeSftp.stat;
+    fakeSftp.stat = (_p: string, cb: any) => cb({ code: 4 });
+    try {
+        assert.match((await call('run_readonly', { host: 'staging', command: 'cat app.log' })).text, /couldn’t check/);
+    } finally {
+        fakeSftp.stat = real;
+    }
+    fakeSftp.stat = (_p: string, cb: any) => cb(null, { ...stat('/home/tester/app.log'), mode: 0o060660 });
+    try {
+        assert.match((await call('run_readonly', { host: 'staging', command: 'cat /dev/sda' })).text, /device/);
+        assert.equal((await call('run_readonly', { host: 'staging', command: 'df /dev/sda' })).isError, false);
+    } finally {
+        fakeSftp.stat = real;
+    }
+});
+
+test('run_readonly: long patterns, links the server does not follow, no SFTP', async () => {
+    grant('h-stg', { tier: 1 });
+    const run = (command: string) => call('run_readonly', { host: 'staging', command });
+    const realpath = fakeSftp.realpath;
+    const lstat = fakeSftp.lstat;
+    fakeSftp.realpath = (x: string, cb: any) => cb(null, x.startsWith('/') ? x : '/home/tester/' + x);
+    fakeSftp.lstat = (x: string, cb: any) => (x === '/home/tester/app.log' ? cb(null, { ...stat(x), isSymbolicLink: () => true }) : lstat(x, cb));
+    try {
+        assert.match((await run('cat app.log')).text, /is a link/);
+        assert.match((await call('read_file', { host: 'staging', path: 'app.log' })).text, /is a link/);
+    } finally {
+        fakeSftp.realpath = realpath;
+        fakeSftp.lstat = lstat;
+    }
+    ran.length = 0;
+    assert.equal((await run(`grep ${'x'.repeat(300)} app.log`)).isError, false);
+    const pool = require('../services/agents/pool');
+    const before = pool.sftp;
+    pool.sftp = async () => Promise.reject(new Error('no SFTP'));
+    try {
+        assert.equal((await run('uptime')).isError, false);
+        assert.equal((await run('cat app.log')).isError, true);
+    } finally {
+        pool.sftp = before;
+    }
+});
+
+test('run_readonly: ps -e is refused only where it prints environments', async () => {
+    grant('h-stg', { tier: 1 });
+    await withShell(SAYS + 'FreeBSD\n/home/tester\n', async () => {
+        assert.match((await call('run_readonly', { host: 'staging', command: 'ps -ef' })).text, /environments/);
+        assert.equal((await call('run_readonly', { host: 'staging', command: 'ps aux' })).isError, false);
+    });
+    assert.equal((await call('run_readonly', { host: 'staging', command: 'ps -ef' })).isError, false);
 });
 
 test('arguments are checked and names must be unambiguous', async () => {
@@ -709,4 +850,51 @@ test('This computer is never a saved host: file and command tools can’t reach 
     // A closed local tab is gone
     localTabs = [];
     assert.match((await call('read_terminal', { session_id: 'loc-1' })).text, /No such terminal/);
+});
+
+const inFolder = (...names: string[]) => (p: string, cb: any) => cb(null, p === '/home/tester/tree' ? names.map((filename) => ({ filename, attrs: stat('/home/tester/app.log') })) : []);
+
+test('lowering access stops a change that is already running', async () => {
+    const { readdir, unlink } = fakeSftp;
+    try {
+        DIRS.add('/home/tester/tree');
+        fakeSftp.readdir = inFolder('a', 'b', 'c');
+        fakeSftp.unlink = (p: string, cb: any) => (removed.push(p), removed.length === 2 && grant('h-stg', { tier: 1 }), stopWork('test'), cb());
+        grant('h-stg', { tier: 3, auto: true });
+        const r = await call('delete', { host: 'staging', path: 'tree', recursive: true });
+        assert.equal(r.isError, true);
+        assert.match(r.text, /Stopped/);
+        assert.equal(removed.length, 2, 'the third file and the folder stay');
+        // The agent can still make calls its new level allows
+        assert.equal((await call('stat', { host: 'staging', path: 'app.log' })).isError, false);
+    } finally {
+        Object.assign(fakeSftp, { readdir, unlink });
+        DIRS.delete('/home/tester/tree');
+    }
+});
+
+test('what a person approved is checked again: a folder or file swapped while the window was open', async () => {
+    const { readdir } = fakeSftp;
+    const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'sl-test-'));
+    try {
+        DIRS.add('/home/tester/tree');
+        grant('h-stg', { tier: 3 });
+        answer = true;
+        fakeSftp.readdir = inFolder('a');
+        onAsk = () => (fakeSftp.readdir = inFolder('a', 'new'));
+        let r = await call('delete', { host: 'staging', path: 'tree', recursive: true });
+        assert.match(r.text, /changed while the person was being asked/);
+        assert.deepEqual(removed, []);
+        onAsk = () => (LINKS['/home/tester/quote.txt'] = '/home/tester/.env');
+        const local = require('path').join(dir, 'x');
+        r = await call('download', { host: 'staging', remote_path: 'quote.txt', local_path: local });
+        assert.equal(r.isError, true);
+        assert.match(r.text, /Refused|changed/);
+        assert.equal(require('fs').existsSync(local), false);
+    } finally {
+        fakeSftp.readdir = readdir;
+        DIRS.delete('/home/tester/tree');
+        delete LINKS['/home/tester/quote.txt'];
+        require('fs').rmSync(dir, { recursive: true, force: true });
+    }
 });

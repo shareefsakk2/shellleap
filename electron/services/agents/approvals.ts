@@ -26,7 +26,7 @@ export function visible(s: string): string {
     // Hangul fillers, variation selectors and tag characters: shown as \u{..} so nothing
     // hides in, reorders or pushes down the text a person approves.
     return String(s)
-        .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb]|\udb40[\udc00-\udc7f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)
+        .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202e\u205f-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb]|\udb40[\udc00-\udc7f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)
         // Runs of blank lines could push the real payload below the fold
         .replace(/\n{3,}/g, (m) => `\n\n[${m.length - 1} blank lines]\n`);
 }
@@ -76,6 +76,18 @@ const remembered = new Map<string, number>();
 /** Forget every remembered approval (lock, Stop all, revoke, grant change). */
 export function forgetApprovals(prefix = '') {
     for (const k of [...remembered.keys()]) if (k.startsWith(prefix)) remembered.delete(k);
+}
+
+export const rememberedApprovals = () => [...remembered.keys()];
+
+/** Tell the person something that must not be missed, in a native window. Waits its turn; nobody waits for it. */
+export function notice(message: string, detail: string) {
+    queue = queue.then(async () => {
+        const win = mainWindow();
+        const box = { type: 'warning' as const, title: 'ShellLeap', message: visible(message), detail: visible(detail), buttons: ['OK'], noLink: true };
+        await (win ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box));
+        lastClosed = Date.now();
+    }).catch((e) => console.warn('[Agents] Could not show a notice:', (e as Error)?.message));
 }
 
 /**

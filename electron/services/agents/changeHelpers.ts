@@ -8,7 +8,7 @@ import { checkReadonly, destructiveReason } from '../ai/commands';
 import { dataDir } from '../storage';
 import * as files from './files';
 import { exec } from './pool';
-import { Ctx, ToolRefused, approve, isObscure, visible, requireTier } from './toolkit';
+import { Ctx, ToolRefused, approve, isObscure, visible, requireTier, stopped, during } from './toolkit';
 
 /** Shared checks and remote-file steps for the agent tools that change things. */
 
@@ -37,6 +37,9 @@ export function readOnly(command: string): boolean {
     }
 }
 
+/** Said to the agent when a command was cut short and the server didn't confirm that it ended. */
+export const maybeRunning = (r: { unconfirmed?: boolean }) => (r.unconfirmed ? { note: 'The server did not confirm that the command ended. It may still be running there.' } : {});
+
 /** Approval for a shell command, then run it on the agent's own connection. */
 export async function runCommand(ctx: Ctx, command: string, label: string) {
     const destructive = destructiveReason(command);
@@ -56,8 +59,8 @@ export async function runCommand(ctx: Ctx, command: string, label: string) {
         remember: rememberable,
         need: destructive ? 3 : 2,
     });
-    const r = await exec(ctx.agent.id, ctx.host!.id, command, { timeoutMs: RUN_TIMEOUT, maxBytes: RUN_OUTPUT, signal: ctx.signal });
-    return { exit_code: r.code, stdout: r.stdout, stderr: r.stderr, truncated: r.truncated || undefined, timed_out: r.timedOut || undefined };
+    const r = await exec(ctx.agent.id, ctx.host!.id, command, { timeoutMs: RUN_TIMEOUT, maxBytes: RUN_OUTPUT, ...during(ctx) });
+    return { exit_code: r.code, stdout: r.stdout, stderr: r.stderr, truncated: r.truncated || undefined, timed_out: r.timedOut || undefined, ...maybeRunning(r) };
 }
 
 /** A path that makes something run later needs destructive access; check it before asking. */
@@ -150,19 +153,22 @@ export async function statOf(s: SFTPWrapper, real: string): Promise<Stats> {
  */
 export async function sameTarget(ctx: Ctx, given: string, approved: { real: string; exists: boolean }) {
     const now = await files.checkedTarget(ctx.agent.id, ctx.host!.id, given, unblocked(ctx));
+    if (stopped(ctx)) throw new ToolRefused('Stopped. Nothing was done.');
     if (now.real !== approved.real || now.exists !== approved.exists) throw new ToolRefused(`${approved.real} changed while the person was being asked. Nothing was done; try again.`);
     return now;
 }
 
 export async function sameEntry(ctx: Ctx, given: string, approved: { real: string; st: Stats }) {
     const now = await files.checkedEntry(ctx.agent.id, ctx.host!.id, given, unblocked(ctx));
+    if (stopped(ctx)) throw new ToolRefused('Stopped. Nothing was done.');
     if (now.real !== approved.real || now.st.isDirectory() !== approved.st.isDirectory() || now.st.isSymbolicLink() !== approved.st.isSymbolicLink())
         throw new ToolRefused(`${approved.real} changed while the person was being asked. Nothing was done; try again.`);
     return now;
 }
 
 /** Replace a file in one step: write a temporary file next to it, then rename over it. */
-export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, keep?: { mode: number; uid?: number; gid?: number }) {
+export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, keep?: { mode: number; uid?: number; gid?: number }, cut: () => boolean = () => false) {
+    if (cut()) throw new ToolRefused('Stopped. Nothing was replaced.');
     const mode = keep ? keep.mode & 0o777 : undefined; // never carries setuid or setgid over
     const dir = real.slice(0, real.lastIndexOf('/')) || '/';
     const tmp = `${dir === '/' ? '' : dir}/.${path.posix.basename(real)}.shellleap-${crypto.randomBytes(4).toString('hex')}`;
@@ -170,6 +176,7 @@ export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, ke
     try {
         let off = 0;
         while (off < data.length) {
+            if (cut()) throw new ToolRefused('Stopped. Nothing was replaced.');
             const n = Math.min(32 * 1024, data.length - off);
             await new Promise<void>((res, rej) => s.write(handle, data, off, n, off, (err) => (err ? rej(err) : res())));
             off += n;
@@ -177,12 +184,17 @@ export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, ke
     } catch (e) {
         await p<void>((cb) => s.close(handle, cb)).catch(() => undefined); // cleanup: the write error is what matters
         await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the write error is what matters
-        throw sftpError(e, tmp);
+        throw e instanceof ToolRefused ? e : sftpError(e, tmp);
     }
     await p<void>((cb) => s.close(handle, cb)).catch((e) => console.warn('[Agents] Closing the temporary file failed:', tmp, e?.message));
     if (mode !== undefined) await p<void>((cb) => s.chmod(tmp, mode, cb)).catch((e) => console.warn('[Agents] Could not keep the file mode:', real, e?.message));
     // Keep the owner when the login may (root, or the owner itself); otherwise the file becomes the login's
     if (keep?.uid !== undefined && keep.gid !== undefined) await p<void>((cb) => s.chown(tmp, keep.uid!, keep.gid!, cb)).catch(() => undefined); // expected to fail unless root or the owner
+    // Stopped after the last part was written: the old file still stays
+    if (cut()) {
+        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: being stopped is what matters
+        throw new ToolRefused('Stopped. Nothing was replaced.');
+    }
     await renameOver(s, tmp, real).catch(async (e) => {
         await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the rename error is what matters
         throw sftpError(e, real);

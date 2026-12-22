@@ -79,6 +79,20 @@ export function onVaultLock(fn: () => void) {
     return () => lockListeners.delete(fn);
 }
 
+/**
+ * A main-process part that must act on a store the window saves, before it is written.
+ * Hosts hold the settings that limit agents and AI: work they no longer allow stops first,
+ * so it also stops when the save fails.
+ */
+interface StoreWatch {
+    before: (value: any) => void;
+    after: (saved: boolean) => void;
+}
+const storeWatchers = new Map<string, StoreWatch>();
+export function watchStore(key: string, w: StoreWatch) {
+    storeWatchers.set(key, w);
+}
+
 export function onVaultUnlock(fn: () => void) {
     unlockListeners.add(fn);
     return () => unlockListeners.delete(fn);
@@ -310,7 +324,10 @@ export function setupStorageHandlers() {
         if (!windowKey(key)) return false;
         // A file we could not read is kept as it is, rather than replaced by an empty store
         if (unreadable.has(key)) return false;
+        const watch = masterPassword ? storeWatchers.get(key) : undefined;
+        let saved = false;
         try {
+            watch?.before(value);
             let content = JSON.stringify(value, null, 2);
             if (masterPassword) content = JSON.stringify(encryptionService.encrypt(content, masterPassword));
             else if (SECRET_KEYS.test(key)) return false; // never write credentials in the clear
@@ -318,10 +335,11 @@ export function setupStorageHandlers() {
             const tmp = filePath + '.tmp';
             fs.writeFileSync(tmp, content, { mode: 0o600 });
             fs.renameSync(tmp, filePath);
-            return true;
+            saved = true;
         } catch (error) {
             console.error(`[Storage] Failed to write key ${key}:`, error);
-            return false;
         }
+        watch?.after(saved);
+        return saved; // false: the window tells the person
     });
 }

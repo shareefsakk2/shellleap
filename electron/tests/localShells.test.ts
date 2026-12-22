@@ -69,7 +69,8 @@ mock('../services/agents/approvals', {
 class Blocked extends Error {}
 let taskAccess: Record<string, string> = {};
 mock('../services/ai/gateway', {
-    gate: () => ({ provider: { kind: 'anthropic', model: 'test-model' } }),
+    gateAll: () => ({ provider: { kind: 'anthropic', model: 'test-model' }, local: false }),
+    destinationKey: () => 'test',
     Blocked,
     aiConfig: () => ({ taskAccess }),
     setTaskLevel: () => {},

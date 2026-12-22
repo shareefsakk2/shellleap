@@ -274,9 +274,9 @@ function askingAuth(t: Target, opts: HopOptions, deadline: Deadline, agent: stri
         }
         if (methodsLeft.includes('password')) {
             // Back here after a password went in: it was wrong, forget it
-            if (cacheTried || passwordTries > 0) typedPasswords.delete(key);
+            if (!opts.noCache && (cacheTried || passwordTries > 0)) typedPasswords.delete(key);
             const cached = typedPasswords.get(key);
-            if (!cacheTried && cached !== undefined) {
+            if (!cacheTried && cached !== undefined && !opts.noCache) {
                 cacheTried = true;
                 return next({ type: 'password', username, password: cached });
             }
@@ -297,7 +297,7 @@ function askingAuth(t: Target, opts: HopOptions, deadline: Deadline, agent: stri
                         opts.ctx.failure = 'Login cancelled';
                         return next(false);
                     }
-                    typedPasswords.set(key, answers[0] ?? '');
+                    if (!opts.noCache) typedPasswords.set(key, answers[0] ?? '');
                     next({ type: 'password', username, password: answers[0] ?? '' });
                 })
                 .catch(() => next(false))

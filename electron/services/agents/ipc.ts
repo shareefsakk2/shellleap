@@ -5,14 +5,14 @@ import { dataDir, isVaultUnlocked, passwordWaitMs, verifyMasterPassword, onVault
 import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
-import { addAgent, registry, update, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel } from './registry';
-import { ask, forgetApprovals } from './approvals';
+import { addAgent, lower, registry, update, Registry, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel } from './registry';
+import { ask, forgetApprovals, notice } from './approvals';
+import { NOT_SAVED } from '../stopWork';
 import { effectiveTier } from './tools';
 import { localHost, LOCAL_HOST_ID } from './toolkit';
 import { LOCAL_LABEL } from '../shells';
-import { activeConnections, closeAgent, closeAll, onPoolChange } from './pool';
-import { closeForwardsWhere } from './changes';
-import { connectedAgents, disconnect, onServerChange, socketPath, startServer } from './server';
+import { activeConnections, onPoolChange } from './pool';
+import { connectedAgents, onServerChange, socketPath, startServer } from './server';
 import * as streams from './streams';
 import { liveCalls } from './live';
 
@@ -88,7 +88,7 @@ function levelDetail(level: AccessLevel, host: string): string {
         if (level === 'full')
             return 'It can type and run anything in your local terminal tabs without asking, deletes and commands that can’t be undone included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo). Every action is still written to the activity log.';
     }
-    if (level === 'read') return `It can list folders, read files, follow logs, run read-only commands and read your open ${host} terminal tabs. It can’t change anything.`;
+    if (level === 'read') return `It can list folders, read files, follow logs, run commands from a short read-only list and read your open ${host} terminal tabs. ShellLeap refuses anything else. That is a safeguard, not a guarantee: for a server that matters, use a login that has only read permission.`;
     if (level === 'ask') return `It can read without asking. Every change (commands, edits, uploads, port forwards, typing in your terminals) opens a window like this one first, in red if it can’t be undone.`;
     if (level === 'full') return `It can read and change anything on ${host}, including deleting files and running commands that can’t be undone, without asking you. Every action is still written to the activity log.`;
     return '';
@@ -100,12 +100,17 @@ function findAgent(id: unknown): AgentRecord {
     return a;
 }
 
-function cutOff(agentId: string, why: string) {
-    disconnect((id) => id === agentId, why);
-    streams.endWhere((s) => s.agentId === agentId, why);
-    closeAgent(agentId);
-    closeForwardsWhere((f) => f.agentId === agentId);
-    forgetApprovals(`act:${agentId}:`);
+/**
+ * Every way of taking agent access away goes through here: the lower access is in force and the
+ * work it no longer allows is stopped before anything is saved (see services/stopWork.ts).
+ */
+function takeAway(fn: (r: Registry) => void, why: string, entry: { action: string; host?: string; detail?: string }) {
+    if (!isVaultUnlocked()) throw new Refused('ShellLeap is locked, so agents can’t do anything now. Unlock it to change this.');
+    const saved = lower(fn, why);
+    audit({ actor: 'person', ...entry, decision: 'allowed', reason: saved ? undefined : 'in force, but could not be saved' });
+    if (saved) return;
+    notice('Agent access was lowered, but not saved', NOT_SAVED);
+    throw new Refused(NOT_SAVED);
 }
 
 function status() {
@@ -171,17 +176,13 @@ export function setupAgentHandlers() {
     handle('agents-activity', () => ({ calls: liveCalls() }));
 
     handle('agents-enable', ({ on, password }) => {
-        if (on) requirePassword(password, 'enable');
+        if (!on) return takeAway((r) => void (r.enabled = false), 'agent access was turned off', { action: 'agents:disable' });
+        requirePassword(password, 'enable');
         update((r) => {
-            r.enabled = !!on;
-            if (on) r.paused = false;
+            r.enabled = true;
+            r.paused = false;
         });
-        if (!on) {
-            disconnect(() => true, 'agent access was turned off');
-            streams.endWhere(() => true, 'agent access was turned off');
-            closeAll();
-        }
-        audit({ actor: 'person', action: on ? 'agents:enable' : 'agents:disable', decision: 'allowed' });
+        audit({ actor: 'person', action: 'agents:enable', decision: 'allowed' });
     });
 
     handle('agents-pair', async ({ name, password, access }) => {
@@ -215,21 +216,13 @@ export function setupAgentHandlers() {
 
     handle('agents-revoke', ({ id }) => {
         const a = findAgent(id);
-        update((r) => {
-            const x = r.agents.find((y) => y.id === a.id);
-            if (x && !x.revokedAt) x.revokedAt = new Date().toISOString();
-        });
-        cutOff(a.id, 'access was revoked');
-        audit({ actor: 'person', action: 'agents:revoke', detail: a.name, decision: 'allowed' });
+        const at = new Date().toISOString();
+        takeAway((r) => r.agents.forEach((x) => x.id === a.id && !x.revokedAt && (x.revokedAt = at)), 'access was revoked', { action: 'agents:revoke', detail: a.name });
     });
 
     handle('agents-remove', ({ id }) => {
         const a = findAgent(id);
-        cutOff(a.id, 'the agent was removed');
-        update((r) => {
-            r.agents = r.agents.filter((y) => y.id !== a.id);
-        });
-        audit({ actor: 'person', action: 'agents:remove', detail: a.name, decision: 'allowed' });
+        takeAway((r) => void (r.agents = r.agents.filter((y) => y.id !== a.id)), 'the agent was removed', { action: 'agents:remove', detail: a.name });
     });
 
     handle('agents-set-grant', async ({ agentId, hostId, level, password }) => {
@@ -237,14 +230,8 @@ export function setupAgentHandlers() {
         if (a.revokedAt) throw new Refused('This agent’s access was revoked. Pair it again to give it access.');
         if (level === 'unset') {
             // "Ask me first": forget the choice; the agent's next request naming this server asks
-            update((r) => {
-                const x = r.agents.find((y) => y.id === a.id);
-                if (x) delete x.grants[String(hostId)];
-            });
             forgetApprovals(`act:${a.id}:${hostId}:`);
-            streams.endWhere((s) => s.agentId === a.id && s.hostId === hostId, 'access to the server was reduced');
-            closeForwardsWhere((f) => f.agentId === a.id && f.hostId === hostId);
-            audit({ actor: 'person', action: 'agents:grant', detail: `${a.name}: ask first`, decision: 'allowed' });
+            takeAway((r) => r.agents.forEach((x) => x.id === a.id && delete x.grants[String(hostId)]), 'access to the server was reduced', { action: 'agents:grant', detail: `${a.name}: ask first` });
             return;
         }
         if (!isAccessLevel(level)) throw new Refused('Unknown access level.');
@@ -269,30 +256,24 @@ export function setupAgentHandlers() {
                 levelDetail(level, host.label),
                 LEVEL_NAME[level],
             );
+            // The window may have been open for minutes: what was confirmed must still be true
+            const now = hostId === LOCAL_HOST_ID ? localHost() : hostsAndGroups().hosts.find((h) => h.id === hostId);
+            const same = now && isProduction(now, groups) === prod && dataPolicy(now, groups) === 'allow' && findAgent(agentId).revokedAt === a.revokedAt && levelOf(findAgent(agentId).grants[host.id]) === stored;
+            if (!same) throw new Refused('The server or the agent changed while this was open, so nothing was changed. Try again.');
         }
-        update((r) => {
+        const set = (r: Registry) => {
             const x = r.agents.find((y) => y.id === a.id);
-            if (!x) return;
-            x.grants[host.id] = level === 'off' ? { tier: -1 } : grantFor(level, prod);
-        });
+            if (x) x.grants[host.id] = level === 'off' ? { tier: -1 } : grantFor(level, prod);
+        };
+        const entry = { action: 'agents:grant', host: host.label, detail: `${a.name}: ${LEVEL_NAME[level]}` };
         forgetApprovals(`act:${a.id}:${host.id}:`);
-        if (LEVEL_RANK[level] < LEVEL_RANK[cur]) {
-            streams.endWhere((s) => s.agentId === a.id && s.hostId === host.id, 'access to the server was reduced');
-            if (LEVEL_RANK[level] < 2) closeForwardsWhere((f) => f.agentId === a.id && f.hostId === host.id);
-        }
-        audit({ actor: 'person', action: 'agents:grant', host: host.label, detail: `${a.name}: ${LEVEL_NAME[level]}`, decision: 'allowed' });
+        if (LEVEL_RANK[level] <= LEVEL_RANK[cur]) return takeAway(set, 'access to the server was reduced', entry);
+        update(set);
+        audit({ actor: 'person', ...entry, decision: 'allowed' });
     });
 
     handle('agents-stop-all', () => {
-        update((r) => {
-            r.paused = true;
-        });
-        disconnect(() => true, 'Stop all');
-        streams.endWhere(() => true, 'Stop all');
-        closeForwardsWhere(() => true);
-        forgetApprovals('act:');
-        closeAll();
-        audit({ actor: 'person', action: 'agents:stop-all', decision: 'allowed' });
+        takeAway((r) => void (r.paused = true), 'Stop all', { action: 'agents:stop-all' });
     });
 
     handle('agents-resume', async () => {

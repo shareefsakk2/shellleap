@@ -4,7 +4,7 @@ import { redact } from '../ai/redact';
 import * as files from './files';
 import { changedLines, dialogDiff, screenLines } from './diff';
 import { dialogLineBudget } from './approvals';
-import { Tool, ToolRefused, HOST, str, bool, schema, approve, visible } from './toolkit';
+import { Tool, ToolRefused, HOST, str, bool, schema, approve, visible, stopped } from './toolkit';
 import { MAX_WRITE, unblocked, p, sftpError, risky, walkTree, statOf, sameTarget, sameEntry, replaceFile } from './changeHelpers';
 
 /** Agent tools that change remote files and folders. */
@@ -64,7 +64,7 @@ export const FILE_TOOLS: Tool[] = [
                 const now = await files.readRange(s, real, 0, MAX_WRITE + 1).catch((e) => Promise.reject(sftpError(e, real)));
                 if (now.toString('utf8') !== old) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was written; read it again and retry.`);
             }
-            await replaceFile(s, real, Buffer.from(content, 'utf8'), keep);
+            await replaceFile(s, real, Buffer.from(content, 'utf8'), keep, () => stopped(ctx));
             return { path: real, changed: true, created: !exists, bytes: Buffer.byteLength(content) };
         },
         detail: (a) => String(a.path ?? ''),
@@ -178,8 +178,13 @@ export const DELETE_TOOL: Tool = {
             need: 3,
         });
         await sameEntry(ctx, a.path, { real: target, st });
+        // What is inside must still be what the person saw: a folder swapped for a link would delete somewhere else
+        if (st.isDirectory() && a.recursive) {
+            const list = (x: { p: string; dir: boolean }[]) => JSON.stringify(x.map((e) => [e.p, e.dir]).sort());
+            if (list((await walkTree(s, target)).plan) !== list(plan)) throw new ToolRefused(`${target} changed while the person was being asked. Nothing was deleted; try again.`);
+        }
         for (const x of plan) {
-            if (ctx.signal.aborted) throw new ToolRefused('Stopped part way');
+            if (stopped(ctx)) throw new ToolRefused('Stopped part way');
             await p<void>((cb) => (x.dir ? s.rmdir(x.p, cb) : s.unlink(x.p, cb))).catch((e) => Promise.reject(sftpError(e, x.p)));
         }
         return { deleted: target, files: nFiles, folders: nDirs };

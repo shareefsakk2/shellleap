@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { readStore, writePrivateStore, isVaultUnlocked } from '../storage';
+import { stopWork } from '../stopWork';
 
 /**
  * Paired agents and what each may do, kept in a main-only encrypted store. Tokens are
@@ -60,20 +61,43 @@ const STORE = 'agent-registry';
 export const TOKEN_PREFIX = 'slk_';
 export const TOKEN_RE = /\bslk_[A-Za-z0-9_-]{43}\b/;
 
+/** Lowered access that is not on disk yet, or could not be saved: in force until ShellLeap closes. */
+let held: Registry | null = null;
+
 export function registry(): Registry {
-    const s = readStore(STORE);
+    const s = (isVaultUnlocked() && held) || readStore(STORE);
     return { enabled: !!s?.enabled, paused: !!s?.paused, agents: Array.isArray(s?.agents) ? s.agents : [] };
 }
 
 export function saveRegistry(r: Registry) {
     if (!writePrivateStore(STORE, r)) throw new Error('Could not save agent settings (is ShellLeap unlocked?)');
+    held = null;
 }
 
+/** Change and save. For giving access: nothing changes unless it was saved (a copy is edited). */
 export function update(fn: (r: Registry) => void): Registry {
-    const r = registry();
+    const r = structuredClone(registry());
     fn(r);
     saveRegistry(r);
     return r;
+}
+
+/**
+ * Take access away: in force at once, then the work it no longer allows stops, then it is
+ * saved. False when it could not be saved; it then stays in force until ShellLeap closes.
+ */
+export function lower(fn: (r: Registry) => void, why: string): boolean {
+    const r = structuredClone(registry());
+    fn(r);
+    held = r;
+    stopWork(why);
+    try {
+        saveRegistry(r);
+        return true;
+    } catch (e) {
+        console.error('[Agents] Lowered access is in force but not saved:', (e as Error)?.message);
+        return false;
+    }
 }
 
 const hash = (token: string) => crypto.createHash('sha256').update(token, 'utf8').digest('hex');

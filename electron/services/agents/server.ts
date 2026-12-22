@@ -4,9 +4,11 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { app } from 'electron';
-import { dataDir, onVaultLock } from '../storage';
+import { dataDir, isVaultUnlocked, onVaultLock } from '../storage';
 import { audit } from '../ai/audit';
-import { authenticate, touch } from './registry';
+import { authenticate, registry, touch } from './registry';
+import { blocked } from './toolkit';
+import { workSource } from '../stopWork';
 import { callTool, toolList } from './tools';
 import * as streams from './streams';
 import { closeAgent, closeAll as closeAllHosts } from './pool';
@@ -45,6 +47,9 @@ interface Conn {
 }
 
 const conns = new Map<string, Conn>();
+/** Agents stay connected through a lock, as before; anything else that cuts them off drops them. */
+const mayStay = (c: Conn) => !isVaultUnlocked() || (c.agentId ? !blocked(c.agentId).why : registry().enabled && !registry().paused);
+workSource(() => [...conns.values()].map((c) => ({ allowed: () => mayStay(c), stop: (why) => drop(c, why) })));
 const listeners = new Set<() => void>();
 let server: net.Server | null = null;
 let listening = '';
@@ -281,11 +286,6 @@ export function stopServer() {
     server = null;
     if (listening && process.platform !== 'win32') fs.rmSync(listening, { force: true });
     listening = '';
-}
-
-/** Close every connection of one agent (revoke, remove) or all (Stop all, lock). */
-export function disconnect(pred: (agentId: string | undefined) => boolean, why: string) {
-    for (const c of [...conns.values()]) if (pred(c.agentId)) drop(c, why);
 }
 
 export function connectedAgents(): { agentId: string; name: string; since: number; calls: number; busy: number }[] {

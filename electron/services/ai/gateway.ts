@@ -12,6 +12,7 @@ import { audit, readAll } from './audit';
 import { findHost, hostsAndGroups, hostsForLogin, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
 import { ask, visible } from '../agents/approvals';
 import { isForwardedUrl, setLocalModelUrl } from '../localPorts';
+import { NOT_SAVED, stopWork, workSource } from '../stopWork';
 
 /**
  * The one place where text leaves ShellLeap for a model. The window asks to *prepare* a
@@ -66,8 +67,11 @@ const DEFAULTS: AiConfig = {
     ctrlIHintOff: false,
 };
 
+/** Lowered AI settings that are not on disk yet, or could not be saved: in force until ShellLeap closes. */
+let held: AiConfig | null = null;
+
 export function aiConfig(): AiConfig {
-    const saved = readStore(STORE);
+    const saved = (isVaultUnlocked() && held) || readStore(STORE);
     return { ...DEFAULTS, ...(saved || {}), models: { ...(saved?.models || {}) }, keys: { ...(saved?.keys || {}) }, taskAccess: { ...(saved?.taskAccess || {}) } };
 }
 
@@ -80,7 +84,24 @@ export function setTaskLevel(hostId: string, level: TaskLevel) {
 
 function saveConfig(cfg: AiConfig) {
     if (!writePrivateStore(STORE, cfg)) throw new Error('Could not save AI settings (is ShellLeap unlocked?)');
+    held = null;
     forgetSecretCache();
+    // A new provider or address: requests and tasks set up for the old one end
+    stopWork('the AI settings changed');
+}
+
+/** Take something away from AI: in force and stopped first, then saved (see services/stopWork.ts). */
+function lowerConfig(cfg: AiConfig, why: string) {
+    if (!isVaultUnlocked()) throw new Blocked('ShellLeap is locked.');
+    held = cfg;
+    forgetSecretCache();
+    stopWork(why);
+    try {
+        saveConfig(cfg);
+    } catch (e) {
+        console.error('[AI] Lowered settings are in force but not saved:', (e as Error)?.message);
+        throw new Blocked(NOT_SAVED);
+    }
 }
 
 // Agents may not forward the local model's port (and the model may not sit behind a forward)
@@ -222,14 +243,15 @@ const typedSecrets: string[] = [];
 registerSecretSource(() => typedSecrets);
 
 const prepared = new Map<string, Prepared>();
-const running = new Map<string, AbortController>();
+const running = new Map<string, { ctl: AbortController; allowed: () => boolean }>();
+workSource(() => [...running.values()].map((r) => ({ allowed: r.allowed, stop: () => r.ctl.abort() })));
 
 onVaultLock(() => {
     prepared.clear();
     threads.clear();
     typedSecrets.length = 0;
     forgetSecretCache();
-    running.forEach((c) => c.abort());
+    running.forEach((r) => r.ctl.abort());
     running.clear();
 });
 
@@ -321,7 +343,7 @@ function hostsOfRequest(args: PrepareArgs): string[] {
 }
 
 /** Gate every candidate; the first one names the host in the request. */
-function gateAll(ids: string[]) {
+export function gateAll(ids: string[]) {
     const results = ids.map((id) => gate(id));
     return results[0] ?? gate(undefined);
 }
@@ -346,7 +368,7 @@ function destinationOf(provider: ProviderConfig, local: boolean) {
 }
 
 /** Exactly where a request goes: provider, address, model, and whether it is local. */
-function destinationKey(provider: ProviderConfig, local: boolean) {
+export function destinationKey(provider: ProviderConfig, local: boolean) {
     return JSON.stringify([provider.kind, providerUrl(provider), provider.model, local]);
 }
 
@@ -457,7 +479,11 @@ async function run(id: string, actor = 'You') {
     // The settings may have changed while this waited (up to 10 minutes)
     if (p.history && p.destination !== destination) throw new Blocked(PROVIDER_CHANGED);
     const ctl = new AbortController();
-    running.set(id, ctl);
+    const allowed = () => {
+        const now = gateAll(p.checkIds);
+        return destinationKey(now.provider, now.local) === destination;
+    };
+    running.set(id, { ctl, allowed });
     const lim = LIMITS[p.purpose];
     const base = { actor, action: `model:${p.purpose}`, host: p.hostLabel, detail: `${provider.kind} ${provider.model}${local ? ' (local)' : ''}`, bytes: Buffer.byteLength(p.userText) + (p.history ?? []).reduce((n, m) => n + Buffer.byteLength(m.content), 0), redactions: p.redactions };
     try {
@@ -468,6 +494,7 @@ async function run(id: string, actor = 'You') {
             effort: lim.effort,
             signal: ctl.signal,
         });
+        if (ctl.signal.aborted) throw new Blocked('Stopped.');
         audit({ ...base, decision: 'allowed' });
         // Whatever comes back is shown as plain text in the window, never as markup
         let text = res.text.trim();
@@ -548,7 +575,8 @@ export function setupAiHandlers() {
 
     handle('ai-configure', async (patch: Partial<AiConfig>) => {
         if (!isVaultUnlocked()) throw new Blocked('ShellLeap is locked.');
-        const cfg = aiConfig();
+        let cfg = aiConfig();
+        const keysBefore = JSON.stringify(cfg.keys);
         // A saved OpenAI key goes to whatever address is set: moving it is asked in a native window
         const nextUrl = 'openaiUrl' in patch ? String(patch.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '') : cfg.openaiUrl;
         if (cfg.keys.openai && nextUrl !== String(cfg.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '')) {
@@ -573,6 +601,10 @@ export function setupAiHandlers() {
             });
             if (!ok) throw new Blocked('The address wasn’t changed.');
         }
+        // Those windows can stay open for minutes: start from the settings as they are now
+        cfg = aiConfig();
+        if (JSON.stringify(cfg.keys) !== keysBefore) throw new Blocked('The AI settings changed meanwhile. Try again.');
+        const off = cfg.enabled && 'enabled' in patch && !patch.enabled;
         const allowed: (keyof AiConfig)[] = ['enabled', 'provider', 'preview', 'hidden', 'whatsNewSeen', 'ctrlIHintOff', 'openaiUrl', 'localUrl'];
         const copy = <K extends keyof AiConfig>(k: K) => { cfg[k] = patch[k] as AiConfig[K]; };
         for (const k of allowed) if (k in patch) copy(k);
@@ -580,7 +612,8 @@ export function setupAiHandlers() {
         if (!['anthropic', 'openai', 'local'].includes(cfg.provider)) cfg.provider = 'anthropic';
         cfg.localUrl = normalizeLocalUrl(String(cfg.localUrl || DEFAULTS.localUrl));
         cfg.openaiUrl = String(cfg.openaiUrl || DEFAULTS.openaiUrl).replace(/\/+$/, '');
-        saveConfig(cfg);
+        if (off) lowerConfig(cfg, 'AI was turned off');
+        else saveConfig(cfg);
         return { status: publicStatus() };
     });
 
@@ -589,7 +622,8 @@ export function setupAiHandlers() {
         const cfg = aiConfig();
         if (!on && cfg.localOnly && !verifyMasterPassword(String(password || ''))) throw new Blocked('That master password is incorrect.');
         cfg.localOnly = !!on;
-        saveConfig(cfg);
+        if (on) lowerConfig(cfg, '“Local models only” was turned on');
+        else saveConfig(cfg);
         audit({ actor: 'You', action: 'settings:local-only', decision: 'info', detail: on ? 'on' : 'off' });
         return { status: publicStatus() };
     });
@@ -601,9 +635,12 @@ export function setupAiHandlers() {
         if (!host) throw new Blocked('That server is no longer saved.');
         const cfg = aiConfig();
         if (level === 'full' && cfg.taskAccess[host.id] !== 'full' && !verifyMasterPassword(String(password || ''))) throw new Blocked('That master password is incorrect.');
+        const rank = (l?: TaskLevel) => TASK_LEVELS.indexOf(l ?? 'off');
+        const raise = level !== 'unset' && rank(level) > rank(cfg.taskAccess[host.id]);
         if (level === 'unset') delete cfg.taskAccess[host.id];
         else cfg.taskAccess[host.id] = level;
-        saveConfig(cfg);
+        if (raise) saveConfig(cfg);
+        else lowerConfig(cfg, 'what AI tasks may do on this server was reduced');
         audit({ actor: 'You', action: 'settings:task-access', host: host.label, decision: 'info', detail: level });
         return { status: publicStatus() };
     });
@@ -614,14 +651,19 @@ export function setupAiHandlers() {
         const value = String(key || '').trim();
         if (value) cfg.keys[kind] = value;
         else delete cfg.keys[kind];
-        saveConfig(cfg);
+        if (value) saveConfig(cfg);
+        else lowerConfig(cfg, 'the API key was removed');
         audit({ actor: 'You', action: 'settings:key', decision: 'info', detail: `${kind} key ${value ? 'saved' : 'removed'}` });
         return { status: publicStatus() };
     });
 
     handle('ai-test', async () => {
         const { provider, local } = gate(undefined);
-        const res = await complete(provider, { system: SYSTEM.test, messages: [{ role: 'user', content: 'Say OK.' }], maxTokens: LIMITS.test.output, effort: 'low' });
+        const ctl = new AbortController();
+        const id = randomUUID();
+        const to = destinationKey(provider, local);
+        running.set(id, { ctl, allowed: () => { const now = gate(undefined); return destinationKey(now.provider, now.local) === to; } });
+        const res = await complete(provider, { system: SYSTEM.test, messages: [{ role: 'user', content: 'Say OK.' }], maxTokens: LIMITS.test.output, effort: 'low', signal: ctl.signal }).finally(() => running.delete(id));
         audit({ actor: 'You', action: 'model:test', decision: 'allowed', detail: `${provider.kind} ${provider.model}${local ? ' (local)' : ''}` });
         return { reply: res.text.trim().slice(0, 80), model: res.model };
     });
@@ -640,7 +682,7 @@ export function setupAiHandlers() {
     handle('ai-run', ({ id }: { id: string }) => run(id));
     handle('ai-cancel', ({ id }: { id: string }) => {
         prepared.delete(id);
-        running.get(id)?.abort();
+        running.get(id)?.ctl.abort();
         return {};
     });
 

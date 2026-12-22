@@ -1,10 +1,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { readStore } from '../storage';
+import { isVaultUnlocked, readStore, watchStore } from '../storage';
 import { typedPasswordValues, Target } from '../connect';
 import { hostSecretValues, SecretSet } from './redact';
+import { dataPolicy } from './policy';
 import type { DataPolicy, PolicyGroup, PolicyHost } from './policy';
+import { stopWork } from '../stopWork';
 
 /**
  * The main process's own view of hosts and the keychain, read straight from the
@@ -58,9 +60,38 @@ export interface VaultSnippet {
 
 const state = (key: string) => readStore(key)?.state ?? null;
 
+/**
+ * The window's latest servers while they are being saved, or after a save failed. Until they
+ * are on disk, whatever is stricter counts: a server marked Production or deleted is that at
+ * once, and nothing gets more access from a change that isn't saved.
+ */
+let unsaved: { hosts: VaultHost[] } | null = null;
+const STRICT = { allow: 0, local: 1, never: 2 } as const;
+
+function stricter(saved: VaultHost, next: VaultHost): VaultHost {
+    const [a, b] = [dataPolicy(saved, []), dataPolicy(next, [])];
+    const allowed = new Set(next.unblockedPaths ?? []);
+    return { ...next, production: !!saved.production || !!next.production, aiPolicy: STRICT[a] > STRICT[b] ? a : b, unblockedPaths: (saved.unblockedPaths ?? []).filter((x) => allowed.has(x)) };
+}
+
+watchStore('host-storage', {
+    before: (value) => {
+        const next = value?.state?.hosts;
+        unsaved = { hosts: Array.isArray(next) ? next : [] };
+        stopWork('the server’s settings changed');
+    },
+    after: (saved) => {
+        if (saved) unsaved = null;
+    },
+});
+
 export function hostsAndGroups(): { hosts: VaultHost[]; groups: PolicyGroup[] } {
     const s = state('host-storage');
-    return { hosts: Array.isArray(s?.hosts) ? s.hosts : [], groups: Array.isArray(s?.groups) ? s.groups : [] };
+    const hosts: VaultHost[] = Array.isArray(s?.hosts) ? s.hosts : [];
+    const groups: PolicyGroup[] = Array.isArray(s?.groups) ? s.groups : [];
+    if (!unsaved || !isVaultUnlocked()) return { hosts, groups };
+    const next = new Map(unsaved.hosts.map((h) => [h.id, h]));
+    return { hosts: hosts.flatMap((h) => (next.has(h.id) ? [stricter(h, next.get(h.id)!)] : [])), groups };
 }
 
 function identities(): VaultIdentity[] {

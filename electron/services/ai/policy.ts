@@ -66,12 +66,28 @@ export function normalizeLocalUrl(url: string): string {
     }
 }
 
+/** macOS and Windows open .ENV as .env, so capitals never matter here. */
+function anyCase(r: RegExp): RegExp {
+    return new RegExp(r.source, 'i');
+}
+
+/** Editors, file managers and people leave copies next to the original: .env~, id_rsa.bak, .env.swp, #.env#, ".env copy", ".env (2)". */
+function withoutBackupName(base: string): string {
+    let b = base.replace(/^#(.+)#$/, '$1');
+    for (let last = ''; last !== b; ) {
+        last = b;
+        b = b.replace(/(.)(~(\d+~)?|,v| ?\((copy|another copy|\d+)( \d+)?\)|( -)? copy( \d+)?|[.-](bak|backup|old|orig|save|saved|copy|tmp|sw[a-p]|gz|bz2|xz|zst|dpkg-\w+|rpm(save|new|orig)|\d{1,8}))$/i, '$1');
+    }
+    return b;
+}
+
 /** Files never sent to a model or agent, unless unblocked for that host. */
-const DENIED_NAMES: RegExp[] = [
-    /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/,
+const DENIED_NAMES: RegExp[] = ([
+    /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?([._-].*)?$/,
+    /^ssh_host_\w+_key$/,
     /^.*\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx|gpg|asc)$/i,
-    /^\.env(\..*)?$/,
-    /\.env$/i,
+    /^\.env([._-].*)?$/,
+    /\.env(\.[\w-]+)?$/i,
     /^\.netrc$/,
     /^_netrc$/,
     /^\.pgpass$/,
@@ -80,10 +96,13 @@ const DENIED_NAMES: RegExp[] = [
     /^\.npmrc$/,
     /^\.pypirc$/,
     /^\.dockercfg$/,
-    /^credentials(\.json)?$/,
+    /^credentials(\.(json|ya?ml|toml|ini|csv|txt|db))?$/,
     /^secrets?\.(ya?ml|json|toml|env)$/i,
     /^shadow-?$/,
     /^gshadow-?$/,
+    /^(master\.passwd|s?pwd\.db)$/, // BSD
+    /^(chap|pap)-secrets$/,
+    /^\.zhistory$/,
     /^master\.key$/,
     /^vault\.(key|lock)$/,
     // Shell and tool histories often hold passwords typed on the command line
@@ -106,8 +125,23 @@ const DENIED_NAMES: RegExp[] = [
     /^wp-config\.php$/,
     /^\.dockerconfigjson$/,
     /^service[-_]?account.*\.json$/i,
-];
-const DENIED_DIRS: RegExp[] = [/(^|\/)\.ssh(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.kube(\/|$)/, /(^|\/)\.docker\/config\.json$/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.azure(\/|$)/, /^\/etc\/ssl\/private(\/|$)/, /^\/etc\/ssh\/ssh_host_/, /^\/root\/\.ssh(\/|$)/, /^\/proc\/[^/]+(\/task\/[^/]+)?\/(environ|mem|cmdline)$/, /(^|\/)\.password-store(\/|$)/, /(^|\/)\.config\/(rclone|gh|hub|doctl|op|helm\/repositories)(\/|$)/, /(^|\/)\.local\/share\/keyrings(\/|$)/, /^\/etc\/letsencrypt\/(live|archive|keys)(\/|$)/, /^\/var\/lib\/(docker\/swarm|kubelet\/pki)(\/|$)/];
+    /^kcore$/, // all memory, through /proc
+] as RegExp[]).map(anyCase);
+const DENIED_DIRS: RegExp[] = ([/^\/\.vol\//, /\/\.\.namedfork(\/|$)/, /(^|\/)\.ssh([._-][^/]*)?(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.kube(\/|$)/, /(^|\/)\.docker\/config\.json$/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.azure(\/|$)/, /^\/etc\/ssl\/private(\/|$)/, /^\/etc\/ssh\/ssh_host_/, /^\/root\/\.ssh(\/|$)/, /^\/proc\/[^/]+(\/task\/[^/]+)?\/(environ|mem|cmdline)$/, /(^|\/)\.password-store(\/|$)/, /(^|\/)\.config\/(rclone|gh|hub|doctl|op|helm\/repositories)(\/|$)/, /(^|\/)\.local\/share\/keyrings(\/|$)/, /^\/etc\/letsencrypt\/(live|archive|keys)(\/|$)/, /^\/var\/lib\/(docker\/swarm|kubelet\/pki)(\/|$)/] as RegExp[]).map(anyCase);
+
+/**
+ * The ways one path can be written. macOS keeps /etc in /private, shows its disk again under
+ * /System/Volumes/Data, and treats letters that fold to the same one (ſ and s) as the same name.
+ */
+function spellings(path: string): string[] {
+    const p = path.replace(/\\/g, '/').replace(/^\/System\/Volumes\/Data(?=\/)/i, '').replace(/^\/private(?=\/(etc|var|tmp)(\/|$))/i, '');
+    return [p, p.normalize('NFKC').toUpperCase().toLowerCase()];
+}
+
+/** Devices, and links in /proc that lead to files under another name (a container's, a deleted one). */
+export function leadsElsewhere(path: string): boolean {
+    return /^\/dev\/(?!(null|shm\/.*)$)/.test(path) || /^\/proc\/[^/]+(\/task\/[^/]+)?\/(root|cwd|fd|map_files)(\/|$)/.test(path);
+}
 
 /** Public keys and known_hosts are fine to read. */
 const ALLOWED_IN_DENIED: RegExp[] = [/\.pub$/, /(^|\/)known_hosts(\.old)?$/, /(^|\/)authorized_keys$/, /(^|\/)\.ssh\/config$/];
@@ -117,11 +151,19 @@ const ALLOWED_IN_DENIED: RegExp[] = [/\.pub$/, /(^|\/)known_hosts(\.old)?$/, /(^
  * Returns why it is denied, or null.
  */
 export function deniedReason(realPath: string): string | null {
-    const p = realPath.replace(/\\/g, '/');
+    const [p, folded] = spellings(realPath);
+    return deniedName(p) ?? (folded === p ? null : deniedName(folded));
+}
+
+function deniedName(p: string): string | null {
     if (ALLOWED_IN_DENIED.some((r) => r.test(p))) return null;
     const base = path.posix.basename(p);
-    if (DENIED_NAMES.some((r) => r.test(base))) return `${base} can hold secrets`;
-    if (DENIED_DIRS.some((r) => r.test(p))) return `${p} is in a folder that holds keys or credentials`;
+    // Windows opens the same file by a short name (ID_RSA~1), with a trailing dot or space, or with ":stream"
+    if (/^\/?[A-Za-z]:/.test(p) && /~\d|[. ](\/|$)|:.*:/.test(p.replace(/\/\.{1,2}(?=\/|$)/g, ''))) return `${base} is written in a way ShellLeap can’t check`;
+    // Vim's swap file of .env is ..env.swp
+    const plain = withoutBackupName(base);
+    if ([base, plain, plain.replace(/^\.(?=\.)/, '')].some((b) => DENIED_NAMES.some((r) => r.test(b)))) return `${base} can hold secrets`;
+    if ([p, p.slice(0, p.length - base.length) + plain].some((x) => DENIED_DIRS.some((r) => r.test(x)))) return `${p} is in a folder that holds keys or credentials`;
     return null;
 }
 
@@ -174,8 +216,9 @@ export function changeRisk(realPath: string, unblocked = false): { refuse?: stri
     // lifts the login-control or runs-later rules below
     const denied = unblocked ? null : deniedReason(p);
     if (denied) return { refuse: `${denied}. Agents can’t change files that can hold secrets` };
-    if (ACCESS_CONTROL.some((r) => r.test(p))) return { refuse: `${p} controls who can log in or become root. Agents can’t change it` };
-    if (RUNS_LATER.some((r) => r.test(p))) return { destructive: `${p} makes something run later (at login, at boot or on a timer)` };
+    const all = spellings(p);
+    if (ACCESS_CONTROL.some((r) => all.some((x) => r.test(x)))) return { refuse: `${p} controls who can log in or become root. Agents can’t change it` };
+    if (RUNS_LATER.some((r) => all.some((x) => r.test(x)))) return { destructive: `${p} makes something run later (at login, at boot or on a timer)` };
     return {};
 }
 

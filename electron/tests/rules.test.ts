@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReadonly, CommandRejected, destructiveReason, needsApproval, historyExpansionRisk, pathArguments, sanitizeForPrompt, splitAnswer, splitWords, shellQuote } from '../services/ai/commands';
+import { checkReadonly, CommandRejected, destructiveReason, needsApproval, historyExpansionRisk, pathArguments, sanitizeForPrompt, splitAnswer, splitWords, shellQuote, readsOnly, READONLY_COMMANDS } from '../services/ai/commands';
 import { changeRisk, dataPolicy, deniedReason, isLoopbackUrl, isNetworkPath, isProduction, normalizeLocalUrl } from '../services/ai/policy';
 import { hostSecretValues, SecretSet, StreamRedactor } from '../services/ai/redact';
 import { isReleaseUrl } from '../services/updateCheck';
@@ -8,7 +8,7 @@ import { dialogDiff } from '../services/agents/diff';
 import { forwardedPorts, isForwardedUrl, registerForwardedPorts, reservedModelPorts, setLocalModelUrl, urlPort } from '../services/localPorts';
 
 test('read-only commands that are allowed', () => {
-    for (const c of ['ls -la /var/log', 'tail -n 200 /var/log/syslog', 'systemctl status nginx', 'docker ps -a', 'df -h', "grep -n 'error' /var/log/app.log", 'journalctl -u nginx -n 100', 'git log --oneline -5']) {
+    for (const c of ['ls -la /var/log', 'tail -n 200 /var/log/syslog', 'systemctl status nginx', 'df -h', "grep -n 'error' /var/log/app.log", 'journalctl -u nginx -n 100']) {
         assert.doesNotThrow(() => checkReadonly(c), c);
     }
 });
@@ -109,7 +109,7 @@ test('agent read-only list refuses environment dumps and recursive reads', () =>
     for (const c of ['printenv', 'ps eww', 'ps auxe', 'ps -o pid,environ', 'grep -r password /etc', 'grep -Rn x .', 'rg secret', 'docker inspect web', 'kubectl get secret db -o yaml', 'kubectl get secrets', 'getent shadow']) {
         assert.throws(() => checkReadonly(c), CommandRejected, c);
     }
-    for (const c of ['ps aux', 'ps -ef', 'ps -eo user,pid,cmd', 'grep -n error /var/log/syslog', 'kubectl get pods']) {
+    for (const c of ['ps aux', 'ps -ef', 'grep -n error /var/log/syslog']) {
         assert.doesNotThrow(() => checkReadonly(c), c);
     }
 });
@@ -150,11 +150,65 @@ test('read-only options are allowed by exact name only: abbreviations and write 
         'docker stats',
         'apt-cache -c /tmp/x show nginx',
     ]) assert.throws(() => checkReadonly(c), CommandRejected, c);
-    for (const c of ['ps -eo user,pid,cmd', 'ps auxf', 'git diff --stat', 'git status -sb', 'rpm -qa', 'rpm -qf /usr/bin/ls', 'docker stats --no-stream', 'docker logs --tail 50 web', 'systemctl list-units --type service', 'kubectl get pods -n prod -o wide', 'date +%s', 'sort -k 2 -n app.log', 'top -b -n 1', 'ss -tlnp', 'openssl x509 -noout -dates -in site.crt', 'journalctl -u nginx --since today --no-pager'])
+    for (const c of ['systemctl list-units --type service', 'date +%s', 'ss -tlnp', 'journalctl -u nginx --since today --no-pager'])
         assert.doesNotThrow(() => checkReadonly(c), c);
 });
 
+test('read-only commands: quoting that fish would read differently, and other ways round the lists', () => {
+    for (const c of ["echo '\\' '; touch /tmp/x #'", "grep 'a\\' f", 'docker top web auxe', 'docker top', 'kubectl get secrets.v1. -o yaml', 'kubectl get pods,secret.v1. -o yaml', 'rpm -qp http://example.invalid/x.rpm', 'column -t -s = app.conf', 'git blame abc123 -- .env'])
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    assert.equal(readsOnly("echo '\\' '; touch /tmp/x #'"), false);
+    for (const c of ["grep -E 'a|b' f", "grep '\\.conf' f", "cat \"it's.log\""]) assert.throws(() => checkReadonly(c), CommandRejected, c);
+});
+
+test('read-only commands: only plain words, which every shell keeps whole', () => {
+    for (const c of ["echo 'a\ntouch x\n'", "echo 'a!b'", "echo \"a\\\\'b\"", "echo '\u2019; touch x; \u2019'", "echo 'a\tb'", "echo 'a\u0085b'"]) assert.throws(() => checkReadonly(c), CommandRejected, JSON.stringify(c));
+    for (const c of ["grep '^(a|b)[0-9]+$' f", "cat '$(id) `id` & ; > x'", 'cat répertoire.log', "cat 'ログ 1.log'", "cat '~/x'", "cat ''"]) assert.throws(() => checkReadonly(c), CommandRejected, c);
+    assert.equal(checkReadonly("cat 'my notes.log'"), "cat 'my notes.log'");
+});
+
+test('read-only find: an exact list, not a list of bad words', () => {
+    for (const c of ['find . -cpio /dev/rmt0', 'find . -some-new-action x', 'find . -delete', 'find . -exec rm {} +', 'find . -fls x', 'kubectl get pods -o go-template-file=/h/.env', 'kubectl get pods --output=jsonpath-file=/h/.env', 'kubectl get pods -Ao custom-columns-file=/h/.env', 'kubectl get pods --output templatefile=/h/.env'])
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    for (const c of ['find /var/log -name syslog.1 -mtime -7 -size +10M', 'find . -maxdepth 2 -type f'])
+        assert.doesNotThrow(() => checkReadonly(c), c);
+});
+
+test('AI tasks: secret files and text shells read differently are asked about', () => {
+    for (const c of ['cat .env', 'cat /home/u/.ssh/id_rsa', 'ls; tail ./.env', 'cat /home/u/.e*', 'head /home/*/x', 'cat /etc/ssl//private/x', 'cat -- .env', 'echo a\\; touch x', 'echo a\\& touch x', 'echo "a\\"; touch x #"', 'cat x ^y'])
+        assert.equal(readsOnly(c), false, c);
+    for (const c of ['tail -n 5 /var/log/*.log', 'du -sh /var/* | tail -5', 'cat /etc/os-release 2>/dev/null', 'ls /home/*/x', 'free -m && uptime']) assert.equal(readsOnly(c), true, c);
+});
+
+test('an option with an optional value never hides the next option', () => {
+    for (const c of ['journalctl -n --vacuum-time=1s', 'journalctl --lines --rotate', 'journalctl -n --cursor-file=/tmp/x', 'git log --pretty --output=/tmp/x --format=tformat:T -n 1', 'git log --pretty -p', 'df --output --sync', 'grep -C -r x /h', 'lsof -i -Dbx', "git diff 'HEAD~1' -- --stat .", 'git tag v9 -- -l', 'openssl x509 -noout -in http://127.0.0.1/x', 'sort f\u00a0-- -o /tmp/x'])
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    for (const c of ['journalctl -u nginx -n 50 --since yesterday', 'journalctl -n50', 'head -n 5 f', 'du --max-depth=1 /var']) assert.doesNotThrow(() => checkReadonly(c), c);
+    for (const c of ['uniq /srv/app/*.log', "git diff 'HEAD~1' # --stat", 'git tag v9 # -l', "echo '\\'x' ; id #'", 'sort f\u00a0-- -o /tmp/x', 'cat /dev/sda1', 'cat /proc/77/root/x']) assert.equal(readsOnly(c), false, c);
+});
+
+test('AI tasks: csh redirects, folders above and known places', () => {
+    // csh writes to a file named 1, or gives the command an extra word 2
+    for (const c of ['ls 2>&1', 'df -h >&2', 'uniq f 2>/dev/null', 'git branch 2>/dev/null', 'hostname 2>/dev/null']) assert.equal(readsOnly(c), false, c);
+    for (const c of ['cat ../../proc/1/environ', 'cat proc/self/environ', 'cat ../../etc/ssh/ssh_host_ed25519_key', 'cat ../x', 'cat ../../dev/sda', 'cat /proc/net/../environ', 'cat =0/x', 'cat /etc/nginx/*', 'cat /etc/nginx/conf.d/.e*', 'cat /var/log/../../root/*']) assert.equal(readsOnly(c), false, c);
+    for (const c of ['ls -la /home/u/.ssh', 'cat /etc/*release', 'tail /var/log/syslog*', 'cat /etc/nginx/sites-enabled/*', 'grep -n listen /etc/nginx/conf.d/*.conf', 'du -sh ../x']) assert.equal(readsOnly(c), true, c);
+});
+
+test('read-only commands: words another system reads as a setting or a file to write', () => {
+    for (const c of ['uniq app.log -c', 'uniq app.log --', 'uniq -f 1 app.log -c', 'uniq a b', 'date -d 1', 'date -ud1', 'sysctl kern.x:1']) assert.throws(() => checkReadonly(c), CommandRejected, c);
+    for (const c of ['date', 'date -u', "date '+%F %T'"]) assert.doesNotThrow(() => checkReadonly(c), c);
+    for (const c of ['cat =0/x', 'cat %1', 'hostname new-name']) assert.throws(() => checkReadonly(c), CommandRejected, c);
+});
+
+test('denied names: capitals, backup copies and Windows spellings', () => {
+    for (const p of ['/Users/u/.SSH/x', '/Users/u/ID_RSA', '/h/.env~', '/h/.env~1~', '/h/id_rsa_old', '/h/id_rsa.2024-01-01', '/h/server.key-old', '/h/prod.env.local', '/h/credentials.yml', '/h/.ssh.bak/work', '/private/etc/ssh/ssh_host_ed25519_key', '/System/Volumes/Data/private/etc/ssl/private/site', '/Users/u/.ſſh/x', '/Users/u/x.Key', '/h/.env-prod', '/etc/master.passwd', '/h/id_rsa.bak', '/h/server.key.orig', '/h/..env.swp', '/h/#.env#', '/h/id_rsa.gz', '/C:/Users/u/id_rsa.', '/C:/Users/u/x.txt:hidden', '/C:/Users/u/ENV~1', '/proc/kcore', '/.vol/1/2', '/Users/u/.env/..namedfork/data'])
+        assert.notEqual(deniedReason(p), null, p);
+    for (const p of ['/var/log/app.log.1', '/h/app.conf.bak', '/h/id_rsa.pub', '/h/.ssh/config', '/h/keys.md', '/C:/Users/u/app.log', '/h/notes~1.txt', '/h/a:b:c.log']) assert.equal(deniedReason(p), null, p);
+    assert.ok(changeRisk('/private/etc/sudoers').refuse);
+});
+
 test('path arguments include option values', () => {
+    assert.deepEqual(pathArguments('cat -- -x .env'), ['-x', '.env']);
     assert.deepEqual(pathArguments('date -f/srv/app/.env'), ['/srv/app/.env']);
     assert.deepEqual(pathArguments('cat /etc/hosts --file=/root/.ssh/id_rsa -n'), ['/etc/hosts', '/root/.ssh/id_rsa']);
 });
@@ -163,7 +217,7 @@ test('agents cannot slice a secret out past redaction', () => {
     for (const c of ['head -c 5 app.ini', 'head -c5 app.ini', 'head --bytes=4 app.ini', 'tail -c 5 app.ini', 'cut -c1-4 app.ini', 'cut -d= -f2 app.ini', 'git show HEAD:.env', 'grep -o pass app.ini', "grep -oP 'pw=\\K.*' app.ini", 'grep -Po x app.ini']) {
         assert.throws(() => checkReadonly(c), CommandRejected, c);
     }
-    for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'git log -1 --stat', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
+    for (const c of ['head -n 20 app.log', 'tail -n 50 app.log', 'grep -n error app.log']) assert.doesNotThrow(() => checkReadonly(c), c);
 });
 
 test('an answer is split into prose and command blocks, and only one-line blocks can be inserted', () => {
@@ -186,7 +240,7 @@ test('ip: only show forms, with objects and verbs spelled exactly', () => {
     // iproute2 takes any prefix of a word: these are set, delete, flush and deleteall
     for (const c of ['ip link s eth0 down', 'ip a d 10.0.0.5/24 dev eth0', 'ip r fl all', 'ip xfrm state deleteall', 'ip xfrm state', 'ip route add default via 10.0.0.1', 'ip addr flush dev eth0', 'ip route update 10.0.0.0/8 dev eth0', 'ip -b /tmp/cmds', 'ip -batch /tmp/cmds', 'ip netns exec x sh', 'ip monitor', 'ip link sh eth0', 'ip addr show -force', 'ip', 'ip link eth0'])
         assert.throws(() => checkReadonly(c), CommandRejected, c);
-    for (const c of ['ip a', 'ip addr show', 'ip route', 'ip -br link', 'ip -4 -br a', 'ip addr show dev eth0', 'ip route get 1.1.1.1', 'ip -6 route list table main', 'ip neigh', 'ip -j link show eth0', 'ip rule list', 'ip r'])
+    for (const c of ['ip a', 'ip addr show', 'ip route', 'ip -br link', 'ip -6 route show', 'ip neigh', 'ip r'])
         assert.doesNotThrow(() => checkReadonly(c), c);
 });
 
@@ -322,13 +376,17 @@ test('AI tasks ask before changes, hidden commands and destructive ones', () => 
         'ssh other "rm a"',
         'sleep 100 &',
         'ls; rm a',
+        'journalctl',
+        'systemctl',
+        'journalctl | tail -n 5',
+        'df -h && journalctl',
     ]) assert.ok(needsApproval(c), c);
     for (const c of [
-        'du -sh /var/* | sort -hr | head',
-        'du -sh ./* | sort -hr | head -n 5',
+        'du -sh /var/* | head',
+        'du -sh ./* | head -n 5',
         'ls 2>/dev/null',
         'ls /var/log &>/dev/null',
-        'journalctl -u nginx --no-pager 2>&1 | tail -n 20',
+        'journalctl -u nginx --no-pager 2>/dev/null | tail -n 20',
         'df -h && free -m',
         'uname -a; cat /etc/os-release',
         'systemctl status nginx --no-pager',
@@ -336,7 +394,75 @@ test('AI tasks ask before changes, hidden commands and destructive ones', () => 
         'df -h',
         'ps aux | grep node',
         'cat /etc/os-release',
-        'find . -name "*.log" -size +10M',
-        'echo done > /dev/null',
+        'find . -name app.log -size +10M',
+        'uptime > /dev/null',
     ]) assert.equal(needsApproval(c), null, c);
+});
+
+test('denied names: copies made by file managers and version tools', () => {
+    for (const p of ['/h/.env copy', '/h/.env copy 2', '/h/.env (copy)', '/h/.env (2)', '/h/.env - Copy', '/h/.env - Copy (2)', '/h/.env,v', '/h/id_rsa copy', '/h/.docker/config.json.bak', '/h/.docker/config.json~']) assert.notEqual(deniedReason(p), null, p);
+    for (const p of ['/h/app.log (2)', '/h/notes copy', '/h/copy', '/h/config.json.bak', '/h/env.md', '/h/.docker/daemon.json']) assert.equal(deniedReason(p), null, p);
+});
+
+/** The whole read-only list, as a table: what is accepted, and what is refused, for each command. */
+const TABLE: [name: string, accepted: string[], refused: string[]][] = [
+    ['ls', ['ls', 'ls -la /var/log', 'ls -lhS -t /srv', "ls 'my dir'"], ['ls --color=always', 'ls -l*', 'ls -- x', 'ls -w']],
+    ['stat', ['stat a b'], ['stat -c %n a', 'stat --printf=x a']],
+    ['du', ['du -sh /var', 'du -h -d 1 /var', 'du --max-depth=1'], ['du --files0-from=x', 'du -X f', 'du -d']],
+    ['df', ['df', 'df -hT /srv'], ['df --sync', 'df --output=size']],
+    ['find', ['find /srv -maxdepth 2 -type f -name app.log', 'find . -size +10M -mtime -7'], ['find . -delete', 'find . -exec ls', 'find . -fprint x', 'find . -printf x', "find . -name '*.log'", 'find . -newer x', 'find . -type']],
+    ['cat', ['cat a b', 'cat -n a'], ['cat -v a', 'cat -', 'cat --number a']],
+    ['head', ['head a', 'head -20 a', 'head -n 20 a', 'head -n20 a'], ['head -c 5 a', 'head -n -5 a', 'head --lines=5 a']],
+    ['tail', ['tail -n 50 a', 'tail -50 a', 'tail a -n 5'], ['tail -f a', 'tail -F a', 'tail -c 5 a', 'tail --follow a', 'tail --pid=1 a']],
+    ['wc', ['wc -l a'], ['wc --files0-from=a', 'wc -L a']],
+    ['grep', ['grep -in error a', 'grep -A 3 -B2 error a', "grep 'login failed' a"], ['grep -r x .', 'grep -f x a', 'grep -o x a', 'grep -P x a', 'grep -e x a', 'grep --include=x x a', "grep 'a|b' a", "grep '$x' a"]],
+    ['free', ['free -m'], ['free -s 1', 'free x']],
+    ['uptime', ['uptime', 'uptime -p'], ['uptime x']],
+    ['uname', ['uname -a'], ['uname x']],
+    ['nproc', ['nproc'], ['nproc --all']],
+    ['lscpu', ['lscpu'], ['lscpu -s /x']],
+    ['lsblk', ['lsblk', 'lsblk -f'], ['lsblk -o NAME', 'lsblk --sysroot x']],
+    ['hostname', ['hostname'], ['hostname x', 'hostname -F x']],
+    ['date', ['date', 'date -u', "date '+%F %T'"], ['date -s x', 'date 1', 'date -f x', 'date -d x', 'date -r x', 'date +%F +%T']],
+    ['pwd', ['pwd'], ['pwd x']],
+    ['whoami', ['whoami'], ['whoami x']],
+    ['id', ['id', 'id -un', 'id www-data'], ['id a b', 'id -Z']],
+    ['w', ['w'], ['w x']],
+    ['who', ['who'], ['who x']],
+    ['last', ['last', 'last -n 5', 'last -5'], ['last -f x', 'last x']],
+    ['ss', ['ss -tulpn'], ['ss -K', 'ss -D x', 'ss -F x', 'ss x']],
+    ['netstat', ['netstat -rn'], ['netstat -c', 'netstat x']],
+    ['systemctl', ['systemctl status nginx --no-pager', 'systemctl status nginx -n 20', 'systemctl list-units --failed', 'systemctl is-active nginx'], ['systemctl', 'systemctl restart nginx', 'systemctl cat nginx', 'systemctl show nginx', 'systemctl --no-pager status nginx', 'systemctl status -H x', 'systemctl status --root=/x']],
+    ['journalctl', ['journalctl -u nginx -n 50', "journalctl --since '1 hour ago' --no-pager", 'journalctl -p err -r'], ['journalctl -f', 'journalctl --vacuum-time=1s', 'journalctl --rotate', 'journalctl -D /x', 'journalctl --file=x', 'journalctl --cursor-file=x', 'journalctl x', 'journalctl -n --rotate', 'journalctl --since']],
+    ['dmesg', ['dmesg', 'dmesg -T'], ['dmesg -c', 'dmesg -C', 'dmesg -n 1', 'dmesg -H', 'dmesg -F x']],
+    ['ps', ['ps aux', 'ps -ef'], ['ps', 'ps auxe', 'ps eww', 'ps -eo pid', "'ps aux'"]],
+    ['ip', ['ip a', 'ip addr show', 'ip -br link'], ['ip', 'ip link set x', 'ip a s', 'ip -b x', 'ip netns', 'ip route get 1.1.1.1', "ip 'a show'"]],
+];
+
+test('the read-only list: every command, what it accepts and what it refuses', () => {
+    assert.deepEqual(TABLE.map((t) => t[0]).sort(), READONLY_COMMANDS, 'every command on the list is in this table');
+    for (const [, accepted, refused] of TABLE) {
+        for (const c of accepted) assert.doesNotThrow(() => checkReadonly(c), c);
+        for (const c of refused) assert.throws(() => checkReadonly(c), CommandRejected, c);
+    }
+    // Known commands that are left out: they can write, start a program, or read settings
+    for (const c of ['git status', 'git log', 'docker ps', 'docker logs web', 'kubectl get pods', 'sort a', 'uniq a', 'nginx -t', 'top -b -n 1', 'lsof', 'zcat a', 'zgrep x a', 'egrep x a', 'rpm -qa', 'dpkg -l', 'apt list', 'sysctl -a', 'openssl version', 'file a', 'echo hi', 'awk x', 'sed x', 'less a', 'env', 'sudo ls', '/bin/ls', 'constructor', 'toString', '__proto__', 'Ls'])
+        assert.throws(() => checkReadonly(c), CommandRejected, c);
+    // No command accepts anything but plain text, whatever it is
+    for (const name of READONLY_COMMANDS)
+        for (const x of [';', '|', '&', '>', '<', '`', '$', '(', ')', '{', '}', '*', '?', '[', ']', '~', '!', '#', '^', '"', "'", '\\', '\n', '\t', '\r', '\0', '\u00a0', '\u2019', 'é'])
+            for (const c of [`${name} ${x}`, `${name} '${x}'`, `${name} "${x}"`, `${name} a${x}b`, `${name} 'a${x}b'`, `${name} -${x}`, `${name} --x=${x}`]) {
+                let out: string | undefined;
+                try {
+                    out = checkReadonly(c);
+                } catch {
+                    continue;
+                }
+                assert.match(out, /^[A-Za-z0-9 _/.,:=@%+'-]+$/, JSON.stringify(c));
+            }
+});
+
+test('AI tasks: a log command that could open a pager is asked about', () => {
+    for (const c of ['journalctl -u nginx -n 5', 'systemctl status nginx', "journalctl -u nginx --since '--no-pager'"]) assert.equal(readsOnly(c), false, c);
+    for (const c of ['journalctl -u nginx -n 5 --no-pager', 'systemctl status nginx --no-pager']) assert.equal(readsOnly(c), true, c);
 });

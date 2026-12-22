@@ -87,7 +87,7 @@ function rotateIfLarge() {
     const file = FILE();
     try {
         if (fs.statSync(file).size > MAX_BYTES) {
-            fs.renameSync(file, file.replace(/\.jsonl$/, `-${new Date().toISOString().slice(0, 10)}.jsonl`));
+            fs.renameSync(file, file.replace(/\.jsonl$/, `-${new Date().toISOString().slice(0, 10)}-${Date.now()}.jsonl`));
             key = null;
             lastHash = '';
             loaded = true;
