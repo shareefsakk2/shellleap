@@ -60,7 +60,7 @@ You choose one level per agent and per server:
 | Off | Can't see the server. |
 | Read only | Reads files, logs and status, and runs a short list of read-only commands. |
 | Ask before changes | Reads freely. Every change opens a window showing exactly what will happen. |
-| Full control | Reads and changes anything without asking, deletes included. Needs your master password. |
+| Full control | Reads and changes anything without asking, deletes included. ShellLeap asks for your master password when you choose it. |
 
 ![The window ShellLeap opens at Ask before changes. It is titled Agent wants to make a change and says “Test client” wants to run this command on web-1, shows the full gzip command and the server address, and has the buttons Deny and Run once.](landing-page/public/media/shellleap-agent-approval-window.webp)
 

@@ -64,7 +64,7 @@ Things to know:
 - If a command only reads (it passes the same read-only list that **Read only** uses), the window has a third button, **Allow for 15 minutes**, for that exact request. A command that changes something, such as restarting a service, never gets it. Destructive changes (they appear in red) are asked every time.
 - If you deny a request, the same request within a minute is refused without asking again. If nobody answers within 2 minutes, nothing is done.
 - If a request is too long to read in one window, it is refused and the agent is told to split it up.
-- **Full control** skips all of this. It can only be set in Settings and needs your master password. Don't use it on a server you wouldn't let someone type on unwatched.
+- **Full control** skips all of this. You choose it in Settings, and ShellLeap asks for your master password. Don't use it on a server you wouldn't let someone type on unwatched.
 
 ## 4. Look at what happened
 

@@ -35,7 +35,7 @@ Anything else is refused, including `git`, `docker`, `kubectl` and `sort`, and s
 ### Giving more access
 
 - Raising a level always asks in a system window, **Give an agent more access**, and explains what the new level allows.
-- **Full control**, and any level above **Off** on a production server, also need your master password.
+- For **Full control**, and for any level above **Off** on a production server, it also asks for your master password.
 - Lowering a level never asks. It takes effect at once, and what the agent is doing on that server that the new level doesn't allow is stopped. Following a log goes on at **Read only**. What it already did stays done, and a command it typed in your terminal tab keeps running there.
 - Marking a server **Production**, setting it never to send data to AI, changing its address or login, and deleting it stop agents and AI tasks in the same way.
 - To stop a command, ShellLeap asks the server to end it. Servers with OpenSSH older than 7.9, such as Ubuntu 18.04, ignore that request, so the command may run on. If the server doesn't confirm that it ended, ShellLeap tells you and the agent. Log in and check if it matters. A command that started its own background program can also leave that running.
@@ -45,7 +45,7 @@ A server that is set never to send data to AI, or only to a model on this comput
 
 ### First use
 
-Servers you haven't decided on appear in the agent's host list by name only, marked **not decided**, so it knows they exist. When an agent uses one, ShellLeap asks you once in a system window, **An agent wants to use a server**, with **Keep off**, **Read only** and **Ask before changes**. Your answer is saved on the agent's card. **Full control** can only be set in Settings. Production servers are never offered this way.
+Servers you haven't decided on appear in the agent's host list by name only, marked **not decided**, so it knows they exist. When an agent uses one, ShellLeap asks you once in a system window, **An agent wants to use a server**, with **Keep off**, **Read only** and **Ask before changes**. Your answer is saved on the agent's card. That window doesn't offer **Full control**: you choose it in Settings. Production servers are never offered this way.
 
 ## Approving changes
 
@@ -75,7 +75,7 @@ What it covers:
 - **Only terminal tabs.** Agents can read a local tab and type in it. This level never gives them file access on this computer. The file, SFTP, command and port forward tools work on servers. Uploads and downloads for a server do read or create a file on this computer: each one asks you first, except on a server set to **Full control**.
 - **Tabs are named "This computer (tab N)"** in what the agent sees, unless you set **This computer** to **Off**.
 - **First use asks once**, in a system window titled **An agent wants to use this computer**, with **Keep off**, **Read only** and **Ask before changes**.
-- **Full control needs your master password**, set in Settings only.
+- **You choose Full control in Settings**, and ShellLeap asks for your master password.
 - **Typing is refused on Windows.** PowerShell and cmd don't clear a half-typed line the way ShellLeap needs. Reading local tabs still works.
 
 :::danger

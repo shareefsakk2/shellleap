@@ -16,7 +16,7 @@ Only hosts you mark count as production. A group's name never decides it.
 - **Nothing from the host goes to AI.** The default for **Send output and files to AI** becomes **Default (never)**.
 - **Agents can't use it** unless you choose otherwise.
 - **Agents never get offered it on first use.** When an agent asks for a server you haven't decided on, ShellLeap asks you, but never for a production server.
-- **Any agent level above Off needs your master password.**
+- **ShellLeap asks for your master password** when you choose any agent level above Off.
 
 ## Send output and files to AI
 

@@ -33,7 +33,7 @@ A matching checksum means you have the same file that is on GitHub. It isn't a s
 
 ## Linux
 
-**.deb package.** Install it with apt, which also pulls in what it needs:
+**.deb package.** Install it with apt, which also pulls in most of what it needs. If ShellLeap doesn't start after installing it on a very small system, run `sudo apt install libgbm1 libasound2t64` (on Ubuntu 22.04 and Debian 12: `sudo apt install libgbm1 libasound2`). The 1.2.6 package doesn't ask for these two by itself.
 
 ```bash
 sudo apt install ./shell-leap_1.2.6_amd64.deb

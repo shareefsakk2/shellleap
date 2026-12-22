@@ -252,7 +252,7 @@
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</li>
             <li>With Ask before changes, every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let a command that only reads run again for 15 minutes; one that changes something is asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
             <li>The levels cover what goes through ShellLeap. An agent that has its own terminal can still run <code>ssh</code> there, with any keys it finds on your computer, and ShellLeap can’t stop that. <a href="/docs/compare/similar-tools/#one-limit-all-of-these-share">How other tools handle it</a></li>
-            <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once, though a command already running on a server or in your tab may <a href="/docs/agents/access-levels/#giving-more-access">run on</a>.</li>
+            <li>On a production server, choosing anything but Off asks for your master password. Stop all cuts every agent off at once, though a command already running on a server or in your tab may <a href="/docs/agents/access-levels/#giving-more-access">run on</a>.</li>
           </ul>
           <p><a href="/ssh-mcp-server/">How the MCP server keeps your keys from agents</a></p>
         </div>
