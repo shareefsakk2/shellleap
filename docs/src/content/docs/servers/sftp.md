@@ -40,6 +40,8 @@ If a file with the same name is already there, ShellLeap asks **Replace file?** 
 
 :::caution[Before you replace an important file, keep a copy]
 ShellLeap writes the new file straight over the old one. If you cancel partway, the old file is lost: on the server for an upload, on your computer for a download. If the connection drops, an upload leaves an incomplete file on the server, and a download loses the old file on your computer.
+
+An upload, **Edit remote** or an AI edit also sets the file's permissions on the server to `666`, even if it was private, so other users of that server may be able to read and change it. Set them again afterwards: right-click the file, choose **Permissions** and enter `600` for a private file, or run `chmod 600` on it.
 :::
 
 ## Move a whole folder
@@ -63,7 +65,7 @@ Running and finished transfers are listed at the bottom of the tab, with their p
 
 Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. Each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
 
-Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first.
+Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first. Each save also [resets the file's permissions](#upload-and-download), so set them again when you have finished.
 
 Files that would run instead of opening in an editor, such as `.exe` or `.bat` on Windows, are refused. Download them and open them yourself if you trust them.
 
