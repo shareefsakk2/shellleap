@@ -6,7 +6,9 @@ A free, open-source (GPL v3) SSH and SFTP client for Linux, Windows and Mac. No 
 
 Download it from [shellleap.com](https://shellleap.com) or the [releases page](https://github.com/shareefsakk2/shellleap/releases).
 
-![ShellLeap with several SSH tabs open](landing-page/public/shots/shellleap-ssh-client-tabs-light.webp)
+![ShellLeap with an SFTP tab open on web-01: local files on the left, server files on the right, and a terminal below](landing-page/public/media/shellleap-ssh-sftp-client.webp)
+
+**Why not Termius or Tabby?** Termius also runs on phones, and syncs between your devices on its paid plans. Tabby is a very configurable terminal with plugins, themes and serial ports. If you need those, use them. ShellLeap is for you if you want your servers kept on your own computer, with no account, and coding agents that can work on them without being given your passwords or keys. [Full comparison](https://shellleap.com/docs/compare/similar-tools/).
 
 ## What it does
 
@@ -25,6 +27,8 @@ Download it from [shellleap.com](https://shellleap.com) or the [releases page](h
 - **Encrypted vault.** Hosts and credentials are stored with AES-256-GCM under your master password. On a desktop with a system keychain, the password is remembered so you aren't asked at every start.
 
 The Mac build is for Apple silicon only. For Windows there's an installer (`.exe`), and for Linux a `.deb` and an AppImage.
+
+Windows and macOS may warn you the first time, because the installers aren't signed or notarized. [What to click](https://shellleap.com/docs/getting-started/install/#first-launch-on-windows).
 
 ## Use it from a coding agent (MCP)
 
