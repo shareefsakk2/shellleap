@@ -386,6 +386,26 @@ const inFlight = new Set<{ ctx: Ctx; stop: AbortController }>();
 // A call ends its open question, command or transfer when its signal does
 workSource(() => [...inFlight].map((c) => ({ allowed: () => (recheck({ ...c.ctx }), true), stop: () => c.stop.abort() })));
 
+/** How long a stopped call gets to finish by itself, such as asking the server to end a command. */
+const UNWIND_MS = 3000;
+
+/**
+ * The call's result. A closed connection never answers what is asked of it after that, so a
+ * stopped upload could wait for ever, and the agent with it: a stopped call always ends.
+ */
+function untilStopped<T>(run: Promise<T>, signal: AbortSignal): Promise<T> {
+    return new Promise((resolve, reject) => {
+        let timer: NodeJS.Timeout | undefined;
+        const onAbort = () => (timer = setTimeout(() => reject(new ToolRefused('Cancelled.')), UNWIND_MS));
+        signal.addEventListener('abort', onAbort);
+        if (signal.aborted) onAbort();
+        run.then(resolve, reject).finally(() => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', onAbort);
+        });
+    });
+}
+
 /** Light argument check against the declared schema: types, required, no extras. */
 function validate(t: Tool, args: Json) {
     if (args === undefined) args = {};
@@ -475,7 +495,7 @@ export async function callTool(agentId: string, connId: string, name: string, ar
         }
         // An approval can wait minutes: check again right before anything runs
         recheck(ctx);
-        const out = await t.run(args, ctx);
+        const out = await untilStopped(t.run(args, ctx), signal);
         // Locked or stopped while it ran: what came back is not handed over
         if (signal.aborted || !isVaultUnlocked()) throw new ToolRefused('Stopped: ShellLeap was locked or the call was cancelled.');
         // A line typed in a tab may have closed that tab

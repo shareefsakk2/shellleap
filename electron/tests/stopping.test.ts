@@ -114,6 +114,8 @@ class FakeClient extends EventEmitter {
         const st = (d: boolean) => ({ size: 4, mode: d ? 0o40755 : 0o100644, mtime: 0, uid: 1, gid: 1, isFile: () => !d, isDirectory: () => d, isSymbolicLink: () => false });
         const isDir = (p: string) => ['/', '/home', '/home/tester'].includes(p);
         const look = (p: string, done: any) => (isDir(p) ? done(null, st(true)) : p.endsWith('app.log') ? done(null, st(false)) : done({ code: 2 }));
+        // Like a real one: once ended, it never answers again
+        let over = false;
         cb(undefined, {
             realpath: (p: string, done: any) => done(null, path.posix.resolve('/home/tester', p)),
             stat: look,
@@ -122,12 +124,12 @@ class FakeClient extends EventEmitter {
             // Each piece takes a moment, so an upload is still going when access changes
             write: (_h: any, _d: any, _o: number, _n: number, _p: number, done: any) => (written++, (lastWrite = Date.now()), setTimeout(done, 40)),
             read: (_h: any, _b: any, _o: number, _n: number, _p: number, done: any) => done(null, 0),
-            close: (_h: any, done: any) => done?.(),
+            close: (_h: any, done: any) => over || done?.(),
             chmod: (_p: string, _m: number, done: any) => done(),
-            unlink: (_p: string, done: any) => done(),
+            unlink: (_p: string, done: any) => over || done(),
             rename: (_a: string, _b: string, done: any) => done(),
             ext_openssh_rename: (_a: string, _b: string, done: any) => done(),
-            end: () => {},
+            end: () => (over = true),
         });
     }
     async forwardOut(_a: string, _p: number, _h: string, _q: number, cb: any) {
@@ -584,6 +586,17 @@ test('an older server that doesn’t confirm the stop: the agent and the person 
     await grantTo('read')();
     assert.match((await r).text, /may still be running/);
     assert.ok(await soon(() => boxes.some((b) => /may still be running/.test(b.message) && /sleep 100/.test(b.detail))));
+});
+
+test('an upload that is stopped by setting the server to Off: the agent gets an answer', async () => {
+    await fresh('ask');
+    const local = path.join(outside, 'stopped.txt');
+    fs.writeFileSync(local, 'x\n'.repeat(1024 * 1024));
+    const r = call(one, 'upload', { host: 'h1', local_path: local, remote_path: '/home/tester/up.txt' });
+    await until('the upload', () => written > 0);
+    await grantTo('off')();
+    const said = await Promise.race([r, wait(6000).then(() => ({ text: 'no answer', isError: false }))]);
+    assert.match(said.text, /^Stopped: /);
 });
 
 test('turning AI off ends a question that is being answered', async () => {
