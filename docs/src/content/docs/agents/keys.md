@@ -7,7 +7,7 @@ An agent paired with ShellLeap can work on your servers, but ShellLeap doesn't g
 
 ## ShellLeap makes the connection, not the agent
 
-The agent never connects to a server itself. It asks ShellLeap to run a tool, such as "read this file on web-01". ShellLeap opens the SSH connection with the credentials in your vault, does the work, and sends back only the result.
+Through ShellLeap, the agent doesn't open the SSH connection itself. It asks ShellLeap to run a tool, such as "read this file on web-01". ShellLeap opens the SSH connection with the credentials in your vault, does the work, and sends back only the result.
 
 The credentials stay in ShellLeap's main process, decrypted only while ShellLeap is unlocked. No tool returns them:
 
@@ -20,7 +20,7 @@ The first time an agent reaches a server whose key ShellLeap hasn't seen, ShellL
 
 If a server's key has changed, ShellLeap refuses without asking, for agents and for you. See [Hosts and groups](/docs/connecting/hosts-and-groups/).
 
-## Files that can hold secrets are refused
+## Files with known secret names are refused
 
 Files that can hold secrets by their name or folder, such as private keys, `.env` files and credential files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn't recognised.
 

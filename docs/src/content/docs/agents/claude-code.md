@@ -48,7 +48,7 @@ While it runs, click **Activity** in ShellLeap's footer. The **Agent activity** 
 
 Then check that the safeguards hold. Try these, which should be refused or changed:
 
-- Ask Claude Code to **read a `.env` file** or a private key on the server. Files that can hold secrets by their name or folder are refused.
+- Ask Claude Code to **read a `.env` file** or a private key on the server. ShellLeap refuses files on its list of secret names and folders, such as `.env` and `id_ed25519`. A copy under an unrelated name or inside an archive isn't recognised.
 - Ask it to **restart a service**. That isn't on the read-only list, so at **Read only** it is refused. (**Read only** can still run commands, but only from [a short list](/docs/agents/access-levels/#what-read-only-can-run), with no pipes, redirects, variables, wildcards or `sudo`.)
 - If a log line holds a saved password or a known token format, the agent gets `[REDACTED]` in its place. See [what is redacted](/docs/ai/turn-on-ai/#what-is-redacted).
 

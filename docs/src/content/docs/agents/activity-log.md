@@ -1,6 +1,6 @@
 ---
 title: Activity log
-description: See every AI request and agent action, and check that the log has not been changed.
+description: See AI requests and agent actions, and check whether entries were changed.
 ---
 
 ShellLeap records model requests and agent actions in an activity log on your computer.

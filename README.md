@@ -73,7 +73,7 @@ ShellLeap exposes MCP tools only. Which ones work on a server depends on its lev
 ### What stays protected
 
 - Files whose name or folder shows they can hold secrets, such as private keys, `.env` files and credential files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn't recognised, and a command you approve can still print them.
-- Saved passwords, keys, your hosts' environment values and known token formats are replaced with `[REDACTED]` in everything the agent gets back. ShellLeap can't recognise every secret. With Full control an agent can run a command that prints a file, so use Read only or Ask before changes where that matters.
+- Saved passwords, keys, most of your hosts' environment values and known token formats are replaced with `[REDACTED]` in what the agent gets back. ShellLeap can't recognise every secret. With Full control an agent can run a command that prints a file, so use Read only or Ask before changes where that matters.
 - A server whose host key ShellLeap hasn't seen asks you first ("Trust this server?"). The agent can't accept a key for itself.
 - Agents can't type in a terminal tab that forwards your SSH agent.
 - If nobody answers an approval window within 2 minutes, the change is refused.
