@@ -76,7 +76,7 @@
         </tbody>
       </table>
     </div>
-    <p>Destructive changes are asked every time, except on a server you set to Full control. Stop all agents cuts every agent off at once, and agents only work while ShellLeap is open and unlocked. Actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that is encrypted and chained, so an edited line, or one removed from the middle, shows up.</p>
+    <p>Destructive changes are asked every time, except on a server you set to Full control. Stop all agents cuts every agent off at once, though a command already running on a server or in your terminal tab may run on. Agents only work while ShellLeap is open and unlocked. Actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that is encrypted and chained, so an edited line, or one removed from the middle, shows up. The log can have gaps, for example when the disk is full.</p>
     <p class="note">With Full control, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, but it can't recognise every secret. Use Read only or Ask before changes where that matters. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</p>
 
     <h2>What an agent can do through it</h2>

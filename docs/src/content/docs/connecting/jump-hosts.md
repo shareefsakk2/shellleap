@@ -20,6 +20,10 @@ ShellLeap logs in to the jump host with that host's own identity, then opens the
 
 A jump host can have a jump host of its own. ShellLeap connects each hop in turn, outermost first.
 
+## File transfer
+
+The jump host applies to SFTP tabs too. For the same job in other tools, see [SFTP through a jump host](/docs/guides/sftp-through-jump-host/).
+
 ## From your SSH config
 
 [Import from SSH config](/docs/connecting/import-ssh-config/) turns `ProxyJump` into a jump host. Only the first entry of a comma-separated `ProxyJump` list is used. If the jump host isn't saved yet, the import adds it too.

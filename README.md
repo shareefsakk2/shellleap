@@ -77,7 +77,7 @@ ShellLeap exposes MCP tools only. Which ones work on a server depends on its lev
 - A server whose host key ShellLeap hasn't seen asks you first ("Trust this server?"). The agent can't accept a key for itself.
 - Agents can't type in a terminal tab that forwards your SSH agent.
 - If nobody answers an approval window within 2 minutes, the change is refused.
-- **Stop all agents** and **Revoke** cut agents off at once. Actions are recorded in an encrypted, chained [activity log](https://shellleap.com/docs/agents/activity-log/).
+- **Stop all agents** and **Revoke** cut agents off at once, though a command already running on a server or in your terminal tab [may run on](https://shellleap.com/docs/agents/access-levels/#giving-more-access). Actions are recorded in an encrypted, chained [activity log](https://shellleap.com/docs/agents/activity-log/).
 
 ### Limits
 

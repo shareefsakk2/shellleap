@@ -73,6 +73,7 @@ Two ways around it:
 
 ## Next
 
+- [SFTP through a jump host](/docs/guides/sftp-through-jump-host/)
 - [A free SSH and SFTP client for Linux](/docs/guides/linux-ssh-client/)
 - [Import your hosts from `~/.ssh/config`](/docs/connecting/import-ssh-config/)
 - [SFTP reference](/docs/servers/sftp/)

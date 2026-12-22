@@ -78,13 +78,15 @@ Each entry is encrypted on its own and carries a hash of the one before it. If a
 - **Revoke** on one agent's card cuts that agent off and its token stops working.
 - **Locking ShellLeap** stops every call and closes the agents' server connections. Agents work again after you unlock.
 
+A command already running on a server or in your terminal tab can keep running after any of these. See [Giving more access](/docs/agents/access-levels/#giving-more-access).
+
 ## What ShellLeap does, and what it doesn't
 
 **ShellLeap enforces:**
 
 - The agent holds a token for ShellLeap, not a password or key for your servers. No tool returns saved passwords or keys.
 - The bridge that Claude Code starts talks to ShellLeap over a local connection, not over the network. On Linux and macOS that is a socket inside a folder only your user can open, and the bridge refuses to send its token to a socket in a folder that belongs to another user. On Windows it is a named pipe, and that folder check does not apply.
-- Every tool call goes through the same checks before it runs: ShellLeap unlocked, the agent still allowed, a call limit, the server's level. What comes back is redacted and capped at 256 KB, and the call is written to the activity log.
+- Every tool call goes through the same checks before it runs: ShellLeap unlocked, the agent still allowed, a call limit, the server's level. What comes back is redacted and capped at 256 KB, and ShellLeap writes the call to the activity log, which [can have gaps](/docs/agents/activity-log/).
 - A server's key that ShellLeap hasn't seen needs you to click **Trust and connect**. The agent can never accept a key for itself.
 - Agents can't type in a terminal that forwards your SSH agent to the server.
 

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Free SSH &amp; SFTP Client, Safe for AI Agents | ShellLeap</title>
+  <title>Free SSH &amp; SFTP Client with AI Agent Access | ShellLeap</title>
   <meta name="description"
     content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Keys stay encrypted on your computer. AI agents like Claude Code get the access you choose, and aren’t given your keys.">
   <meta name="color-scheme" content="light dark">
@@ -223,7 +223,7 @@
           <ul class="points">
             <li>Choose per server what tasks may do: Off, Read only, Ask before changes or Full control. The first task on a server asks you, and your answer is saved.</li>
             <li>With Ask before changes, read-only commands run straight away. Anything else waits for you, in red if it can’t be undone: it runs only if you click Run, and Deny stops the task.</li>
-            <li>Stop ends the task at any point.</li>
+            <li>Stop ends the task at any point. A command it already typed may still be running in your tab.</li>
             <li>A task has up to 12 steps. If a command waits for input, the task stops and nothing is typed into it.</li>
           </ul>
         </div>
@@ -245,9 +245,9 @@
           <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without being given your passwords or keys. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
             <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on is listed by name only; when the agent first uses it, a window lets you choose, and your answer is saved.</li>
-            <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
-            <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
-            <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once.</li>
+            <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</li>
+            <li>With Ask before changes, every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let a command that only reads run again for 15 minutes; one that changes something is asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
+            <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once, though a command already running on a server or in your tab may <a href="/docs/agents/access-levels/#giving-more-access">run on</a>.</li>
           </ul>
           <p><a href="/ssh-mcp-server/">How the MCP server keeps your keys from agents</a></p>
         </div>
@@ -290,8 +290,8 @@
             <dd>ShellLeap doesn’t read files named like private keys, .env files or credential files for AI or agents. A command you approve, or one run at Full control, still can.</dd>
           </div>
           <div>
-            <dt>Everything is logged</dt>
-            <dd>Model requests and agent actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that’s encrypted and chained, so an edited line, or one removed from the middle, shows up.</dd>
+            <dt>An activity log</dt>
+            <dd>Model requests and agent actions are recorded in an <a href="/docs/agents/activity-log/">activity log</a> that’s encrypted and chained, so an edited line, or one removed from the middle, shows up. It can have gaps, for example when the disk is full.</dd>
           </div>
         </dl>
       </div>

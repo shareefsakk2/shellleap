@@ -54,7 +54,7 @@ With **Ask before changes**, each change opens a system window:
 - **Agent wants to make a change**, with exactly what will happen and on which server, and **Deny** and a button for the action, such as **Upload**, **Move** or **Type and run**.
 - **Agent wants to make a destructive change**, in red, for things that can't be undone. These are asked every time.
 
-For commands, a third button, **Allow for 15 minutes**, allows the same exact request again for 15 minutes without asking. It is never offered for destructive changes. Locking, **Stop all agents**, revoking and changing a level all forget these.
+For a command that only reads, a third button, **Allow for 15 minutes**, allows the same exact request again for 15 minutes without asking. It is never offered for a command that changes something. Locking, **Stop all agents**, revoking and changing a level all forget these.
 
 A request too long to show in one window is refused. The agent is told to split it up.
 
