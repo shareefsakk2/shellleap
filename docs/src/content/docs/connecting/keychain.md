@@ -29,7 +29,7 @@ OpenSSH and PEM keys are supported. Fill in **Passphrase** only if the key is en
 
 #### PuTTY keys
 
-ShellLeap reads only one kind of PuTTY (`.ppk`) key: RSA or DSA keys in the older version 2 format, whose first line starts with `PuTTY-User-Key-File-2`. PuTTY 0.75 and later save version 3 files unless you choose otherwise, and those are refused, as are Ed25519 and ECDSA keys in either version. The hint under **Paste key** in version 1.2.6 says PuTTY keys are supported; that is true only for this one kind.
+ShellLeap reads only one kind of PuTTY (`.ppk`) key: RSA keys in the older version 2 format, whose first line starts with `PuTTY-User-Key-File-2`. PuTTY 0.75 and later save version 3 files unless you choose otherwise, and those are refused, as are Ed25519 and ECDSA keys in either version. DSA keys don't work in any format. The hint under **Paste key** in version 1.2.6 says PuTTY keys are supported; that is true only for this one kind.
 
 Convert the key first. In PuTTYgen, load the `.ppk` file, then choose **Conversions → Export OpenSSH key** and save it under a new name. On Linux or macOS, with PuTTY's command-line tools:
 
@@ -37,7 +37,7 @@ Convert the key first. In PuTTYgen, load the `.ppk` file, then choose **Conversi
 puttygen mykey.ppk -O private-openssh -o mykey
 ```
 
-Use the new file in ShellLeap. It is the same key, so nothing changes on your servers. If the `.ppk` file had a passphrase, the new file has the same one: enter it under **Passphrase**. Ed448 keys don't work even after converting.
+Use the new file in ShellLeap. It is the same key, so nothing changes on your servers. If the `.ppk` file had a passphrase, the new file has the same one: enter it under **Passphrase**. DSA and Ed448 keys don't work even after converting.
 
 ### SSH agent
 
