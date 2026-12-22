@@ -43,6 +43,8 @@ Use the new file in ShellLeap. It is the same key, so nothing changes on your se
 
 Uses the keys loaded in your running SSH agent. ShellLeap never sees the keys.
 
+On Windows, this means Windows' own OpenSSH agent. ShellLeap doesn't look for Pageant, so keys loaded only in Pageant don't work. Add the key to the Windows agent with `ssh-add`, or use a **Private key** identity. `ssh-add` needs the key in OpenSSH format, so [convert a `.ppk` file](#putty-keys) first.
+
 ## The list
 
 Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it. **Not used by any host** means you can delete it safely. Use **Search identities** to find one.

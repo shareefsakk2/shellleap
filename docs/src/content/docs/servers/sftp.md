@@ -38,6 +38,10 @@ Before an upload, ShellLeap checks the local files. If one looks like it holds s
 
 If a file with the same name is already there, ShellLeap asks **Replace file?** with **Cancel**, **Skip** and **Replace**. When several files clash, turn on **Apply to all remaining** to answer once.
 
+:::caution[Before you replace an important file, keep a copy]
+ShellLeap writes the new file straight over the old one. If you cancel partway, the old file is lost: on the server for an upload, on your computer for a download. If the connection drops, an upload leaves an incomplete file on the server, and a download loses the old file on your computer.
+:::
+
 ## Move a whole folder
 
 If you drag only a folder, ShellLeap says "Folders can’t be transferred yet. Select files instead." If you drag files and folders together, it transfers the files and leaves the folders out. There is no sync between two folders and no scheduled transfer. Two ways around it:
@@ -53,11 +57,13 @@ If you drag only a folder, ShellLeap says "Folders can’t be transferred yet. S
 
 ## Transfers
 
-Running and finished transfers are listed at the bottom of the tab, with their progress. Cancel one with its own button, or all with **Cancel all**.
+Running and finished transfers are listed at the bottom of the tab, with their progress. Cancel one with its own button, or all with **Cancel all**. Cancelling a transfer that is replacing a file [loses the old file](#upload-and-download).
 
 ## Edit a remote file
 
 Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. Each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+
+Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first.
 
 Files that would run instead of opening in an editor, such as `.exe` or `.bat` on Windows, are refused. Download them and open them yourself if you trust them.
 
