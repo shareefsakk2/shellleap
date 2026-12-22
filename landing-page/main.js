@@ -18,13 +18,36 @@ const labels = {
   dmg: 'Download for macOS (Apple silicon)',
 }
 
+// What to know before the first start, shown under the main button
+const install = '/docs/getting-started/install/'
+const firstLaunch = {
+  deb: ['For Debian, Ubuntu and their relatives, on 64-bit Intel or AMD. On another distribution, use the AppImage.', 'How to install', `${install}#linux`],
+  exe: ['The installer isn’t signed, so Windows may warn you before it runs.', 'What to click', `${install}#first-launch-on-windows`],
+  dmg: ['The app isn’t notarized by Apple, so macOS asks you to allow it the first time.', 'What to click', `${install}#first-launch-on-a-mac`],
+  phone: ['ShellLeap runs on Linux, Windows and Apple silicon Macs, not on phones or tablets.', 'What to know before you install', install],
+}
+
+function isPhoneOrTablet() {
+  // iPadOS reports itself as a Mac; a touch screen gives it away
+  return /android|iphone|ipad/i.test(navigator.userAgent) || (/mac/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1)
+}
+
+function setFirstLaunch() {
+  const note = document.getElementById('first-launch')
+  const [text, linkText, href] = firstLaunch[isPhoneOrTablet() ? 'phone' : detectPlatform()] || []
+  if (!note || !text) return
+  const link = document.createElement('a')
+  link.href = href
+  link.textContent = linkText
+  note.replaceChildren(`${text} `, link)
+}
+
 function detectPlatform() {
   const ua = navigator.userAgent
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''
-  if (/android|iphone|ipad/i.test(ua)) return null
+  if (isPhoneOrTablet()) return null
   if (/win/i.test(platform) || /windows/i.test(ua)) return 'exe'
-  // iPadOS reports itself as a Mac; a touch screen gives it away
-  if (/mac/i.test(platform) || /mac os/i.test(ua)) return navigator.maxTouchPoints > 1 ? null : 'dmg'
+  if (/mac/i.test(platform) || /mac os/i.test(ua)) return 'dmg'
   if (/linux/i.test(platform) || /linux/i.test(ua)) return 'deb'
   return null
 }
@@ -70,6 +93,11 @@ async function useLatestRelease() {
 
 // Point the two big buttons at this system's file, taken from the table of files
 function setMainButtons() {
+  if (isPhoneOrTablet()) {
+    const button = document.getElementById('primary-download')
+    if (button) button.textContent = 'See files for your computer'
+    return
+  }
   const platform = detectPlatform()
   const file = platform && document.querySelector(`[data-asset="${platform}"]`)
   if (!file) return
@@ -82,6 +110,7 @@ function setMainButtons() {
 }
 
 setMainButtons()
+setFirstLaunch()
 useLatestRelease()
 
 // Recordings: no autoplay attribute, so nothing downloads until a loop scrolls into view.

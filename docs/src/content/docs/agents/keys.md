@@ -26,7 +26,7 @@ Files that can hold secrets by their name or folder, such as private keys, `.env
 
 ## Secrets in output are replaced
 
-Everything an agent gets back passes through the same redaction as AI requests. Saved passwords, passphrases and private keys, values from your hosts' environment variables, and known token formats are replaced with `[REDACTED]`. See [what is redacted](/docs/ai/turn-on-ai/#what-is-redacted).
+Everything an agent gets back passes through the same redaction as AI requests. Saved passwords, passphrases and private keys, most of the values in your hosts' environment variables, and known token formats are replaced with `[REDACTED]`. See [what is redacted](/docs/ai/turn-on-ai/#what-is-redacted).
 
 ## Your SSH agent is not exposed
 

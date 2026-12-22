@@ -60,6 +60,8 @@
     <p>Each saved host opens as an SSH terminal or as an SFTP tab. The SFTP tab shows your own folders on the left and the server on the right; drag a file across to upload or download it, and split the tab to get a terminal on the same server below. Tabs can be dragged into order, duplicated, or reopened as SFTP.</p>
     <p>ShellLeap uses OpenSSH key files, passphrases and your SSH agent as they are, and it can import hosts from your <code>~/.ssh/config</code>. Jump hosts, agent forwarding, one-time codes, and local, remote and SOCKS port forwarding are all set per host.</p>
 
+    <p>Most PuTTY <code>.ppk</code> keys <a href="/docs/connecting/keychain/#putty-keys">need converting to OpenSSH first</a>, which PuTTYgen can do. Saved PuTTY sessions aren't imported, so you add those servers yourself.</p>
+
     <h2>How it compares</h2>
     <div class="table-scroll">
       <table class="compare">

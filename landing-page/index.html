@@ -100,6 +100,10 @@
           </div>
           <p class="version-line">Version <span data-version>1.2.6</span>, free and open source. <a data-notes
               href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.6">What’s new</a></p>
+          <p class="version-line">AI and agents are off until you turn them on.</p>
+          <p class="version-line" id="first-launch">For computers with Linux, Windows or Apple silicon macOS. The Windows
+            installer isn’t signed and the macOS app isn’t notarized by Apple, so you may see a warning. <a
+              href="/docs/getting-started/install/">Before you install</a></p>
         </div>
       </div>
 
@@ -247,6 +251,7 @@
             <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on is listed by name only; when the agent first uses it, a window lets you choose, and your answer is saved.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</li>
             <li>With Ask before changes, every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let a command that only reads run again for 15 minutes; one that changes something is asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
+            <li>The levels cover what goes through ShellLeap. An agent that has its own terminal can still run <code>ssh</code> there, with any keys it finds on your computer, and ShellLeap can’t stop that. <a href="/docs/compare/similar-tools/#one-limit-all-of-these-share">How other tools handle it</a></li>
             <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once, though a command already running on a server or in your tab may <a href="/docs/agents/access-levels/#giving-more-access">run on</a>.</li>
           </ul>
           <p><a href="/ssh-mcp-server/">How the MCP server keeps your keys from agents</a></p>
@@ -343,7 +348,7 @@
       <h2 id="switch-title">Coming from another client</h2>
       <div class="switch-cols">
         <dl class="from">
-          <div><dt><a href="/putty-alternative/">PuTTY and WinSCP</a></dt><dd>Terminal and file transfer in one app, with your OpenSSH keys and agent as they are.</dd></div>
+          <div><dt><a href="/putty-alternative/">PuTTY and WinSCP</a></dt><dd>Terminal and file transfer in one app, with your OpenSSH keys and agent as they are. Most .ppk keys need <a href="/docs/connecting/keychain/#putty-keys">converting first</a>, and saved PuTTY sessions aren’t imported.</dd></div>
           <div><dt>Tabby</dt><dd>Two-pane SFTP and access for coding agents, built in. For plugins, themes or serial ports, Tabby is the better pick.</dd></div>
           <div><dt><a href="/termius-alternative/">Termius</a></dt><dd>Saved hosts, groups and a command palette, without an account or a subscription.</dd></div>
           <div><dt>MobaXterm</dt><dd>SSH tabs, SFTP and tunnels, on Linux and macOS too.</dd></div>
@@ -372,7 +377,8 @@
         </p>
         <p class="release"><a data-notes href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.6">What’s new in <span data-version>1.2.6</span></a></p>
         <p class="release">From version 1.1, ShellLeap tells you when a new version is out.</p>
-        <p class="release">Windows and macOS may warn you the first time, because the installers aren’t signed or notarized. <a href="/docs/getting-started/install/">What to click</a></p>
+        <p class="release">Windows and macOS may warn you the first time, because the Windows installer isn’t signed and the macOS app isn’t notarized by Apple. What to click on <a href="/docs/getting-started/install/#first-launch-on-windows">Windows</a> and on <a href="/docs/getting-started/install/#first-launch-on-a-mac">a Mac</a>.</p>
+        <p class="release">GitHub builds the files from the <a href="https://github.com/shareefsakk2/shellleap">public code</a>, which <a href="https://github.com/shareefsakk2">shareefsakk2</a> maintains. There has been no independent security review. <a href="/docs/getting-started/install/#check-your-download">Check your download</a></p>
       </div>
       <table class="files">
         <caption class="sr-only">Download files by platform</caption>
@@ -386,11 +392,11 @@
           <tr>
             <th scope="row" rowspan="2">Linux</th>
             <td><a data-asset="deb" href="https://github.com/shareefsakk2/shellleap/releases/download/v1.2.6/shell-leap_1.2.6_amd64.deb">.deb package</a>
-              <span>Debian, Ubuntu and their relatives</span></td>
+              <span>Debian, Ubuntu and their relatives, 64-bit Intel or AMD</span></td>
           </tr>
           <tr>
             <td><a data-asset="appimage" href="https://github.com/shareefsakk2/shellleap/releases/download/v1.2.6/ShellLeap-1.2.6.AppImage">AppImage</a>
-              <span>Any other distribution</span></td>
+              <span>Other distributions, 64-bit Intel or AMD</span></td>
           </tr>
           <tr>
             <th scope="row">Windows</th>

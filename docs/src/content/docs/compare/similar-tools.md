@@ -33,7 +33,9 @@ Two kinds of tools overlap with ShellLeap: tools that let a coding agent such as
 
 **Where ShellLeap differs:** it is open source under the GPL, needs no account at all, and its activity log is chained so that a changed entry, or one removed from the middle, is detected. Whether that makes it safer than the others is not something we have tested.
 
-**One limit all of these share.** The levels and approvals apply only to what goes through the tool. An agent that also has its own terminal can run `ssh` there, and none of it applies. mcp-ssh-manager's README says so, and offers an opt-in hook for Claude Code that refuses `ssh`, `scp`, `sftp` and remote `rsync` in the agent's shell; it calls the hook "a guard against accidents, not a security boundary". ShellVibe's README describes an optional hook for Claude Code, Codex and Cursor (macOS and Linux) that sends an agent's own `ssh`, `scp`, `sftp` and `rsync` back through its tools. We found nothing like either hook in ShellLeap's code or docs, so with ShellLeap the limit stays. See [Use Claude Code on your servers, safely](/docs/agents/claude-code/#what-shellleap-does-and-what-it-doesnt).
+### One limit all of these share
+
+The levels and approvals apply only to what goes through the tool. An agent that also has its own terminal can run `ssh` there, and none of it applies. mcp-ssh-manager's README says so, and offers an opt-in hook for Claude Code that refuses `ssh`, `scp`, `sftp` and remote `rsync` in the agent's shell; it calls the hook "a guard against accidents, not a security boundary". ShellVibe's README describes an optional hook for Claude Code, Codex and Cursor (macOS and Linux) that sends an agent's own `ssh`, `scp`, `sftp` and `rsync` back through its tools. We found nothing like either hook in ShellLeap's code or docs, so with ShellLeap the limit stays. See [Use Claude Code on your servers, safely](/docs/agents/claude-code/#what-shellleap-does-and-what-it-doesnt).
 
 ## SSH clients
 

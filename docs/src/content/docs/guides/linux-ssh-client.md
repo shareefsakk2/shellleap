@@ -40,7 +40,7 @@ ShellLeap never updates itself. Once a day it asks GitHub for the latest release
 You don't have to retype your servers.
 
 - **Import `~/.ssh/config`.** On the **Hosts** page, click **Import**. ShellLeap reads `Host`, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump` (the first entry), `ForwardAgent` and the three forward options. Named hosts only, not `Host *`. Importing only adds hosts. See [Import from SSH config](/docs/connecting/import-ssh-config/).
-- **Keep your key files where they are.** A **Private key** identity can point to a path such as `~/.ssh/id_ed25519`. The file is read each time you connect and is not copied into ShellLeap. OpenSSH, PEM and PuTTY (`.ppk`) keys work.
+- **Keep your key files where they are.** A **Private key** identity can point to a path such as `~/.ssh/id_ed25519`. The file is read each time you connect and is not copied into ShellLeap. OpenSSH and PEM keys work, and [most PuTTY (`.ppk`) keys need converting first](/docs/connecting/keychain/#putty-keys).
 - **Use your SSH agent.** An **SSH agent** identity uses the keys loaded in your running agent, found through `SSH_AUTH_SOCK`. ShellLeap never sees those keys. If the variable isn't set, the connection fails with "No SSH agent found (SSH_AUTH_SOCK is not set)".
 - **Bastions.** Choose a jump host on the host, or let the import set it from `ProxyJump`. See [Jump hosts](/docs/connecting/jump-hosts/).
 

@@ -4,7 +4,18 @@
 
 A free, open-source (GPL v3) SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer, encrypted with a master password.
 
-Download it from [shellleap.com](https://shellleap.com) or the [releases page](https://github.com/shareefsakk2/shellleap/releases).
+Download it from [shellleap.com](https://shellleap.com/#download) or the [releases page](https://github.com/shareefsakk2/shellleap/releases/latest):
+
+| System | File |
+| --- | --- |
+| Debian, Ubuntu and their relatives, 64-bit Intel or AMD | `.deb` |
+| Other Linux distributions, 64-bit Intel or AMD | `.AppImage` |
+| Windows, 64-bit | `ShellLeap-Setup-….exe` |
+| Mac, Apple silicon only | `.dmg` |
+
+The Windows installer isn't signed and the Mac app isn't notarized by Apple, so your system may warn you the first time. What to click on [Windows](https://shellleap.com/docs/getting-started/install/#first-launch-on-windows) and on a [Mac](https://shellleap.com/docs/getting-started/install/#first-launch-on-a-mac), and [how to check your download](https://shellleap.com/docs/getting-started/install/#check-your-download).
+
+AI and agents are off until you turn them on. Without them, ShellLeap is an ordinary SSH and SFTP client.
 
 ![ShellLeap with an SFTP tab open on web-01: local files on the left, server files on the right, and a terminal below](landing-page/public/media/shellleap-ssh-sftp-client.webp)
 
@@ -25,10 +36,6 @@ Download it from [shellleap.com](https://shellleap.com) or the [releases page](h
 - **Keychain.** Store a password or SSH key once and use it on as many hosts as you like. Change it in one place.
 - **Jump hosts and port forwarding.** Reach a server through a bastion, and forward local ports to databases and other internal services.
 - **Encrypted vault.** Hosts and credentials are stored with AES-256-GCM under your master password. On a desktop with a system keychain, the password is remembered so you aren't asked at every start.
-
-The Mac build is for Apple silicon only. For Windows there's an installer (`.exe`), and for Linux a `.deb` and an AppImage.
-
-Windows and macOS may warn you the first time, because the installers aren't signed or notarized. [What to click](https://shellleap.com/docs/getting-started/install/#first-launch-on-windows).
 
 ## Use it from a coding agent (MCP)
 
@@ -82,6 +89,10 @@ ShellLeap exposes MCP tools only. Which ones work on a server depends on its lev
 ### Limits
 
 Files are read up to 1 MB and transferred up to 100 MB. A command times out after 60 seconds (30 for `run_readonly`). Up to 50 agent connections can be open at once. On Windows, agents can read local terminal tabs but can't type in them yet.
+
+The levels cover what goes through ShellLeap. An agent that has its own terminal can still run `ssh` there, with any keys it finds on your computer, and ShellLeap can't stop that.
+
+ShellLeap hasn't had an independent security review.
 
 ## Building it yourself
 

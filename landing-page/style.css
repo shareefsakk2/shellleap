@@ -317,6 +317,11 @@ kbd {
   color: var(--muted);
 }
 
+.version-line + .version-line {
+  max-width: 36rem;
+  margin-top: 0.35rem;
+}
+
 .version-line a {
   color: inherit;
 }

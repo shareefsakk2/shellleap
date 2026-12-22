@@ -55,7 +55,7 @@
     <p>When an agent asks to read a file on web-01, ShellLeap opens the SSH connection with the credentials in its encrypted vault, does the work, and sends back only the result. The agent holds a token for ShellLeap, not for your servers; revoke it and the agent has nothing left. Listing hosts gives names, addresses, users and ports, never passwords or keys.</p>
     <ul>
       <li>Files whose name or folder shows they can hold secrets, such as private keys, <code>.env</code> files and credential files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn’t recognised, and a command you approve, or one run at Full control, can still print them.</li>
-      <li>Saved passwords, keys, your hosts' environment values and known token formats are replaced with [REDACTED] in what the agent gets back. ShellLeap can’t recognise every secret.</li>
+      <li>Saved passwords, keys, most of your hosts' environment values and known token formats are replaced with [REDACTED] in what the agent gets back. ShellLeap can’t recognise every secret.</li>
       <li>Agents can't type in a terminal that forwards your SSH agent to the server.</li>
       <li>A host can have a separate agent login, so the agent connects as a low-privilege account.</li>
     </ul>

@@ -63,7 +63,7 @@ Requests say whether the server runs Linux, macOS, BSD or Windows, detected when
 Every request is checked for secrets first, and each one is replaced with `[REDACTED]` before anything is sent:
 
 - secrets ShellLeap knows: saved passwords, passphrases, private keys, your AI keys, and passwords you typed through the chat's password field, also in their base64 and URL-encoded forms;
-- values from a host's environment variables and startup command, which people often use for tokens;
+- most of the values in a host's environment variables, and its startup command, which people often use for tokens. Short values, plain words, numbers and paths are left as they are;
 - known formats: private key blocks, AWS keys, GitHub, GitLab, Slack, npm and Stripe tokens, Google API keys, `sk-…` API keys, JWTs, `Authorization` headers and passwords in URLs;
 - passwords given on a command line, such as `--password x`, `mysql -pX` or `sshpass -p x`;
 - long random-looking strings.
