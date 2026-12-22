@@ -28,7 +28,7 @@ AI is off until you turn it on. You bring your own API key, or run a model on yo
 - ask about terminal output in the AI chat;
 - hand an AI task to a terminal, and approve each change it wants to make.
 
-Saved passwords, keys and tokens are replaced with `[REDACTED]` before anything is sent. Start with [Turn on AI](/docs/ai/turn-on-ai/).
+The text a feature needs goes to the provider you choose. Saved passwords and keys, and other secrets ShellLeap recognises, are replaced with `[REDACTED]` first. See [what is sent](/docs/ai/turn-on-ai/#what-is-sent), or start with [Turn on AI](/docs/ai/turn-on-ai/).
 
 ## Agents
 

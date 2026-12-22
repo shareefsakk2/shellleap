@@ -223,7 +223,7 @@
       <section class="topic wrap" aria-labelledby="agent-mode-title">
         <div class="text">
           <h2 id="agent-mode-title">Hand over a task, approve the risky steps</h2>
-          <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command at a time and it runs in your tab, shown in the task panel as it goes. Its output, with secrets taken out, goes back to the model for the next step.</p>
+          <p>In an SSH tab, describe a task like “find out why nginx won’t start”. The model proposes one command at a time and it runs in your tab, shown in the task panel as it goes. Its output goes back to the model for the next step, after ShellLeap takes out the secrets it recognises.</p>
           <ul class="points">
             <li>Choose per server what tasks may do: Off, Read only, Ask before changes or Full control. The first task on a server asks you, and your answer is saved.</li>
             <li>With Ask before changes, read-only commands run straight away. Anything else waits for you, in red if it can’t be undone: it runs only if you click Run, and Deny stops the task.</li>
@@ -272,15 +272,15 @@
     <section class="vault privacy" aria-labelledby="privacy-title">
       <div class="wrap vault-inner">
         <h2 id="privacy-title">What goes to the model, and what is held back</h2>
-        <p class="band-lede">With a cloud provider, the text you ask about goes to that provider once ShellLeap has taken the secrets out. With a model on this computer, it stays here.</p>
+        <p class="band-lede">With a cloud provider, the text you ask about goes to that provider, after ShellLeap takes out the secrets it recognises. With a model on this computer, ShellLeap sends it only to that model. What an agent reads can go to the company that runs the agent’s model.</p>
         <dl class="facts facts-three">
           <div>
             <dt>Secrets taken out first</dt>
-            <dd>Saved passwords and keys, and common formats such as cloud keys, tokens and private key blocks, are replaced with [REDACTED] before anything is sent.</dd>
+            <dd>Saved passwords and keys, and common formats such as cloud keys, tokens and private key blocks, are replaced with [REDACTED] before anything is sent. ShellLeap can’t recognise every secret.</dd>
           </div>
           <div>
-            <dt>Secrets stay out</dt>
-            <dd>Secrets ShellLeap recognises are taken out before anything is sent, and you can turn on a preview that shows exactly what will be sent and where before each request. In an agent-mode task, each step’s output goes along too, after the same check.</dd>
+            <dt>See it before it goes</dt>
+            <dd>Turn on a preview to see exactly what will be sent, and where, before each request. AI tasks don’t show it: there, each command’s output goes to the model as the task runs, after the same check for secrets.</dd>
           </div>
           <div>
             <dt>Local models only</dt>

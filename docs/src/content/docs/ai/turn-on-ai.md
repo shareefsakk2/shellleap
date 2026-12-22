@@ -13,10 +13,10 @@ Open **Settings → AI and agents**. ShellLeap must be unlocked.
 2. Choose a **Provider**:
    - **Anthropic**: Claude models through your own Anthropic API key.
    - **OpenAI-compatible**: OpenAI, OpenRouter, or any server that speaks the OpenAI chat API.
-   - **On this computer**: Ollama, LM Studio or llama.cpp. Nothing leaves this computer.
+   - **On this computer**: Ollama, LM Studio or llama.cpp. ShellLeap sends your text only to that program. If the program also offers online models, choose one that runs on this computer.
 3. For **OpenAI-compatible** and **On this computer**, fill in **Server URL**.
    - For OpenAI-compatible, it is the base URL, ending in `/v1` for most servers. The **OpenAI** and **OpenRouter** buttons fill it in for you.
-   - For a local model, it must be this computer (`127.0.0.1`). Redirects are refused. Type `localhost` and ShellLeap saves it as `127.0.0.1`.
+   - For a local model, use this computer's address (`127.0.0.1`). With another address, your text goes to that machine, unless **Local models only** is on or the host allows only a model on this computer: then ShellLeap refuses. Redirects are refused. Type `localhost` and ShellLeap saves it as `127.0.0.1`.
 4. Paste your **API key** and click **Save**. Most local servers need no key.
 5. Optionally set a **Model**. Leave it empty for the default: `claude-opus-5-5` for Anthropic, `gpt-5` for OpenAI-compatible, `llama3.1` on this computer. With OpenRouter, use an OpenRouter model id such as `anthropic/claude-haiku-5.5`.
 6. Click **Test** under **Test the connection**. It sends a two-word message and shows the answer and the model that gave it.
@@ -35,7 +35,7 @@ You can also open these settings from the command palette with **Set up AI…**,
 Under **Privacy** in the same tab:
 
 - **Local models only**: refuse every provider that isn't on this computer. Turning it off asks for your master password.
-- **Show each request first**: see exactly what will be sent, and where, and press **Send** yourself. Off by default.
+- **Show each request first**: see exactly what will be sent, and where, and press **Send** yourself. Off by default. AI tasks don't show it: they send each command's output as they go.
 - **Activity log**: every model request and agent action. **View** opens it, **Export…** saves a copy. See [Activity log](/docs/agents/activity-log/).
 
 A local provider counts as local only when its URL names a loopback address such as `127.0.0.1` literally. ShellLeap's own port forwards don't count: a local address that is really a forward to a server is refused.
@@ -56,11 +56,11 @@ Only what a feature needs, and only when you ask:
 
 Follow-up questions resend the earlier turns of the conversation, to the same provider only.
 
-Requests say whether the server runs Linux, macOS, BSD or Windows, detected when you connect. On your own computer they name the OS and its shell.
+Requests also give the name you gave the server in ShellLeap, and say whether it runs Linux, macOS, BSD or Windows, detected when you connect. On your own computer they name the OS and its shell.
 
 ## What is redacted
 
-Every request is checked for secrets first, and each one is replaced with `[REDACTED]` before anything is sent:
+Every request is checked for secrets first. ShellLeap can't recognise every secret, but it replaces these with `[REDACTED]` before anything is sent:
 
 - secrets ShellLeap knows: saved passwords, passphrases, private keys, your AI keys, and passwords you typed through the chat's password field, also in their base64 and URL-encoded forms;
 - most of the values in a host's environment variables, and its startup command, which people often use for tokens. Short values, plain words, numbers and paths are left as they are;

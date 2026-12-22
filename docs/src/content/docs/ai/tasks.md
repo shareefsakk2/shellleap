@@ -16,7 +16,7 @@ An AI task runs several commands in your terminal tab, one at a time, to do some
 Only one task runs per terminal at a time.
 
 :::note
-Each command's output goes to your AI provider so it can choose the next step. Secrets are replaced with `[REDACTED]` first.
+Each command's output goes to your AI provider so it can choose the next step. Secrets ShellLeap recognises are replaced with `[REDACTED]` first.
 :::
 
 ## How it runs
