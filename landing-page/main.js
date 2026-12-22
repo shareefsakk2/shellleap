@@ -1,7 +1,7 @@
 import './style.css'
 
-// Every download link already points at the latest release page, so the page works
-// without this script. When GitHub answers, swap in the direct file links.
+// The file links in the page are direct links to the version set by scripts/set-version.mjs,
+// so they work without this script. When GitHub answers, swap in the newest release.
 
 const API = 'https://api.github.com/repos/shareefsakk2/shellleap/releases/latest'
 
@@ -65,17 +65,23 @@ async function useLatestRelease() {
     if (release.html_url) document.querySelectorAll('[data-notes]').forEach((a) => { a.href = release.html_url })
   }
 
+  setMainButtons()
+}
+
+// Point the two big buttons at this system's file, taken from the table of files
+function setMainButtons() {
   const platform = detectPlatform()
-  if (platform && urls[platform]) {
-    for (const id of ['primary-download', 'download-primary']) {
-      const button = document.getElementById(id)
-      if (!button) continue
-      button.href = urls[platform]
-      button.textContent = labels[platform]
-    }
+  const file = platform && document.querySelector(`[data-asset="${platform}"]`)
+  if (!file) return
+  for (const id of ['primary-download', 'download-primary']) {
+    const button = document.getElementById(id)
+    if (!button) continue
+    button.href = file.href
+    button.textContent = labels[platform]
   }
 }
 
+setMainButtons()
 useLatestRelease()
 
 // Recordings: no autoplay attribute, so nothing downloads until a loop scrolls into view.
