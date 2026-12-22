@@ -7,8 +7,8 @@ Download ShellLeap from [shellleap.com](https://shellleap.com/#download) or from
 
 | System | File | Notes |
 | --- | --- | --- |
-| Linux | `.deb` package | Debian, Ubuntu and their relatives, 64-bit Intel or AMD |
-| Linux | AppImage | Other distributions, 64-bit Intel or AMD |
+| Linux | `.deb` package | Debian, Ubuntu and their relatives, 64-bit Intel or AMD. The file to use on Ubuntu |
+| Linux | AppImage | Other distributions, 64-bit Intel or AMD. [Doesn't start on Ubuntu 24.04 or later](#the-appimage-on-ubuntu) |
 | Windows | Installer (`.exe`) | 64-bit Windows |
 | macOS | Disk image (`.dmg`) | Apple silicon Macs only |
 
@@ -41,12 +41,22 @@ sudo apt install ./shell-leap_1.2.6_amd64.deb
 
 Use the file name of the version you downloaded.
 
-**AppImage.** Make the file executable and run it:
+**AppImage.** For other distributions. On Ubuntu 24.04 or later, [use the `.deb`](#the-appimage-on-ubuntu). The AppImage needs FUSE 2 (`libfuse.so.2`), which some systems don't have by default. Make the file executable and run it:
 
 ```bash
 chmod +x ShellLeap-*.AppImage
 ./ShellLeap-*.AppImage
 ```
+
+### The AppImage on Ubuntu
+
+The AppImage doesn't start on Ubuntu 24.04 or later: no window opens. Use the `.deb` there.
+
+ShellLeap needs Chromium's sandbox, which separates web content from your files and keys. Ubuntu blocks that sandbox for programs that nobody has given permission to use it. The `.deb` sets up the permission when you install it. An AppImage isn't installed, so it can't.
+
+We tested version 1.2.6 on Ubuntu 26.04.1. For 24.04 we rely on [Ubuntu's release notes](https://documentation.ubuntu.com/release-notes/24.04/), which describe the same restriction. We haven't tested the AppImage on other distributions.
+
+Please don't start ShellLeap with `--no-sandbox`: that removes the protection. If a tool adds the AppImage to your menu, check that the menu entry doesn't contain that option, because the entry inside the 1.2.6 file does.
 
 ## Windows
 

@@ -9,7 +9,7 @@ Download it from [shellleap.com](https://shellleap.com/#download) or the [releas
 | System | File |
 | --- | --- |
 | Debian, Ubuntu and their relatives, 64-bit Intel or AMD | `.deb` |
-| Other Linux distributions, 64-bit Intel or AMD | `.AppImage` |
+| Other Linux distributions, 64-bit Intel or AMD | `.AppImage`. Needs FUSE 2. Doesn't start on Ubuntu 24.04 or later: [use the `.deb`](https://shellleap.com/docs/getting-started/install/#the-appimage-on-ubuntu) |
 | Windows, 64-bit | `ShellLeap-Setup-….exe` |
 | Mac, Apple silicon only | `.dmg` |
 

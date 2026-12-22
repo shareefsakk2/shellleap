@@ -1,6 +1,6 @@
 ---
 title: A free SSH and SFTP client for Linux
-description: A free, open-source SSH and SFTP client for Linux with saved hosts, tabs, two-pane SFTP and an encrypted vault. No account. Install the .deb or AppImage.
+description: A free, open-source SSH and SFTP client for Linux with saved hosts, tabs, two-pane SFTP and an encrypted vault. No account. A .deb, and an AppImage for other distributions.
 ---
 
 ShellLeap is a desktop SSH and SFTP client. It is free, open source (GPL v3 or later), and has no account and no cloud sync. Your hosts and keys stay on your computer, in a vault encrypted with a master password.
@@ -13,8 +13,8 @@ Every release has two Linux files. Both are for 64-bit Intel and AMD (amd64). Th
 
 | File | For |
 | --- | --- |
-| `shell-leap_<version>_amd64.deb` | Debian, Ubuntu and their relatives |
-| `ShellLeap-<version>.AppImage` | Other distributions |
+| `shell-leap_<version>_amd64.deb` | Debian, Ubuntu and their relatives. The file to use on Ubuntu |
+| `ShellLeap-<version>.AppImage` | Other distributions. [Doesn't start on Ubuntu 24.04 or later](/docs/getting-started/install/#the-appimage-on-ubuntu) |
 
 Download either from the [releases page](https://github.com/shareefsakk2/shellleap/releases/latest).
 
@@ -24,7 +24,7 @@ For the `.deb`, install it with apt so it can pull in what it needs. Use the fil
 sudo apt install ./shell-leap_1.2.6_amd64.deb
 ```
 
-For the AppImage, make it executable and run it:
+The AppImage is for other distributions, and needs FUSE 2 (`libfuse.so.2`). Make it executable and run it:
 
 ```bash
 chmod +x ShellLeap-1.2.6.AppImage

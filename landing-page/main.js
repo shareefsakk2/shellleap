@@ -21,7 +21,7 @@ const labels = {
 // What to know before the first start, shown under the main button
 const install = '/docs/getting-started/install/'
 const firstLaunch = {
-  deb: ['For Debian, Ubuntu and their relatives, on 64-bit Intel or AMD. On another distribution, use the AppImage.', 'How to install', `${install}#linux`],
+  deb: ['For Debian, Ubuntu and their relatives, on 64-bit Intel or AMD. On Ubuntu, use this file: the AppImage doesn’t start on 24.04 or later. The AppImage is for other distributions.', 'How to install', `${install}#linux`],
   exe: ['The installer isn’t signed, so Windows may warn you before it runs.', 'What to click', `${install}#first-launch-on-windows`],
   dmg: ['The app isn’t notarized by Apple, so macOS asks you to allow it the first time.', 'What to click', `${install}#first-launch-on-a-mac`],
   phone: ['ShellLeap runs on Linux, Windows and Apple silicon Macs, not on phones or tablets.', 'What to know before you install', install],
