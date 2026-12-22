@@ -11,12 +11,23 @@ permissions:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    # Native modules can need the glibc of the system that builds them, so Linux builds
+    # inside Ubuntu 22.04 (glibc 2.35), whatever the runner is. Empty means no container.
+    container: ${{ matrix.os == 'ubuntu-24.04' && 'ubuntu:22.04' || '' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-latest, windows-latest]
 
     steps:
+      # git must be here before the checkout: without it there is no .git folder, and the
+      # .deb build stops because it reads the project address from there
+      - name: Install build tools in the container
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential python3 file xz-utils
+
       - name: Checkout Code
         uses: actions/checkout@v4
 
@@ -44,6 +55,10 @@ jobs:
             npx electron-builder build --windows --publish never
           fi
         shell: bash
+
+      - name: Check the glibc the Linux packages need
+        if: runner.os == 'Linux'
+        run: bash scripts/check-linux-glibc.sh 2.35 dist/build/*.deb dist/build/*.AppImage
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
