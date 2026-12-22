@@ -7,7 +7,7 @@ description: Create your master password, unlock ShellLeap, and lock it when you
 
 The first time you start ShellLeap, it asks you to **Create a master password**. Type it twice and click **Create vault**. It must be at least 8 characters.
 
-The password encrypts everything ShellLeap stores about your servers: hosts, passwords and keys. They are encrypted on your computer with AES-256-GCM, with a key derived from the password (PBKDF2-SHA256).
+The password encrypts your saved hosts, passwords and keys on your computer, with AES-256-GCM and a key derived from the password (PBKDF2-SHA256). The list of server keys you trust (address and fingerprint) is stored separately and is not encrypted.
 
 :::caution
 ShellLeap has no password reset. If you forget the master password, the vault can't be opened. Keep a [backup](/docs/reference/settings/#backup) and remember its passphrase.

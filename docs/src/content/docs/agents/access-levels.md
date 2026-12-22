@@ -9,17 +9,37 @@ For each agent you make one choice per server, and one for **This computer**. Ch
 
 | Level | What the agent may do |
 | --- | --- |
-| **Ask me first** | Hidden until the agent asks for it; then you choose. Production servers are never offered. |
+| **Ask me first** | Listed by name only; you choose when the agent first uses it. Production servers are never offered. |
 | **Off** | Can't see this server. |
-| **Read only** | Reads files, logs and status. Never changes anything. |
+| **Read only** | Reads files, logs and status, and runs only commands from a list of read-only commands. |
 | **Ask before changes** | Reads freely. Every change opens a window for you to allow or deny. |
 | **Full control** | Reads and changes anything without asking, deletes included. |
+
+On a server whose shell ShellLeap doesn't recognise as Linux, macOS or BSD, such as a Windows server, read-only commands and following a log are refused. Listing, reading and searching files still work.
+
+### What Read only can run
+
+**Read only** runs one command at a time, only from this list, and only with common options:
+
+- **Files:** `ls`, `stat`, `du`, `df`, `find`, `cat`, `head`, `tail`, `wc`, `grep`
+- **System:** `free`, `uptime`, `uname`, `nproc`, `lscpu`, `lsblk`, `hostname`, `date`, `pwd`, `whoami`, `id`, `w`, `who`, `last`, `ps aux`, `ps -ef`
+- **Network:** `ss`, `netstat`, `ip addr`, `ip link`, `ip route`, `ip neigh`
+- **Services and logs:** `systemctl status` and a few other `systemctl` queries, `journalctl`, `dmesg`
+
+Anything else is refused, including `git`, `docker`, `kubectl` and `sort`, and so are pipes, wildcards and search patterns such as `a|b`. The agent has separate tools to list containers and to search for files by name. With **Ask before changes**, it can ask you to run other commands.
+
+:::caution
+**Read only** is a safeguard, not a guarantee. ShellLeap goes by the names of files and this list of commands. A file on the server can also be swapped at the moment it is read, and ShellLeap can't always notice. For a server that matters, give it an [Agent login](/docs/connecting/production-servers/#agent-login) that has only read permission, and only on what you're happy for the agent to see.
+:::
 
 ### Giving more access
 
 - Raising a level always asks in a system window, **Give an agent more access**, and explains what the new level allows.
 - **Full control**, and any level above **Off** on a production server, also need your master password.
-- Lowering a level never asks.
+- Lowering a level never asks. It takes effect at once, and what the agent is doing on that server that the new level doesn't allow is stopped. Following a log goes on at **Read only**. What it already did stays done, and a command it typed in your terminal tab keeps running there.
+- Marking a server **Production**, setting it never to send data to AI, changing its address or login, and deleting it stop agents and AI tasks in the same way.
+- To stop a command, ShellLeap asks the server to end it. Servers with OpenSSH older than 7.9, such as Ubuntu 18.04, ignore that request, so the command may run on. If the server doesn't confirm that it ended, ShellLeap tells you and the agent. Log in and check if it matters. A command that started its own background program can also leave that running.
+- If the change can't be saved, for example because the disk is full, it still applies until ShellLeap closes, and ShellLeap tells you. Make the change again before you close it.
 
 A server that is set never to send data to AI, or only to a model on this computer, can't be used by agents. Its row says why. See [Production servers](/docs/connecting/production-servers/).
 
@@ -52,7 +72,7 @@ The first row on each agent's card is **This computer**, under the heading **Loc
 
 What it covers:
 
-- **Only terminal tabs.** Agents can read a local tab and type in it. They never get file access on this computer. File, SFTP, command and port forward tools work on servers only.
+- **Only terminal tabs.** Agents can read a local tab and type in it. This level never gives them file access on this computer. The file, SFTP, command and port forward tools work on servers. Uploads and downloads for a server do read or create a file on this computer: each one asks you first, except on a server set to **Full control**.
 - **Tabs are named "This computer (tab N)"** in what the agent sees, unless you set **This computer** to **Off**.
 - **First use asks once**, in a system window titled **An agent wants to use this computer**, with **Keep off**, **Read only** and **Ask before changes**.
 - **Full control needs your master password**, set in Settings only.

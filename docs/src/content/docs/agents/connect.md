@@ -34,7 +34,7 @@ This is the only time the token is shown. Anyone with it can use what you allow 
 ## How the connection works
 
 - The agent's MCP client starts a small bridge script with ShellLeap's own executable. ShellLeap keeps the bridge in its data folder, so the path survives updates.
-- The bridge talks to ShellLeap over a local socket (a named pipe on Windows) in a folder only your user can open. Nothing listens on the network.
+- The bridge talks to ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe). Nothing listens on the network.
 - The bridge sends the agent's token first. Every call is then checked against that agent's access.
 - Agents only work while ShellLeap is open and unlocked. When ShellLeap locks, agents are cut off until you unlock it.
 
@@ -61,6 +61,6 @@ ShellLeap gives agents a set of tools. Which ones work depends on the [access le
 - **Your terminals**: read your open terminal tabs and type in them.
 - **Changes**: run commands and snippets, write, move, chmod and delete files, upload and download, and open port forwards.
 
-Files that can hold secrets, such as private keys and `.env` files, are never read. Secrets in other output come back as `[REDACTED]`.
+Files whose name or folder shows they can hold secrets, such as private keys and `.env` files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn't recognised, and a command you approve can still print them. Secrets ShellLeap recognises in other output come back as `[REDACTED]`.
 
 Agents can't type in a terminal that forwards your SSH agent (your keys) to the server.

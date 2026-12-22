@@ -42,7 +42,7 @@ The agent asks ShellLeap to do something, for example "read this log on web-01".
 2. Click **Pair an agent**, name it, choose what it may do on each server, and confirm with your master password.
 3. ShellLeap shows a `claude mcp add --transport stdio` command for Claude Code, and an `mcpServers` entry for any other MCP client that starts a stdio server. The token is shown once.
 
-Agents only work while ShellLeap is open and unlocked. The agent's MCP client starts a small bridge script, and the bridge talks to ShellLeap over a local socket (a named pipe on Windows) in a folder only your user can open. Nothing listens on the network. Step by step: [Connect an agent](https://shellleap.com/docs/agents/connect/).
+Agents only work while ShellLeap is open and unlocked. The agent's MCP client starts a small bridge script, and the bridge talks to ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe). Nothing listens on the network. Step by step: [Connect an agent](https://shellleap.com/docs/agents/connect/).
 
 ### What you allow
 
@@ -57,6 +57,10 @@ You choose one level per agent and per server:
 
 A server you haven't decided on is listed by name only. The first time the agent uses it, ShellLeap asks you. Production servers are never offered this way. Each agent also has its own level for the local terminal tabs on your computer.
 
+On a server whose shell ShellLeap doesn't recognise as Linux, macOS or BSD, such as a Windows server, read-only commands and following a log are refused. Listing, reading and searching files still work.
+
+**Read only is a safeguard, not a guarantee.** ShellLeap goes by the names of files and a short list of commands, and a file on the server can be swapped between the check and the read. For a server that matters, give the agent its own login that has only read permission, and only on what you're happy for it to see.
+
 ### Tools
 
 ShellLeap exposes MCP tools only. Which ones work on a server depends on its level.
@@ -68,7 +72,7 @@ ShellLeap exposes MCP tools only. Which ones work on a server depends on its lev
 
 ### What stays protected
 
-- Files that can hold secrets, such as private keys, `.env` files and credential files, are never read.
+- Files whose name or folder shows they can hold secrets, such as private keys, `.env` files and credential files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn't recognised, and a command you approve can still print them.
 - Saved passwords, keys, your hosts' environment values and known token formats are replaced with `[REDACTED]` in everything the agent gets back. ShellLeap can't recognise every secret. With Full control an agent can run a command that prints a file, so use Read only or Ask before changes where that matters.
 - A server whose host key ShellLeap hasn't seen asks you first ("Trust this server?"). The agent can't accept a key for itself.
 - Agents can't type in a terminal tab that forwards your SSH agent.

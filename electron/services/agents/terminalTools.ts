@@ -94,7 +94,7 @@ export async function shellFor(ctx: Ctx, id: unknown): Promise<AgentShell> {
                 'Keep off: it can’t see or use your local terminals.\n\n' +
                 'Read only: it reads what your local terminals show, and never types in them.\n\n' +
                 'Ask before changes: it reads without asking; every time it wants to type in a local terminal, a window shows you exactly what first.\n\n' +
-                'Only terminal tabs: agents never get file access on this computer. Your answer is saved for this agent. To change it, open Settings → AI and agents.',
+                'Only terminal tabs: this gives no file access on this computer. Your answer is saved for this agent. To change it, open Settings → AI and agents.',
         });
         const again = blocked(ctx.agent.id);
         if (!again.agent) throw new ToolRefused(again.why);

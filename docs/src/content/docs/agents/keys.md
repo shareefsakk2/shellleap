@@ -20,9 +20,9 @@ The first time an agent reaches a server whose key ShellLeap hasn't seen, ShellL
 
 If a server's key has changed, ShellLeap refuses without asking, for agents and for you. See [Hosts and groups](/docs/connecting/hosts-and-groups/).
 
-## Files that hold secrets are never read
+## Files that can hold secrets are refused
 
-Files that can hold secrets by their name or folder, such as private keys, `.env` files and credential files, are refused when an agent asks to read them.
+Files that can hold secrets by their name or folder, such as private keys, `.env` files and credential files, are refused when an agent asks to read them. A copy under an unrelated name or inside an archive isn't recognised.
 
 ## Secrets in output are replaced
 

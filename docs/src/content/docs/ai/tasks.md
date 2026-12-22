@@ -38,11 +38,15 @@ You choose per saved server what AI tasks may do:
 | --- | --- |
 | **Ask me first** | The first AI task here asks you which level to use. |
 | **Off** | AI tasks can't run on this server. |
-| **Read only** | Reading commands run on their own. The task stops before any change. |
-| **Ask before changes** | Reading runs on its own. Every change waits for you to click **Run**. |
+| **Read only** | Commands on ShellLeap's read-only list run on their own. The task stops at any other command. |
+| **Ask before changes** | Commands on the read-only list run on their own. Anything else waits for you to click **Run**. |
 | **Full control** | Every command runs without asking, deletes included. |
 
-Set them in **Settings → AI and agents**, under **Privacy → AI tasks**. Choosing **Full control** asks for your master password.
+Set them in **Settings → AI and agents**, under **Privacy → AI tasks**. Choosing **Full control** asks for your master password. A lower level applies at once: a task stops if it is doing something the new level doesn't allow. A command it already typed may still be running in your terminal.
+
+Commands that print a file named like a private key, `.env` or credentials file aren't on the read-only list. Tasks go by the name in the command, so a link or copy under another name isn't recognised. On Windows servers, and any whose system ShellLeap can't tell, no command counts as read-only.
+
+The list is short: the same commands as [Read only for agents](/docs/agents/access-levels/#what-read-only-can-run). In a task they can also be joined with pipes, and `journalctl` and `systemctl` count only with `--no-pager`. `git`, `docker` and `sort` aren't on it. **Read only** is a safeguard, not a guarantee: for a server that matters, connect with a login that has only read permission.
 
 ### The first task on a server
 
@@ -67,7 +71,7 @@ A command with `!` in it is refused, because bash could rewrite it from your his
 
 AI tasks also run in local terminal tabs, on your own computer. There, the level is fixed:
 
-- Local tabs are always **Ask before changes**. Reading runs on its own; every change waits for you to click **Run**, in red if it can't be undone. Settings shows this as a fixed row, **This computer**, under **Local terminal tabs**.
+- Local tabs are always **Ask before changes**. Commands on the read-only list run on their own; anything else waits for you to click **Run**, in red if it can't be undone. Settings shows this as a fixed row, **This computer**, under **Local terminal tabs**.
 - The approval window asks "Run this in your local terminal, on this computer?".
 - There is no **Full control** for local tabs, and nothing in Settings can raise it.
 - In the activity log, local tabs are named **This computer**.
@@ -84,4 +88,5 @@ The chat says why. Common reasons:
 - "Your terminal is still busy with a command from the earlier task, so nothing was typed."
 - "The command is still running after 5 minutes, so the task stopped. It keeps running in your terminal."
 - "The tab was closed, so the task stopped."
+- "Stopped: the server's settings changed." You marked it **Production**, changed its data setting, address or login, or deleted it while the task ran.
 - "Stopped after 12 steps."

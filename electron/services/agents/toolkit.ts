@@ -345,7 +345,7 @@ export async function offerHost(ctx: Ctx, ref: unknown): Promise<boolean> {
         message: `“${ctx.agent.name}” wants to use ${h.label} (${h.username}@${h.address}${Number(h.port) && Number(h.port) !== 22 ? `:${h.port}` : ''}). What may it do there?`,
         detail:
             'Keep off: it can’t see or use this server.\n\n' +
-            'Read only: it reads files, logs and status without asking, and never changes anything.\n\n' +
+            'Read only: it reads files, logs and status without asking, and runs only commands on ShellLeap’s read-only list.\n\n' +
             'Ask before changes: it reads without asking; every change opens a window for you first.\n\n' +
             'Your answer is saved for this agent and server. To change it, or to give Full control, open Settings → AI and agents.',
     });

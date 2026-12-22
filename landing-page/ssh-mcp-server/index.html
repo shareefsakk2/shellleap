@@ -54,8 +54,8 @@
     <h2>The agent never connects to your servers</h2>
     <p>When an agent asks to read a file on web-01, ShellLeap opens the SSH connection with the credentials in its encrypted vault, does the work, and sends back only the result. The agent holds a token for ShellLeap, not for your servers; revoke it and the agent has nothing left. Listing hosts gives names, addresses, users and ports, never passwords or keys.</p>
     <ul>
-      <li>Files that can hold secrets, such as private keys, <code>.env</code> files and credential files, are refused.</li>
-      <li>Saved passwords, keys, your hosts' environment values and known token formats are replaced with [REDACTED] in everything the agent gets back.</li>
+      <li>Files whose name or folder shows they can hold secrets, such as private keys, <code>.env</code> files and credential files, are refused when an agent asks to read them. A copy under an unrelated name isn’t recognised, and a command you approve, or one run at Full control, can still print them.</li>
+      <li>Saved passwords, keys, your hosts' environment values and known token formats are replaced with [REDACTED] in what the agent gets back. ShellLeap can’t recognise every secret.</li>
       <li>Agents can't type in a terminal that forwards your SSH agent to the server.</li>
       <li>A host can have a separate agent login, so the agent connects as a low-privilege account.</li>
     </ul>
@@ -68,22 +68,22 @@
           <tr><th scope="col">Level</th><th scope="col">What the agent may do</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Ask me first</th><td data-label="">Hidden until the agent asks for it; then you choose. Production servers are never offered.</td></tr>
+          <tr><th scope="row">Ask me first</th><td data-label="">Listed by name only; you choose when the agent first uses it. Production servers are never offered.</td></tr>
           <tr><th scope="row">Off</th><td data-label="">Can't see this server.</td></tr>
-          <tr><th scope="row">Read only</th><td data-label="">Reads files, logs and status, and runs commands from a list of read-only commands. Never changes anything.</td></tr>
+          <tr><th scope="row">Read only</th><td data-label="">Reads files, logs and status, and runs only commands from a list of read-only commands.</td></tr>
           <tr><th scope="row">Ask before changes</th><td data-label="">Reads freely. Every change opens a window that shows exactly what will happen, and waits for you.</td></tr>
           <tr><th scope="row">Full control</th><td data-label="">Reads and changes anything without asking, deletes included. Needs your master password.</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Destructive changes are asked every time. Stop all agents cuts every agent off at once, and agents only work while ShellLeap is open and unlocked. Every action goes in an activity log that is encrypted and chained, so an edited or removed line shows up.</p>
-    <p class="note">With Full control, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, but it can't recognise every secret. Use Read only or Ask before changes where that matters.</p>
+    <p>Destructive changes are asked every time, except on a server you set to Full control. Stop all agents cuts every agent off at once, and agents only work while ShellLeap is open and unlocked. Every action goes in an activity log that is encrypted and chained, so an edited line, or one removed from the middle, shows up.</p>
+    <p class="note">With Full control, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, but it can't recognise every secret. Use Read only or Ask before changes where that matters. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</p>
 
     <h2>What an agent can do through it</h2>
     <p>The tools cover listing hosts, groups, snippets and port forwards; reading folders, files and logs; system info, processes, service status and Docker containers; running commands and snippets; writing, moving and deleting files; uploads and downloads; and opening port forwards. Which ones work on a server depends on its level.</p>
 
     <h2>Connect Claude Code</h2>
-    <p>In ShellLeap, open Settings, then AI and agents, turn on Allow agents and click Pair an agent. Choose its level on each server and confirm with your master password. ShellLeap then shows a <code>claude mcp add --transport stdio</code> command to run in a terminal, and an <code>mcpServers</code> entry for any other MCP client that starts a stdio server. The bridge talks to ShellLeap over a local socket that only your user can open; nothing listens on the network.</p>
+    <p>In ShellLeap, open Settings, then AI and agents, turn on Allow agents and click Pair an agent. Choose its level on each server and confirm with your master password. ShellLeap then shows a <code>claude mcp add --transport stdio</code> command to run in a terminal, and an <code>mcpServers</code> entry for any other MCP client that starts a stdio server. The bridge talks to ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe); nothing listens on the network.</p>
     <p>You don't need an AI provider in ShellLeap for this: the agent brings its own model. The step-by-step guide is in the docs under <a href="/docs/agents/connect/">Connect an agent</a>, with <a href="/docs/agents/access-levels/">access levels</a> and <a href="/docs/agents/keys/">why agents never see keys</a>.</p>
 
     <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/agents/connect/">Connect an agent</a></p>

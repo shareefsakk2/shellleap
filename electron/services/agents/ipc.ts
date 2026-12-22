@@ -83,7 +83,7 @@ function levelOf(grant: HostGrant | undefined): AccessLevel | 'unset' {
 /** What the person is agreeing to, in the native confirm. */
 function levelDetail(level: AccessLevel, host: string): string {
     if (host === LOCAL_LABEL) {
-        if (level === 'read') return 'It can read what your local terminal tabs show. It can’t type in them. Agents never get file access on this computer.';
+        if (level === 'read') return 'It can read what your local terminal tabs show. It can’t type in them. This gives no file access on this computer.';
         if (level === 'ask') return 'It can read your local terminal tabs without asking. Every time it wants to type in one, a window like this one shows you exactly what first, in red if it can’t be undone.';
         if (level === 'full')
             return 'It can type and run anything in your local terminal tabs without asking, deletes and commands that can’t be undone included. They run as you, with your files and keys, and in whatever a tab is logged into (ssh, sudo). Every action is still written to the activity log.';

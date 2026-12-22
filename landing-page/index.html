@@ -244,7 +244,7 @@
           <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
           <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without ever getting a password or key. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
-            <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on stays hidden until the agent asks for it; then a window lets you choose, and your answer is saved.</li>
+            <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on is listed by name only; when the agent first uses it, a window lets you choose, and your answer is saved.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take.</li>
             <li>Every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let the same command run again for 15 minutes; destructive ones are asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
             <li>Production servers need your master password for anything but Off. Stop all cuts every agent off at once.</li>
@@ -287,7 +287,7 @@
           </div>
           <div>
             <dt>Key files are off limits</dt>
-            <dd>Private keys, .env files and credential files aren’t read for AI or agents.</dd>
+            <dd>ShellLeap doesn’t read files named like private keys, .env files or credential files for AI or agents. A command you approve, or one run at Full control, still can.</dd>
           </div>
           <div>
             <dt>Everything is logged</dt>

@@ -10,9 +10,9 @@ type RowC = React.FC<{ label: string; description?: string; children: React.Reac
 type SectionC = React.FC<{ title: string; description?: string; children: React.ReactNode }>;
 
 const LEVELS: { value: AccessLevel; label: string; about: string }[] = [
-    { value: 'unset', label: 'Ask me first', about: 'Hidden until the agent asks for it; then you choose. Production servers are never offered.' },
+    { value: 'unset', label: 'Ask me first', about: 'Listed by name only; you choose when the agent first uses it. Production servers are never offered.' },
     { value: 'off', label: 'Off', about: 'Can’t see this server.' },
-    { value: 'read', label: 'Read only', about: 'Reads files, logs and status. Never changes anything.' },
+    { value: 'read', label: 'Read only', about: 'Reads files, logs and status, and runs only commands on the read-only list.' },
     { value: 'ask', label: 'Ask before changes', about: 'Reads freely. Every change opens a window for you to allow or deny.' },
     { value: 'full', label: 'Full control', about: 'Reads and changes anything without asking, deletes included.' },
 ];
@@ -439,8 +439,8 @@ function TokenDialog({ result, onClose }: { result: PairResult | null; onClose: 
 const TASK_LEVELS: LevelChoice[] = [
     { value: 'unset', label: 'Ask me first', about: 'The first AI task here asks you which level to use.' },
     { value: 'off', label: 'Off', about: 'AI tasks can’t run on this server.' },
-    { value: 'read', label: 'Read only', about: 'Reading commands run on their own. The task stops before any change.' },
-    { value: 'ask', label: 'Ask before changes', about: 'Reading runs on its own. Every change waits for you to click Run.' },
+    { value: 'read', label: 'Read only', about: 'Commands on the read-only list run on their own. The task stops at any other.' },
+    { value: 'ask', label: 'Ask before changes', about: 'Commands on the read-only list run on their own. Anything else waits for you to click Run.' },
     { value: 'full', label: 'Full control', about: 'Every command runs without asking, deletes included.' },
 ];
 
@@ -468,7 +468,7 @@ export function TaskLevels({ levels, onSet }: { levels: Record<string, string>; 
                     <tr className="border-t border-line">
                         <td className="px-5 py-2.5">
                             <div className="text-fg">This computer</div>
-                            <div className="text-[12px] text-muted">Reading runs on its own. Every change waits for you to click Run, in red if it can’t be undone. Not on Windows yet.</div>
+                            <div className="text-[12px] text-muted">Commands on the read-only list run on their own. Anything else waits for you to click Run, in red if it can’t be undone. Not on Windows yet.</div>
                         </td>
                         <td className="px-5 py-2.5 text-fg">Ask before changes</td>
                     </tr>
