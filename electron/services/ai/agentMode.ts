@@ -8,6 +8,7 @@ import { dataPolicy } from './policy';
 import { destructiveReason, needsApproval, historyExpansionRisk, HISTORY_EXPANSION_MESSAGE, sanitizeForPrompt } from './commands';
 import { complete, ProviderError, Turn } from './providers';
 import { audit } from './audit';
+import { auditChange } from '../changeLog';
 import { hostsAndGroups, hostsForLogin, knownSecrets, VaultHost } from './vault';
 import { gateAll, destinationKey, Blocked, aiConfig, setTaskLevel, TaskLevel } from './gateway';
 import { workSource } from '../stopWork';
@@ -288,6 +289,7 @@ async function loop(r: Run, goal: string) {
             return emit(r, { type: 'end', reason: `The next command ${why}. AI tasks may only read on ${label} (${LEVEL_NAME.read}), so the task stopped. You can change this in Settings → AI.` });
         }
         const needsYes = level === 'ask' && !!why;
+        const noLog = 'ShellLeap can’t write its activity log, so AI tasks can’t change anything for now. The command was not run, and the task stopped. Check that the disk isn’t full.';
         // While this step waits or runs, the level must keep allowing it
         if (why) r.need = needsYes ? 'ask' : 'full';
         emit(r, { type: 'propose', step, command, danger, ask: needsYes });
@@ -304,10 +306,14 @@ async function loop(r: Run, goal: string) {
                 danger: !!danger,
                 signal: r.ctl.signal,
             });
-            audit({ actor: 'You', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300), decision: allowed ? 'approved' : 'denied' });
+            const entry = { actor: 'You', action: 'ai-agent:command', host: label, detail: redact(command, knownSecrets()).text.slice(0, 300) };
+            if (!allowed) audit({ ...entry, decision: 'denied' });
+            else if (!r.ctl.signal.aborted && !auditChange({ ...entry, decision: 'approved' })) return emit(r, { type: 'end', reason: noLog });
             if (!allowed) return emit(r, { type: 'end', reason: r.ctl.signal.aborted ? stoppedText(r) : 'You denied the command, so the task stopped.' });
         } else {
-            audit({ actor: 'AI task', action: 'ai-agent:command', host: label, detail: (why ? 'no window (Full control): ' : '') + redact(command, knownSecrets()).text.slice(0, 300), decision: 'allowed' });
+            const entry = { actor: 'AI task', action: 'ai-agent:command', host: label, detail: (why ? 'no window (Full control): ' : '') + redact(command, knownSecrets()).text.slice(0, 300), decision: 'allowed' } as const;
+            if (!why) audit(entry);
+            else if (!auditChange(entry)) return emit(r, { type: 'end', reason: noLog });
         }
         if (!isShellOpen(r.sessionId)) return emit(r, { type: 'end', reason: 'The tab was closed, so the task stopped.' });
         // The window may have been open for minutes: look everything up again, then type at once

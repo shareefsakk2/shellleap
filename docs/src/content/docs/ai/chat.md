@@ -56,7 +56,7 @@ While a request is being prepared, the chat says **Checking for secrets…**, th
 
 ## Type a password without sending it
 
-When a command asks for a password, use the key button next to the input: **Type a password or key in the terminal. It never goes to AI.** What you type goes straight to the terminal, never to AI, and is hidden from later AI requests.
+When a command asks for a password, use the key button next to the input: **Type a password or key in the terminal. It isn’t sent to AI.** What you type goes to the terminal, not to AI. If it shows up in the output later, ShellLeap replaces it in AI requests where it recognises it.
 
 - <kbd>Enter</kbd> types it and presses Enter.
 - <kbd>Shift+Enter</kbd> only types it.

@@ -52,7 +52,7 @@ Each paired agent gets a card in **Settings → AI and agents**:
 - **Stop all agents** disconnects every agent and refuses new connections until you click **Resume**. Resuming asks in a system window.
 - **Revoke** disconnects one agent now, and its token stops working. To use it again you pair it again. Revoked agents are listed under **Revoked agents**, where **Remove** clears them.
 
-Both also stop what agents have under way. Two things can keep running: a command on a server with OpenSSH older than 7.9, and a command typed in your own terminal tab. See [Giving more access](/docs/agents/access-levels/#giving-more-access).
+Both also stop what agents have under way. Two things can keep running: a command that the server didn't confirm as ended, and a command typed in your own terminal tab. See [Giving more access](/docs/agents/access-levels/#giving-more-access).
 
 ## What an agent can do
 

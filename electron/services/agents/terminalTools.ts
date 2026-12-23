@@ -94,7 +94,7 @@ export async function shellFor(ctx: Ctx, id: unknown): Promise<AgentShell> {
                 'Keep off: it can’t see or use your local terminals.\n\n' +
                 'Read only: it reads what your local terminals show, and never types in them.\n\n' +
                 'Ask before changes: it reads without asking; every time it wants to type in a local terminal, a window shows you exactly what first.\n\n' +
-                'Only terminal tabs: this gives no file access on this computer. Your answer is saved for this agent. To change it, open Settings → AI and agents.',
+                'Only terminal tabs, no file tools. But a command typed in a tab can read and change your files. Your answer is saved for this agent. To change it, open Settings → AI and agents.',
         });
         const again = blocked(ctx.agent.id);
         if (!again.agent) throw new ToolRefused(again.why);
@@ -110,7 +110,7 @@ export const TERMINAL_TOOLS: Tool[] = [
     {
         name: 'read_terminal',
         title: 'Read terminal',
-        description: 'Recent output of one of the person’s open terminal tabs (see list_sessions): an SSH tab, or a local one on this computer. Needs read only or more on its host (for local tabs, on "This computer"). Secrets come back as [REDACTED].',
+        description: 'Recent output of one of the person’s open terminal tabs (see list_sessions): an SSH tab, or a local one on this computer. Needs read only or more on its host (for local tabs, on "This computer"). Secrets ShellLeap recognises come back as [REDACTED].',
         tier: 0,
         hostScoped: false,
         input: schema({ session_id: str('From list_sessions'), lines: int('How many lines, default 100', 1, 2000) }, ['session_id']),

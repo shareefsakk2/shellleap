@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { changeRisk, deniedReason, isNetworkPath } from '../ai/policy';
 import * as files from './files';
 import { Tool, ToolRefused, HOST, str, schema, approve, visible, stopped } from './toolkit';
-import { MAX_TRANSFER, unblocked, sftpError, risky, isBinary, BINARY_NOTE, inDataDir, localPath, secretKinds, statOf, sameTarget, replaceFile } from './changeHelpers';
+import { MAX_TRANSFER, unblocked, sftpError, risky, isBinary, BINARY_NOTE, inDataDir, localPath, secretKinds, statOf, sameTarget, lookToWrite, replaceFile } from './changeHelpers';
 
 /** Uploads and downloads by agents, and the record of them. */
 
@@ -29,7 +29,7 @@ export const TRANSFER_TOOLS: Tool[] = [
     {
         name: 'upload',
         title: 'Upload file',
-        description: 'Copy a file from this computer to a host (up to 100 MB). Files that look like they hold secrets are refused. Asks the person first.',
+        description: 'Copy a file from this computer to a host (up to 100 MB). Files that look like they hold secrets are refused. Asks the person first, unless they gave full control.',
         tier: 2,
         hostScoped: true,
         input: schema({ host: HOST, local_path: str('Absolute path of the file on this computer'), remote_path: str('Destination path on the host') }, ['host', 'local_path', 'remote_path']),
@@ -54,19 +54,22 @@ export const TRANSFER_TOOLS: Tool[] = [
             const kinds = await secretKinds(data, ctx);
             if (kinds.length) throw new ToolRefused(`Refused: ${local} contains what look like ${kinds.join(', ')}.`);
             const dst = await files.checkedTarget(ctx.agent.id, ctx.host!.id, a.remote_path, unblocked(ctx));
+            const seen = await lookToWrite(dst.s, dst.real);
+            const old = seen.entry;
             const rk = risky(ctx, dst.risk);
             await approve(ctx, {
                 what: `upload\n${real}\n${dst.real}`,
-                message: `“${ctx.agent.name}” wants to upload a file from this computer${dst.exists ? `, replacing ${dst.real}` : ''}:`,
+                message: `“${ctx.agent.name}” wants to upload a file from this computer${old ? `, replacing ${dst.real}` : ''}:`,
                 detail: visible(`${real} (${st.size} bytes)\n→ ${dst.real}`) + (isBinary(data) ? BINARY_NOTE : '') + rk.note,
                 allowLabel: 'Upload',
                 danger: rk.danger,
                 need: rk.need,
             });
             await sameTarget(ctx, a.remote_path, dst);
+            // A file that is replaced keeps its own permissions and owner: a private one stays private
             const t: Transfer = { id: crypto.randomUUID(), agentId: ctx.agent.id, kind: 'upload', from: real, to: dst.real, bytes: st.size, state: 'done', at: new Date().toISOString() };
             try {
-                await replaceFile(dst.s, dst.real, data, { mode: st.mode }, () => stopped(ctx));
+                await replaceFile(dst.s, dst.real, data, old ? { mode: old.mode!, uid: old.uid, gid: old.gid } : { mode: st.mode }, () => stopped(ctx), seen);
             } catch (e: any) {
                 t.state = 'failed';
                 t.error = e.message;
@@ -82,7 +85,7 @@ export const TRANSFER_TOOLS: Tool[] = [
         name: 'download',
         title: 'Download file',
         description:
-            'Copy a file from a host to this computer (up to 100 MB). Files that can hold secrets, and text files with secrets in them, are refused: a downloaded file isn’t redacted. Won’t replace an existing local file. Asks the person first.',
+            'Copy a file from a host to this computer (up to 100 MB). Files that can hold secrets, and text files in which ShellLeap finds secrets, are refused: a downloaded file isn’t redacted. Won’t replace an existing local file. Asks the person first, unless they gave full control.',
         tier: 2,
         hostScoped: true,
         input: schema({ host: HOST, remote_path: str('File on the host'), local_path: str('Absolute destination path on this computer') }, ['host', 'remote_path', 'local_path']),

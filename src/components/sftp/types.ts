@@ -31,12 +31,16 @@ export interface TransferJob {
     src: string;
     dst: string;
     dstDir: string;
+    /** The person was asked about a file of this name and chose to replace it. */
+    replace?: boolean;
+    /** The drop or menu click it came from. */
+    batch?: { id: string; size: number };
 }
 
 export interface TransferRow extends TransferJob {
     transferred: number;
     total: number;
-    status: 'queued' | 'active' | 'cancelling' | 'done' | 'error' | 'cancelled';
+    status: 'queued' | 'active' | 'cancelling' | 'done' | 'error' | 'cancelled' | 'kept';
     error?: string;
 }
 

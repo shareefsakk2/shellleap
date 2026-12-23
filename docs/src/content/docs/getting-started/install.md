@@ -33,7 +33,7 @@ A matching checksum means you have the same file that is on GitHub. It isn't a s
 
 ## Linux
 
-**.deb package.** Install it with apt, which also pulls in most of what it needs. If ShellLeap doesn't start after installing it on a very small system, run `sudo apt install libgbm1 libasound2t64` (on Ubuntu 22.04 and Debian 12: `sudo apt install libgbm1 libasound2`). The 1.2.6 package doesn't ask for these two by itself.
+**.deb package.** Install it with apt, which also pulls in what it needs. Version 1.2.6 and earlier don't ask for two of the libraries. If such a version doesn't start on a very small system, run `sudo apt install libgbm1 libasound2t64` (on Ubuntu 22.04 and Debian 12: `sudo apt install libgbm1 libasound2`).
 
 ```bash
 sudo apt install ./shell-leap_1.2.6_amd64.deb
@@ -50,13 +50,13 @@ chmod +x ShellLeap-*.AppImage
 
 ### The AppImage on Ubuntu
 
-The AppImage doesn't start on Ubuntu 24.04 or later: no window opens. Use the `.deb` there.
+The AppImage doesn't start on Ubuntu 24.04 or later. From version 1.2.7, a message says so and points you to the `.deb`. In older versions, nothing opens. Use the `.deb` there. Your saved servers stay, because both use the same folder.
 
 ShellLeap needs Chromium's sandbox, which separates web content from your files and keys. Ubuntu blocks that sandbox for programs that nobody has given permission to use it. The `.deb` sets up the permission when you install it. An AppImage isn't installed, so it can't.
 
 We tested version 1.2.6 on Ubuntu 26.04.1. For 24.04 we rely on [Ubuntu's release notes](https://documentation.ubuntu.com/release-notes/24.04/), which describe the same restriction. We haven't tested the AppImage on other distributions.
 
-Please don't start ShellLeap with `--no-sandbox`: that removes the protection. If a tool adds the AppImage to your menu, check that the menu entry doesn't contain that option, because the entry inside the 1.2.6 file does.
+Please don't start ShellLeap with `--no-sandbox`: that removes the protection. If a tool adds the AppImage to your menu, check that the menu entry doesn't contain that option, because the entry inside the files up to 1.2.6 does. The 1.2.7 file's entry doesn't.
 
 ## Windows
 

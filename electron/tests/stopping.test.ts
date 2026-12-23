@@ -37,7 +37,8 @@ mock('electron', {
     powerMonitor: { on: () => {}, getSystemIdleTime: () => 0 },
     BrowserWindow: { getAllWindows: () => [win], getFocusedWindow: () => win },
     dialog: {
-        showMessageBox: async (_w: any, o: any) => {
+        showMessageBox: async (...args: any[]) => {
+            const o = args.at(-1); // with or without a window
             const box: (typeof boxes)[number] = { message: o.message, detail: o.detail ?? '', buttons: o.buttons, open: true };
             boxes.push(box);
             const answer = await click(o.message, box.detail);
@@ -81,6 +82,9 @@ let commands: { cmd: string; running: boolean; channel: any }[] = [];
 let clients: FakeClient[] = [];
 /** false: like OpenSSH before 7.9, which ignores the request to stop a command. */
 let confirms = true;
+/** An old server that has "ps": the version it gives, and the processes ShellLeap ended there itself. */
+let version = 'OpenSSH_9.6p1';
+let hasPs = true;
 /** Waits a test can hold open. */
 let holdConnect: Promise<void> | undefined;
 let holdExec: Promise<void> | undefined;
@@ -89,9 +93,14 @@ let channels: any[] = [];
 let written = 0;
 let lastWrite = 0;
 
+let nextPid = 100;
+
 class FakeClient extends EventEmitter {
     ended = false;
+    _remoteVer = version;
+    started: { pid: number; end: () => void; running: () => boolean }[] = [];
     async exec(cmd: string, cb: any) {
+        if (cmd.startsWith("sh -c '")) return this.own(cmd, cb);
         const ch: any = new EventEmitter();
         ch.stderr = new EventEmitter();
         const rec = { cmd, running: true, channel: ch };
@@ -105,10 +114,25 @@ class FakeClient extends EventEmitter {
         ch.close = () => setImmediate(() => ch.emit('close', null));
         const probe = cmd.startsWith("echo 'a & echo b;c'");
         if (!probe) commands.push(rec);
+        this.started.push({ pid: nextPid++, end: () => over(null), running: () => rec.running });
         if (!probe && holdExec) await holdExec;
         cb(undefined, ch);
         if (probe) setImmediate(() => (ch.emit('data', Buffer.from("a & echo b;c'd\nLinux\n/home/tester\n")), over(0)));
         else if (!/sleep|tail/.test(cmd)) setImmediate(() => over(0));
+    }
+    /** What ShellLeap asks an old server itself: the list of processes, and ending one group. */
+    own(cmd: string, cb: any) {
+        const ch: any = new EventEmitter();
+        ch.stderr = new EventEmitter();
+        cb(undefined, ch);
+        const me = nextPid++;
+        const kill = /kill -9 -(\d+)'$/.exec(cmd);
+        if (kill) this.started.find((p) => p.pid === Number(kill[1]))?.end();
+        const rows = [`${me} 50 ${me} sh`, '50 40 50 sshd', '60 50 60 sftp-server', '70 1 70 cron', ...this.started.filter((p) => p.running()).map((p) => `${p.pid} 50 ${p.pid} sleep`)];
+        setImmediate(() => {
+            if (hasPs && !kill) ch.emit('data', Buffer.from(`${me}\n${rows.join('\n')}\n`));
+            ch.emit('close', 0);
+        });
     }
     sftp(cb: any) {
         const st = (d: boolean) => ({ size: 4, mode: d ? 0o40755 : 0o100644, mtime: 0, uid: 1, gid: 1, isFile: () => !d, isDirectory: () => d, isSymbolicLink: () => false });
@@ -218,7 +242,9 @@ const HOSTS = () => [
 ];
 const saveHosts = (hosts: any[]) => handlers['storage-write']({}, 'host-storage', { state: { hosts, groups: [] }, version: 0 });
 const block = (store: string) => fs.mkdirSync(path.join(dir, `${store}.json.tmp`), { recursive: true });
-const unblock = () => ['agent-registry', 'host-storage', 'ai-config'].forEach((s) => fs.rmSync(path.join(dir, `${s}.json.tmp`), { recursive: true, force: true }));
+const unblock = () => ['agent-registry.json.tmp', 'host-storage.json.tmp', 'ai-config.json.tmp', 'agent-unsaved.json'].forEach((s) => fs.rmSync(path.join(dir, s), { recursive: true, force: true }));
+/** The note for the next start (accessNote.ts) can't be kept either, as on a disk that became read-only. */
+const blockNote = () => (fs.rmSync(path.join(dir, 'agent-unsaved.json'), { recursive: true, force: true }), fs.mkdirSync(path.join(dir, 'agent-unsaved.json')));
 
 async function fresh(level: 'ask' | 'full' | 'none' = 'ask') {
     await ready;
@@ -250,6 +276,8 @@ async function fresh(level: 'ask' | 'full' | 'none' = 'ask') {
     modelReply = async () => 'RUN: sleep 300';
     modelCalls = written = 0;
     confirms = true;
+    version = 'OpenSSH_9.6p1';
+    hasPs = true;
     holdConnect = holdExec = holdForward = undefined;
 }
 
@@ -298,6 +326,9 @@ type Kind = 'command' | 'window' | 'log' | 'transfer' | 'forward' | 'typing' | '
 const AGENT_WORK: Kind[] = ['command', 'window', 'log', 'transfer', 'forward', 'typing'];
 const KINDS: Kind[] = [...AGENT_WORK, 'task'];
 
+/** The next piece of the upload. A busy computer can pause between two pieces, so a while without one doesn't mean that it stopped. */
+const nextPiece = () => { const before = written; return until('the next piece of the upload', () => written > before); };
+
 /** Start one of everything on server 1, and a command by the other agent on server 2. */
 async function startAll() {
     const running = {} as Record<Kind | 'other', () => boolean>;
@@ -337,6 +368,7 @@ async function startAll() {
     void call(one, 'send_to_terminal', { session_id: 'tab-1', text: 'echo typed', enter: true }).then(() => (answered = true));
     running.typing = () => !answered || asked('echo typed')();
     await wait(20);
+    await nextPiece();
     for (const k of [...KINDS, 'other'] as const) assert.equal(running[k](), true, `${k} runs before the change`);
     return running;
 }
@@ -387,6 +419,7 @@ for (const c of CHANGES)
             for (const k of gone) if (!(await soon(() => !running[k]()))) wrong.push(`${k} still runs`);
             const kept = ([...KINDS, 'other'] as const).filter((k) => !gone.includes(k));
             await wait(30);
+            if (kept.includes('transfer')) await nextPiece();
             for (const k of kept) if (!running[k]()) wrong.push(`${k} was stopped, though it is still allowed`);
             assert.deepEqual(wrong, []);
             assert.deepEqual(typed, [], 'nothing was typed in the person’s tab');
@@ -509,6 +542,36 @@ test('access goes while a log starts to be followed: it is not left running', as
     assert.ok(await soon(() => !commands[0].running));
 });
 
+test('OpenSSH before 7.9 ignores the request to stop: ShellLeap ends the command itself, and nothing else', async () => {
+    await fresh('full');
+    confirms = false;
+    version = 'OpenSSH_7.4';
+    const rs = ['sleep 101', 'sleep 102', 'sleep 103'].map((command) => call(one, 'run_command', { host: 'h1', command }));
+    await until('the commands', () => commands.length === 3);
+    await wait(30);
+    connected(one).sock.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: nextId - 2 } }) + '\n');
+    assert.ok(await soon(() => commands.filter((c) => !c.running).length === 1));
+    await wait(50);
+    assert.deepEqual(commands.filter((c) => c.running).map((c) => c.cmd), ['sleep 101', 'sleep 103']);
+    await grantTo('off')();
+    assert.ok(await soon(() => commands.every((c) => !c.running)));
+    // A cancelled call gets no answer, so only the other two are asked
+    for (const r of [rs[0], rs[2]]) assert.doesNotMatch((await r).text, /may still be running/);
+});
+
+test('OpenSSH before 7.9: a followed log’s tail ends too', async () => {
+    for (const how of ['stop_stream', 'access']) {
+        await fresh('ask');
+        confirms = false;
+        version = 'OpenSSH_7.6p1';
+        const s = await call(one, 'stream_log', { host: 'h1', path: '/home/tester/app.log' });
+        await until('the tail', () => commands.length === 1);
+        if (how === 'access') await grantTo('off')();
+        else await call(one, 'stop_stream', { stream_id: JSON.parse(s.text).stream_id });
+        assert.ok(await soon(() => !commands[0].running), how);
+    }
+});
+
 test('access goes while a forwarded connection is being opened: its channel is closed', async () => {
     await fresh('ask');
     const fwd = JSON.parse((await call(one, 'open_forward', { host: 'h1', remote_port: 80 })).text);
@@ -569,6 +632,105 @@ for (const [name, lower] of TASK_LOWER) {
     });
 }
 
+/* ---------- the activity log can't be written ---------- */
+const LOG = path.join(dir, 'audit-log.jsonl');
+/** Writing to the log fails while fn runs: a folder is in its place. */
+async function withoutLog(fn: () => Promise<void>) {
+    fs.renameSync(LOG, `${LOG}.kept`);
+    fs.mkdirSync(LOG);
+    try {
+        await fn();
+    } finally {
+        fs.rmdirSync(LOG);
+        fs.renameSync(`${LOG}.kept`, LOG);
+    }
+}
+const logNotices = () => boxes.filter((b) => /activity log/.test(b.message)).length;
+
+for (const level of ['full', 'ask'] as const)
+    test(`the activity log can’t be written, ${level === 'full' ? 'Full control' : 'Ask before changes'}: an agent changes nothing, still reads, and the person is told once`, async () => {
+        await fresh(level);
+        const local = path.join(outside, 'small.txt');
+        fs.writeFileSync(local, 'x');
+        await withoutLog(async () => {
+            for (const [name, args] of [
+                ['run_command', { command: 'touch /tmp/x' }],
+                ['run_command', { command: 'touch /tmp/y' }],
+                ['upload', { local_path: local, remote_path: '/home/tester/small.txt' }],
+                ['open_forward', { remote_port: 80 }],
+                ['send_to_terminal', { session_id: 'tab-1', text: 'touch /tmp/z', enter: true }],
+            ] as const) {
+                const r = await call(one, name, name === 'send_to_terminal' ? args : { host: 'h1', ...args });
+                assert.equal(r.isError, true, `${name} is refused`);
+                assert.match(r.text, /activity log.*Nothing was done/);
+            }
+            assert.deepEqual(commands, []);
+            assert.deepEqual(typed, []);
+            assert.equal(written, 0);
+            const read = await call(one, 'stat', { host: 'h1', path: 'app.log' });
+            assert.equal(read.isError, false, read.text);
+            assert.ok(await soon(() => logNotices() === 1));
+        });
+        assert.equal((await call(one, 'run_command', { host: 'h1', command: 'touch /tmp/x' })).isError, false, 'changes work again with the log');
+        assert.equal(logNotices(), 1);
+    });
+
+test('the activity log can’t be written: an AI task types no change, and stops', async () => {
+    await fresh();
+    modelReply = async () => 'RUN: touch /tmp/x';
+    await withoutLog(async () => {
+        await invoke('ai-agent-start', { sessionId: 'tab-1', goal: 'wait' });
+        await until('the end', () => events.some((e) => e.type === 'end') || typed.length > 0);
+        assert.deepEqual(typed, []);
+        assert.match(events.find((e) => e.type === 'end').reason, /activity log/);
+    });
+});
+
+test('the activity log is removed while ShellLeap runs: changes go on in a new, readable one', async () => {
+    await fresh('full');
+    const change = (command: string) => call(one, 'run_command', { host: 'h1', command });
+    assert.equal((await change('touch /tmp/before')).isError, false);
+    fs.rmSync(LOG);
+    const r = await change('touch /tmp/after');
+    assert.equal(r.isError, false, r.text);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { entries, brokenAt } = (require('../services/ai/audit') as typeof import('../services/ai/audit')).readAll();
+    assert.equal(brokenAt, -1);
+    assert.ok(entries.some((e) => /after/.test(e.detail ?? '')));
+});
+
+test('a line cut off by a crash: the next change still has a readable entry', async () => {
+    await fresh('full');
+    fs.appendFileSync(LOG, '{"iv":"abc","ta');
+    assert.equal((await call(one, 'run_command', { host: 'h1', command: 'touch /tmp/after-crash' })).isError, false);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { entries, brokenAt } = (require('../services/ai/audit') as typeof import('../services/ai/audit')).readAll();
+    assert.ok(entries.some((e) => e.action === 'agent:approval' && /after-crash/.test(e.detail ?? '')));
+    assert.notEqual(brokenAt, -1, 'the damage still shows');
+    fs.rmSync(LOG); // the damage is not for the next case
+});
+
+test('a half-written line in the activity log is removed, so the next entry is readable', async () => {
+    await fresh('full');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const log = require('../services/ai/audit') as typeof import('../services/ai/audit');
+    const real = fs.appendFileSync;
+    // A disk that fills up in the middle of the line
+    fs.appendFileSync = ((f: string, d: string, o: any) => {
+        real(f, d.slice(0, 40), o);
+        throw new Error('ENOSPC');
+    }) as any;
+    try {
+        assert.equal((await call(one, 'run_command', { host: 'h1', command: 'touch /tmp/x' })).isError, true);
+    } finally {
+        fs.appendFileSync = real;
+    }
+    assert.equal((await call(one, 'run_command', { host: 'h1', command: 'touch /tmp/y' })).isError, false);
+    const { entries, brokenAt } = log.readAll();
+    assert.equal(brokenAt, -1);
+    assert.ok(entries.some((e) => /touch \/tmp\/y/.test(e.detail ?? '')));
+});
+
 test('AI task: two saved servers with the same login: the one that allows least decides', async () => {
     await fresh();
     await saveHosts([...HOSTS(), { id: 'h3', label: 'same as one', address: '10.0.0.5', port: 22, username: 'tester' }]);
@@ -581,6 +743,8 @@ test('AI task: two saved servers with the same login: the one that allows least 
 test('an older server that doesn’t confirm the stop: the agent and the person are told it may still run', async () => {
     await fresh('ask');
     confirms = false;
+    version = 'OpenSSH_7.6p1';
+    hasPs = false; // ShellLeap can't find the process either
     const r = call(one, 'run_command', { host: 'h1', command: 'sleep 100' });
     await until('the command', () => commands.length === 1);
     await grantTo('read')();
@@ -608,4 +772,98 @@ test('turning AI off ends a question that is being answered', async () => {
     await invoke('ai-configure', { enabled: false });
     assert.equal((await r).ok, false);
     assert.equal(aiConfig().enabled, false);
+});
+
+/* ---------- a lower setting that could not be saved ---------- */
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const later = require('../services/unsavedAccess') as typeof import('../services/unsavedAccess');
+const onDisk = (store: string) => JSON.parse(Buffer.from(JSON.parse(fs.readFileSync(path.join(dir, `${store}.json`), 'utf8')).data, 'base64').toString());
+
+test('a lower level that could not be saved is saved within a minute, once the disk works again', async () => {
+    for (const [store, lower, saved] of [
+        ['agent-registry', grantTo('off'), () => onDisk('agent-registry').agents[0].grants.h1.tier === -1],
+        ['ai-config', () => invoke('ai-set-task-access', { hostId: 'h1', level: 'off' }), () => onDisk('ai-config').taskAccess.h1 === 'off'],
+    ] as [string, () => Promise<any>, () => boolean][]) {
+        await fresh();
+        later.retryUnsaved(); // nothing left from an earlier case: its timer ends
+        const real = globalThis.setInterval;
+        const ticks: (() => void)[] = [];
+        globalThis.setInterval = ((fn: any, ms: number) => (ms === 60_000 && ticks.push(fn), real(fn, ms))) as any;
+        block(store);
+        try {
+            assert.equal((await lower()).ok, false);
+        } finally {
+            globalThis.setInterval = real;
+        }
+        assert.equal(ticks.length, 1, 'it is tried again every minute');
+        ticks[0]();
+        assert.equal(saved(), false, 'the disk is still full');
+        unblock();
+        ticks[0]();
+        assert.equal(saved(), true, store);
+        assert.ok(await soon(() => boxes.some((b) => /saved now/.test(b.message)), 3000), 'the person is told');
+    }
+});
+
+test('closing saves a lower level first, and asks when that fails', async () => {
+    await fresh();
+    assert.equal(later.mayClose(), true, 'nothing unsaved: no question');
+    block('agent-registry');
+    blockNote();
+    await grantTo('off')();
+    assert.equal(later.mayClose(), false);
+    click = () => 0;
+    assert.equal(await later.askToClose(), false, 'the first button keeps ShellLeap open');
+    assert.equal(later.mayClose(), false);
+    unblock();
+    assert.equal(later.mayClose(), true, 'saved while closing');
+    assert.equal(onDisk('agent-registry').agents[0].grants.h1.tier, -1);
+    // The person may still choose to close, and is asked again after the next failure
+    block('agent-registry');
+    blockNote();
+    await invoke('agents-stop-all');
+    click = () => 1;
+    assert.equal(await later.askToClose(), true);
+    assert.equal(later.mayClose(), true);
+    // The question about live sessions comes next; cancelled there, ShellLeap stays open and asks again later
+    later.closeCancelled();
+    assert.equal(later.mayClose(), false);
+    assert.equal(await later.askToClose(), true);
+    await invoke('agents-enable', { on: false });
+    assert.equal(later.mayClose(), false);
+});
+
+test('"Quit without saving" still saves when the disk works again', async () => {
+    await fresh();
+    block('agent-registry');
+    blockNote();
+    await grantTo('off')();
+    click = () => (unblock(), 1); // the disk is freed while the question is open
+    assert.equal(await later.askToClose(), true);
+    assert.equal(later.mayClose(), true);
+    assert.equal(onDisk('agent-registry').agents[0].grants.h1.tier, -1, 'saved after all');
+});
+
+test('closing asks when a server marked Production could not be saved', async () => {
+    await fresh();
+    block('host-storage');
+    await host1({ production: true })();
+    assert.equal(later.mayClose(), false);
+    unblock();
+    await host1({ production: true })();
+    assert.equal(later.mayClose(), true);
+});
+
+test('locked, an unsaved lower level still asks on closing, and is saved after the unlock', async () => {
+    await fresh();
+    block('agent-registry');
+    blockNote();
+    await grantTo('off')();
+    unblock();
+    storage.lockVault();
+    assert.equal(later.mayClose(), false);
+    await handlers['security-set-password']({}, PASSWORD);
+    later.retryUnsaved();
+    assert.equal(onDisk('agent-registry').agents[0].grants.h1.tier, -1);
+    assert.equal(later.mayClose(), true);
 });

@@ -1,12 +1,13 @@
-import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session, nativeTheme, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell, session, nativeTheme, Menu, powerMonitor } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { setupSSHHandlers } from './services/ssh';
-import { setupSFTPHandlers } from './services/sftp';
-import { setupStorageHandlers } from './services/storage';
+import { setupSFTPHandlers, aboutOpenFiles } from './services/sftp';
+import { setupStorageHandlers, isVaultUnlocked, onVaultLock } from './services/storage';
 import { setupKnownHostsHandlers } from './services/knownHosts';
 import { setupPromptHandlers } from './services/prompts';
 import { setupSshConfigHandlers } from './services/sshConfig';
+import { askToClose, closeCancelled, mayClose } from './services/unsavedAccess';
 import { setupBackupHandlers } from './services/backup';
 import { setupPtyHandlers } from './services/pty';
 import { setupAiHandlers } from './services/ai/gateway';
@@ -14,6 +15,8 @@ import { setupAgentModeHandlers } from './services/ai/agentMode';
 import { setupAgentHandlers } from './services/agents/ipc';
 import { stopServer } from './services/agents/server';
 import { setupUpdateHandlers } from './services/updates';
+import { tellRestored } from './services/restoredAccess';
+import { removeUnfinishedDownloads } from './services/safeReplace';
 
 // One ShellLeap per data folder: agents connect to a socket that only one copy may own
 if (!app.requestSingleInstanceLock()) {
@@ -23,6 +26,10 @@ if (!app.requestSingleInstanceLock()) {
 app.on('second-instance', () => {
     revealWindow();
 });
+
+// With a spelling language set, Electron downloads its dictionary from Google on Linux and Windows,
+// even when a window or the session has the checker off. macOS uses its own checker and ignores this.
+app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
 
 // Register custom protocol for production
 if (app.isPackaged) {
@@ -99,6 +106,7 @@ async function createWindow() {
     closeAsked = false;
     promptShown = false;
     rendererHung = false;
+    closeCancelled();
     // Handle the custom protocol in production (registered once: a second handle() throws)
     if (app.isPackaged && !protocol.isProtocolHandled('app')) {
         protocol.handle('app', async (request) => {
@@ -198,6 +206,7 @@ async function createWindow() {
         if (shownAtStart || win.isDestroyed()) return;
         shownAtStart = true;
         win.show();
+        tellRestored();
     };
     win.once('ready-to-show', showAtStart);
     win.webContents.once('did-finish-load', () => setTimeout(showAtStart, 1000));
@@ -230,7 +239,24 @@ async function createWindow() {
     // never close. So the page must report the question as on screen within a moment,
     // and otherwise (or on a second close attempt) a native dialog asks instead.
     win.on('close', (e) => {
-        if (!closeGuard || forceClose || win.webContents.isDestroyed()) {
+        // Before anything else, also before a close the page already confirmed
+        if (!mayClose() && !shuttingDown) {
+            e.preventDefault();
+            if (askingUnsaved) return;
+            askingUnsaved = true;
+            void askToClose()
+                .then((quit) => {
+                    if (win.isDestroyed()) return;
+                    if (quit) return win.close();
+                    forceClose = false;
+                    closeAsked = false;
+                    promptShown = false;
+                    win.webContents.send('app-close-cancelled');
+                })
+                .finally(() => (askingUnsaved = false));
+            return;
+        }
+        if (shuttingDown || (!closeGuard && !(confirmClosing && aboutOpenFiles())) || forceClose || win.webContents.isDestroyed()) {
             closeAnyway();
             return;
         }
@@ -293,19 +319,29 @@ async function createWindow() {
 // Set by the renderer: how many live sessions to warn about when closing (0 = no
 // warning). Older renderers send true/false.
 let closeGuard = false;
+/** The setting "Confirm before closing". While locked the window doesn't know it, so the last known value counts. */
+let confirmClosing = false;
+/** The computer shuts down, or something asked ShellLeap to end: no question may hold that up. */
+let shuttingDown = false;
 let liveSessions = 0;
 let forceClose = false;
 let rendererHung = false;
 let closeAsked = false;   // the page was asked to show its quit question
 let promptShown = false;  // ...and reported it on screen
 let askingNatively = false;
-ipcMain.on('set-close-guard', (_e, value: boolean | number) => {
+let askingUnsaved = false;
+ipcMain.on('set-close-guard', (_e, value: boolean | number, confirm?: boolean) => {
+    if (isVaultUnlocked()) confirmClosing = !!confirm;
     liveSessions = typeof value === 'number' ? Math.max(0, Math.floor(value)) : value ? 1 : 0;
     closeGuard = liveSessions > 0;
 });
 ipcMain.on('close-prompt', (_e, state: 'shown' | 'closed') => {
     if (state === 'shown') promptShown = true;
-    if (state === 'closed') { closeAsked = false; promptShown = false; }
+    if (state === 'closed') {
+        closeAsked = false;
+        promptShown = false;
+        if (!forceClose) closeCancelled();
+    }
 });
 ipcMain.handle('window-force-close', () => {
     forceClose = true;
@@ -334,19 +370,31 @@ async function askBeforeClosing() {
     if (!w || w.isDestroyed() || askingNatively) return;
     askingNatively = true;
     try {
-        const n = liveSessions;
-        const { response } = await dialog.showMessageBox({
-            type: 'warning',
-            title: 'Quit ShellLeap?',
-            message: 'Quit ShellLeap?',
-            detail: n > 1
-                ? `${n} sessions are still connected. Quitting ends them.`
-                : 'A session is still connected. Quitting ends it.',
-            buttons: ['Quit', 'Cancel'],
-            defaultId: 1,
-            cancelId: 1,
-            noLink: true,
-        });
+        const ask = (signal: AbortSignal) => {
+            const n = liveSessions, files = aboutOpenFiles();
+            return dialog.showMessageBox({
+                type: 'warning',
+                title: 'Quit ShellLeap?',
+                message: 'Quit ShellLeap?',
+                detail: [
+                    n > 1 ? `${n} sessions are still connected. Quitting ends them.` : n || !files ? 'A session is still connected. Quitting ends it.' : '',
+                    files,
+                ].filter(Boolean).join('\n\n'),
+                buttons: ['Quit', 'Cancel'],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+                signal,
+            });
+        };
+        // It names the files opened with "Edit remote": a lock closes it, and it is asked again without the names
+        let response = 1;
+        for (let locked = true; locked; ) {
+            const ctl = new AbortController(), off = onVaultLock(() => ctl.abort());
+            response = (await ask(ctl.signal)).response;
+            off();
+            locked = ctl.signal.aborted && !w.isDestroyed();
+        }
         if (w.isDestroyed()) return;
         if (response === 0) {
             forceClose = true;
@@ -354,6 +402,7 @@ async function askBeforeClosing() {
         } else {
             closeAsked = false;
             promptShown = false;
+            closeCancelled();
             w.webContents.send('app-close-cancelled');
         }
     } finally {
@@ -385,10 +434,15 @@ app.on('ready', () => {
     setupUpdateHandlers();
 
     createWindow();
+    // Linux and macOS; Windows ends a program at shutdown without closing its window first
+    powerMonitor.on('shutdown', () => { shuttingDown = true; });
+    // Also how a Linux desktop ends its programs when logging out. Set any earlier, Chromium's own handler replaces it
+    process.on('SIGTERM', () => { shuttingDown = true; app.quit(); });
 });
 
 app.on('will-quit', () => {
     stopServer();
+    removeUnfinishedDownloads();
 });
 
 app.on('window-all-closed', () => {

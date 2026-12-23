@@ -92,27 +92,52 @@ function rotateIfLarge() {
             lastHash = '';
             loaded = true;
         }
-    } catch {
-        /* no file yet */
+    } catch (e: any) {
+        // No file yet, or it was removed while ShellLeap runs: begin a new one, with its own key
+        if (e?.code === 'ENOENT' && key) {
+            key = null;
+            lastHash = '';
+            loaded = true;
+        }
     }
 }
 
-/** Record one event. Silently skipped while locked (nothing can run then anyway). */
-export function audit(entry: Omit<AuditEntry, 'at'>) {
+/** Whether the last line was cut off, for example by a crash: a new entry must not be glued to it. */
+function cutOff(size: number): boolean {
+    const fd = fs.openSync(FILE(), 'r');
+    try {
+        const last = Buffer.alloc(1);
+        return size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+/**
+ * Record one event. False when it could not be written: a change by an agent or an AI task
+ * must not go ahead then. Also false while locked (nothing can run then anyway).
+ */
+export function audit(entry: Omit<AuditEntry, 'at'>): boolean {
+    let size: number | undefined;
     try {
         rotateIfLarge();
         const k = ensureKey();
-        if (!k) return;
+        if (!k) return false;
         if (!loaded) {
             lastHash = readAll().entries.at(-1)?.hash ?? '';
             loaded = true;
         }
         const full: AuditEntry = { at: new Date().toISOString(), ...entry };
         const stored: Stored = { ...full, prev: lastHash, hash: hashOf(lastHash, full) };
-        fs.appendFileSync(FILE(), JSON.stringify(seal(k, JSON.stringify(stored))) + '\n', { mode: 0o600 });
+        size = fs.statSync(FILE()).size;
+        fs.appendFileSync(FILE(), (cutOff(size) ? '\n' : '') + JSON.stringify(seal(k, JSON.stringify(stored))) + '\n', { mode: 0o600 });
         lastHash = stored.hash;
+        return true;
     } catch (e: any) {
         console.error('[Audit] write failed:', e.message);
+        // A full disk can take half a line, which would also spoil the next one: remove it
+        if (size !== undefined) try { fs.truncateSync(FILE(), size); } catch { /* still can't write */ }
+        return false;
     }
 }
 

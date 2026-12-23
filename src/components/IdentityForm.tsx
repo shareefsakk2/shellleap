@@ -26,7 +26,7 @@ export function IdentityForm({ onClose, initialData }: IdentityFormProps) {
     const [secret, setSecret] = useState(initialData?.secret || '');
     const [passphrase, setPassphrase] = useState(initialData?.passphrase || '');
     // A key is either pasted text or a path to a key file on this computer
-    const looksLikePath = (v: string) => !!v && !v.includes('-----BEGIN') && !v.startsWith('PuTTY-User-Key-File');
+    const looksLikePath = (v: string) => !!v && !v.includes('-----BEGIN') && !v.trimStart().startsWith('PuTTY-User-Key-File');
     const [keySource, setKeySource] = useState<'paste' | 'file'>(looksLikePath(initialData?.secret || '') ? 'file' : 'paste');
 
     const pickKeyFile = async () => {
@@ -159,7 +159,7 @@ export function IdentityForm({ onClose, initialData }: IdentityFormProps) {
                             <span className="block text-xs text-subtle mt-1.5">
                                 {keySource === 'file'
                                     ? 'The file is read each time you connect, so it stays on disk and out of the app.'
-                                    : 'OpenSSH, PEM and PuTTY (.ppk) keys are supported.'}
+                                    : 'OpenSSH, PEM and PuTTY (.ppk) keys are supported: Ed25519, RSA and ECDSA.'}
                             </span>
                         </div>
                         <Field label="Passphrase" hint="Only if the key is encrypted.">

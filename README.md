@@ -25,7 +25,7 @@ AI and agents are off until you turn them on. Without them, ShellLeap is an ordi
 
 - **Saved hosts.** Keep your servers in groups, search them, and open an SSH terminal or an SFTP browser from the same entry.
 - **Tabs that survive.** Sessions keep running when you switch tabs or pages. Reorder tabs by dragging them, duplicate one, or reopen it as SFTP from the right-click menu.
-- **Two-pane SFTP.** Your computer on one side, the server on the other. Transfers show their progress, and each host can open in its own default folder. Before you replace an important file, keep a copy: cancelling can delete the original, and a dropped upload can leave it incomplete. An upload or edit also resets the file's permissions, so other users of the server may be able to read and change it: set them again afterwards, for example with `chmod 600`.
+- **Two-pane SFTP.** Your computer on one side, the server on the other. Transfers show their progress, and each host can open in its own default folder. If you still have version 1.2.6 or earlier, [update](https://github.com/shareefsakk2/shellleap/releases/latest) before you replace or edit files: those versions could lose a file or open it to other users of the server.
 - **Command palette and quick connect.** Press Ctrl+Shift+P to open a host, switch tabs or run a command by typing a few letters. Type `user@server` to connect to a new one.
 - **Split panes.** Two terminals in one tab, side by side or stacked. Type in both at once when you need to run the same thing on two servers.
 - **Snippets.** Save commands you run often and run them in the current terminal.

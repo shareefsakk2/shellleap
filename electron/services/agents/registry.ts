@@ -1,6 +1,10 @@
 import crypto from 'crypto';
-import { readStore, writePrivateStore, isVaultUnlocked } from '../storage';
+import { neverSaved, originNow, readFailed, readStore, takeKept, sameOrigin, serversReplaced, writePrivateStore, isVaultUnlocked } from '../storage';
+import type { Origin } from '../storage';
 import { stopWork } from '../stopWork';
+import { accessStore, notSavedYet } from '../unsavedAccess';
+import { drop, keep, noted, noteIntact } from '../accessNote';
+import type { Restored } from '../restoredAccess';
 
 /**
  * Paired agents and what each may do, kept in a main-only encrypted store. Tokens are
@@ -49,30 +53,189 @@ export function grantFor(level: AccessLevel, production: boolean): HostGrant {
     return { tier, auto: level === 'full' || undefined, productionAllowed: production ? level !== 'off' : undefined };
 }
 
+export const LEVEL_NAME: Record<AccessLevel, string> = { off: 'Off', read: 'Read only', ask: 'Ask before changes', full: 'Full control' };
+
+/** The level a stored grant stands for. Older grants (list only, change, destructive) map to the nearest one. */
+export function levelOf(grant: HostGrant | undefined): AccessLevel | 'unset' {
+    if (!grant) return 'unset';
+    if (grant.tier < 1) return 'off';
+    if (grant.tier === 1) return 'read';
+    return grant.auto ? 'full' : 'ask';
+}
+
 export interface Registry {
     /** Agents may connect at all. Turning it on needs the master password. */
     enabled: boolean;
     /** Stop all: every token refused until resumed. */
     paused: boolean;
     agents: AgentRecord[];
+    /** The servers and logins this access was given for. */
+    origin?: Origin;
 }
 
 const STORE = 'agent-registry';
 export const TOKEN_PREFIX = 'slk_';
 export const TOKEN_RE = /\bslk_[A-Za-z0-9_-]{43}\b/;
 
-/** Lowered access that is not on disk yet, or could not be saved: in force until ShellLeap closes. */
+/** Lowered access that is not on disk yet, or could not be saved: in force, and saved again later (unsavedAccess.ts). */
 let held: Registry | null = null;
+/** What is held is also in the note for the next start. */
+let inNote = false;
+/** The note of an earlier run was looked at. */
+let checked = false;
+let restored: Restored[] = [];
+
+const shape = (s: any): Registry => ({ enabled: !!s?.enabled, paused: !!s?.paused, agents: Array.isArray(s?.agents) ? s.agents : [], ...(s?.origin && { origin: s.origin }) });
 
 export function registry(): Registry {
-    const s = (isVaultUnlocked() && held) || readStore(STORE);
-    return { enabled: !!s?.enabled, paused: !!s?.paused, agents: Array.isArray(s?.agents) ? s.agents : [] };
+    recover();
+    const r = shape((isVaultUnlocked() && held) || readStore(STORE));
+    const origin = originNow(r.origin);
+    if (sameOrigin(origin, r.origin)) return r;
+    // The servers or logins came unencrypted since: agents off, and every level above Off is asked again
+    const next: Registry = { ...r, origin, enabled: false, agents: r.agents.map((a) => ({ ...a, grants: Object.fromEntries(Object.entries(a.grants).filter(([, g]) => g.tier < 1)) })) };
+    if (r.enabled || r.agents.some((a) => Object.values(a.grants).some((g) => g.tier >= 1))) {
+        serversReplaced();
+        force(next, 'servers or logins came from an unencrypted file');
+    }
+    return next;
+}
+
+/** What the note holds: only what is lower than on disk, by id. */
+interface Lowered {
+    enabled?: false;
+    paused?: true;
+    /** null: removed. */
+    agents: Record<string, { revokedAt?: string; grants?: Record<string, HostGrant | null> } | null>;
+}
+
+function lowered(disk: Registry, now: Registry): Lowered {
+    const out: Lowered = { agents: {} };
+    if (disk.enabled && !now.enabled) out.enabled = false;
+    if (!disk.paused && now.paused) out.paused = true;
+    for (const a of disk.agents) {
+        const b = now.agents.find((x) => x.id === a.id);
+        if (!b) {
+            out.agents[a.id] = null;
+            continue;
+        }
+        const grants: Record<string, HostGrant | null> = {};
+        for (const h of new Set([...Object.keys(a.grants), ...Object.keys(b.grants)]))
+            if (JSON.stringify(a.grants[h]) !== JSON.stringify(b.grants[h])) grants[h] = b.grants[h] ?? null;
+        const revokedAt = a.revokedAt ? undefined : b.revokedAt;
+        if (revokedAt || Object.keys(grants).length) out.agents[a.id] = { revokedAt, grants };
+    }
+    return out;
+}
+
+/** The lower of what is saved and what was noted. Never more than either, whatever the note says. */
+function lowerGrant(saved: HostGrant | undefined, note: HostGrant | null): HostGrant | undefined {
+    if (note === null) return saved && saved.tier < 1 ? saved : undefined; // "ask me first"; Off is lower
+    if (typeof note?.tier !== 'number') return saved;
+    if (!saved) return note.tier < 1 ? { tier: -1 } : undefined;
+    const out: HostGrant = { ...saved, tier: Math.min(saved.tier, note.tier < 1 ? -1 : note.tier) as GrantTier };
+    if (!note.auto) delete out.auto;
+    if (!note.productionAllowed) delete out.productionAllowed;
+    return out;
+}
+
+/** Take away from r what the note says was taken away. Returns what changed, for the person. */
+function applyNote(r: Registry, note: Lowered): Restored[] {
+    const out: Restored[] = [];
+    if (note.enabled === false && r.enabled) {
+        r.enabled = false;
+        out.push({ who: 'All agents', now: 'agent access is turned off' });
+    }
+    if (note.paused === true && !r.paused) {
+        r.paused = true;
+        out.push({ who: 'All agents', now: 'stopped (Stop all)' });
+    }
+    const notes = new Map(Object.entries(note.agents ?? {}));
+    r.agents = r.agents.filter((a) => {
+        const n = notes.get(a.id);
+        if (n === undefined) return true;
+        if (n === null) {
+            out.push({ who: a.name, now: 'removed' });
+            return false;
+        }
+        if (typeof n.revokedAt === 'string' && n.revokedAt && !a.revokedAt) {
+            a.revokedAt = n.revokedAt;
+            out.push({ who: a.name, now: 'access revoked' });
+        }
+        for (const [host, g] of Object.entries(n.grants ?? {})) {
+            const saved = Object.prototype.hasOwnProperty.call(a.grants, host) ? a.grants[host] : undefined;
+            const next = lowerGrant(saved, g);
+            const same = levelOf(saved) === levelOf(next) && !!saved?.productionAllowed === !!next?.productionAllowed && saved?.tier === next?.tier;
+            if (same) continue;
+            if (next) a.grants[host] = next;
+            else delete a.grants[host];
+            const level = levelOf(next);
+            if (!a.revokedAt) out.push({ who: a.name, hostId: host, now: level === 'unset' ? 'asks you first' : LEVEL_NAME[level] });
+        }
+        return true;
+    });
+    return out;
+}
+
+/** Before the first use: lower access that an earlier run could not save is used again. */
+function recover() {
+    if (checked || !isVaultUnlocked()) return;
+    const note = noted('agents');
+    const saved = readStore(STORE);
+    if (note && !saved && !neverSaved(STORE)) return; // can't be read now: no agent has access either
+    checked = true;
+    if (!note) return;
+    const r = structuredClone(shape(saved));
+    const changes = applyNote(r, note);
+    if (!changes.length) {
+        if (!drop('agents', STORE)) notSavedYet(); // it was saved after all
+        return;
+    }
+    held = r;
+    inNote = true;
+    restored = changes;
+    try {
+        saveRegistry(r);
+    } catch (e) {
+        console.error('[Agents] Lowered access from the last run is still not saved:', (e as Error)?.message);
+        notSavedYet();
+    }
+}
+
+/** What the last run lowered and could not save, once, to tell the person. */
+export function takeRestored(): Restored[] {
+    recover();
+    const out = restored;
+    restored = [];
+    return out;
+}
+
+/** Whether the lower access that isn't saved is noted for the next start. */
+export const isNoted = () => inNote && noteIntact();
+function note() {
+    const disk = readStore(STORE);
+    // Can't be read now, so what is lower than there isn't known: an earlier note stays as it is
+    inNote = !!held && (!!disk || neverSaved(STORE)) && keep('agents', lowered(shape(disk), held));
 }
 
 export function saveRegistry(r: Registry) {
-    if (!writePrivateStore(STORE, r)) throw new Error('Could not save agent settings (is ShellLeap unlocked?)');
+    if (!writePrivateStore(STORE, r)) throw new Error(takeKept(STORE) || 'Could not save agent settings (is ShellLeap unlocked?)');
     held = null;
+    if (!drop('agents', STORE)) notSavedYet();
 }
+accessStore({
+    unsaved: () => !!held,
+    noted: isNoted,
+    save: () => {
+        if (!held) return;
+        try {
+            saveRegistry(held);
+        } catch (e) {
+            if (!isNoted()) note();
+            throw e;
+        }
+    },
+});
 
 /** Change and save. For giving access: nothing changes unless it was saved (a copy is edited). */
 export function update(fn: (r: Registry) => void): Registry {
@@ -84,11 +247,21 @@ export function update(fn: (r: Registry) => void): Registry {
 
 /**
  * Take access away: in force at once, then the work it no longer allows stops, then it is
- * saved. False when it could not be saved; it then stays in force until ShellLeap closes.
+ * saved. False when it could not be saved; it then stays in force, saving is tried again, and
+ * a note is kept for the next start (accessNote.ts).
  */
 export function lower(fn: (r: Registry) => void, why: string): boolean {
     const r = structuredClone(registry());
     fn(r);
+    return force(r, why);
+}
+
+function force(r: Registry, why: string): boolean {
+    if (!held && readFailed(STORE)) {
+        // No agent has access as long as they can't be read; r is not what is saved
+        stopWork(why);
+        saveRegistry(r); // refused, and says why
+    }
     held = r;
     stopWork(why);
     try {
@@ -96,6 +269,8 @@ export function lower(fn: (r: Registry) => void, why: string): boolean {
         return true;
     } catch (e) {
         console.error('[Agents] Lowered access is in force but not saved:', (e as Error)?.message);
+        note();
+        notSavedYet();
         return false;
     }
 }

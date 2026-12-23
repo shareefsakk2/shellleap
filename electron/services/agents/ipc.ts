@@ -5,9 +5,9 @@ import { dataDir, isVaultUnlocked, passwordWaitMs, verifyMasterPassword, onVault
 import { hostsAndGroups } from '../ai/vault';
 import { dataPolicy, isProduction } from '../ai/policy';
 import { audit } from '../ai/audit';
-import { addAgent, lower, registry, update, Registry, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel } from './registry';
+import { addAgent, lower, registry, update, Registry, AgentRecord, AccessLevel, HostGrant, grantFor, isAccessLevel, isNoted, LEVEL_NAME, levelOf } from './registry';
 import { ask, forgetApprovals, notice } from './approvals';
-import { NOT_SAVED } from '../stopWork';
+import { notSaved } from '../stopWork';
 import { effectiveTier } from './tools';
 import { localHost, LOCAL_HOST_ID } from './toolkit';
 import { LOCAL_LABEL } from '../shells';
@@ -69,16 +69,7 @@ async function confirm(title: string, message: string, detail: string, allowLabe
     if (!ok) throw new Refused('Not changed.');
 }
 
-const LEVEL_NAME: Record<AccessLevel, string> = { off: 'Off', read: 'Read only', ask: 'Ask before changes', full: 'Full control' };
 const LEVEL_RANK: Record<AccessLevel, number> = { off: 0, read: 1, ask: 2, full: 3 };
-
-/** The level a stored grant stands for. Older grants (list only, change, destructive) map to the nearest one. */
-function levelOf(grant: HostGrant | undefined): AccessLevel | 'unset' {
-    if (!grant) return 'unset';
-    if (grant.tier < 1) return 'off';
-    if (grant.tier === 1) return 'read';
-    return grant.auto ? 'full' : 'ask';
-}
 
 /** What the person is agreeing to, in the native confirm. */
 function levelDetail(level: AccessLevel, host: string): string {
@@ -109,8 +100,8 @@ function takeAway(fn: (r: Registry) => void, why: string, entry: { action: strin
     const saved = lower(fn, why);
     audit({ actor: 'person', ...entry, decision: 'allowed', reason: saved ? undefined : 'in force, but could not be saved' });
     if (saved) return;
-    notice('Agent access was lowered, but not saved', NOT_SAVED);
-    throw new Refused(NOT_SAVED);
+    notice('Agent access was lowered, but not saved', notSaved(isNoted()));
+    throw new Refused(notSaved(isNoted()));
 }
 
 function status() {

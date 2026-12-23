@@ -28,10 +28,18 @@ export class EncryptionService {
     }
 
     encrypt(text: string, password: string): EncryptedData {
-        const salt = crypto.randomBytes(SALT_LENGTH);
-        const iv = crypto.randomBytes(IV_LENGTH);
-        const key = this.deriveKey(password, salt);
+        return this.sealer(password)(text);
+    }
 
+    /** Encrypts later without the password: its key opens only what this one function wrote. */
+    sealer(password: string): (text: string) => EncryptedData {
+        const salt = crypto.randomBytes(SALT_LENGTH);
+        const key = this.deriveKey(password, salt);
+        return (text) => this.encryptWith(key, salt, text);
+    }
+
+    private encryptWith(key: Buffer, salt: Buffer, text: string): EncryptedData {
+        const iv = crypto.randomBytes(IV_LENGTH);
         const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
         let encrypted = cipher.update(text, 'utf8', 'hex');
         encrypted += cipher.final('hex');
@@ -50,6 +58,8 @@ export class EncryptionService {
         const salt = Buffer.from(encrypted.salt, 'hex');
         const iv = Buffer.from(encrypted.iv, 'hex');
         const tag = Buffer.from(encrypted.tag, 'hex');
+        // Node also accepts a shortened one, which is easier to guess for an edited file
+        if (tag.length !== TAG_LENGTH) throw new Error('The check value has the wrong length');
         const key = this.deriveKey(password, salt);
 
         const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);

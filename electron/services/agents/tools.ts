@@ -122,7 +122,7 @@ const TOOLS: Tool[] = [
     {
         name: 'list_snippets',
         title: 'List snippets',
-        description: 'Saved command snippets (name and command). Secrets in commands are replaced with [REDACTED].',
+        description: 'Saved command snippets (name and command). Secrets ShellLeap recognises in commands are replaced with [REDACTED].',
         tier: 0,
         hostScoped: false,
         input: schema({}),
@@ -193,7 +193,7 @@ const TOOLS: Tool[] = [
     {
         name: 'read_file',
         title: 'Read file',
-        description: 'Text of a file, up to 1 MB. Keys, .env files, credentials and similar are refused; secrets inside other files come back as [REDACTED].',
+        description: 'Text of a file, up to 1 MB. Keys, .env files, credentials and similar are refused by name and folder; secrets ShellLeap recognises inside other files come back as [REDACTED].',
         tier: 1,
         hostScoped: true,
         input: schema({ host: HOST, path: str('File path'), max_bytes: int('Read at most this many bytes (default and limit 1 MB)', 1, files.MAX_READ) }, ['host', 'path']),

@@ -15,7 +15,7 @@ function mock(rel: string, exports: any) {
 
 const handlers: Record<string, (...a: any[]) => any> = {};
 mock('electron', { ipcMain: { handle: (ch: string, fn: any) => (handlers[ch] = fn), on: () => {} } });
-mock('../services/storage', { isVaultUnlocked: () => true, onVaultLock: () => () => {}, onVaultUnlock: () => () => {}, readStore: () => null, writePrivateStore: () => true });
+mock('../services/storage', { isVaultUnlocked: () => true, onVaultLock: () => () => {}, onVaultUnlock: () => () => {}, readStore: () => null, writePrivateStore: () => true, originNow: (known = {}) => known, sameOrigin: () => true });
 
 /* ---------- one SSH tab and one local tab ---------- */
 const sshTyped: string[] = [];

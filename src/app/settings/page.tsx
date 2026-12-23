@@ -243,7 +243,7 @@ export default function SettingsPage() {
                                             onChange={(v) => updateBehaviorSettings({ defaultConnectionType: v })}
                                         />
                                     </SettingRow>
-                                    <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected">
+                                    <SettingRow label="Confirm before closing" description="Ask before closing tabs or quitting while sessions are connected, and before ending a connection used for Edit remote">
                                         <Toggle label="Confirm before closing" checked={settings.behavior.closeConfirmation} onChange={(c) => updateBehaviorSettings({ closeConfirmation: c })} />
                                     </SettingRow>
                                 </Section>

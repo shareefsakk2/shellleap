@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { checkHostKey, trustHostKey, hostKeyId, fingerprintOf, keyTypeOf } from './knownHosts';
 import type { Prompter } from './prompts';
+import { isPuttyKey, openPuttyKey } from './puttyKey';
 import { onVaultLock } from './storage';
 
 /**
@@ -66,11 +67,11 @@ export function agentSocket(): string | undefined {
 
 const expandHome = (p: string) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
-async function loadKey(privateKey: string): Promise<string> {
+async function loadKey(privateKey: string): Promise<string | Buffer> {
     const text = privateKey.trim();
     if (text.includes('-----BEGIN') || text.startsWith('PuTTY-User-Key-File')) return privateKey;
     try {
-        return await fs.readFile(expandHome(text), 'utf8');
+        return await fs.readFile(expandHome(text));
     } catch (e: any) {
         throw new Error(`Cannot read key file ${text}: ${e.code === 'ENOENT' ? 'file not found' : e.message}`);
     }
@@ -226,6 +227,15 @@ export function typedPasswordValues(): string[] {
 }
 const cacheKey = (t: Target) => `${t.username}@${t.host}:${Number(t.port) || 22}`;
 
+/** The key as ssh2 can read it. A PuTTY key is unlocked here, in memory only. */
+async function keyLogin(t: Target): Promise<Pick<ConnectConfig, 'privateKey' | 'passphrase'>> {
+    const passphrase = t.passphrase || undefined;
+    if (!t.privateKey) return { privateKey: undefined, passphrase };
+    const key = await loadKey(t.privateKey);
+    if (isPuttyKey(key)) return { privateKey: await openPuttyKey(key, passphrase), passphrase: undefined };
+    return { privateKey: key.toString(), passphrase };
+}
+
 /** Everything ssh2 needs for one hop. `readyTimeout: 0` because Deadline replaces it. */
 export async function hopConfig(t: Target, opts: HopOptions, deadline: Deadline): Promise<ConnectConfig> {
     const agent = t.useAgent || t.agentForward ? agentSocket() : undefined;
@@ -235,8 +245,7 @@ export async function hopConfig(t: Target, opts: HopOptions, deadline: Deadline)
         port: Number(t.port) || 22,
         username: t.username,
         password: t.password || undefined,
-        privateKey: t.privateKey ? await loadKey(t.privateKey) : undefined,
-        passphrase: t.passphrase || undefined,
+        ...(await keyLogin(t)),
         agent,
         agentForward: !!(t.agentForward && agent),
         tryKeyboard: true,

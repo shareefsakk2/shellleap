@@ -186,7 +186,7 @@ export function AuthPrompts() {
                 </div>
                 {current.agent && (
                     <p className="text-[13px] text-muted">
-                        {current.agent} needs this login to reach the server. What you type goes to the server only; the agent never sees it.
+                        {current.agent} needs this login to reach the server. ShellLeap uses what you type to log in and doesn’t pass it to the agent.
                     </p>
                 )}
                 {current.instructions && <p className="text-[13px] text-muted whitespace-pre-wrap">{current.instructions}</p>}

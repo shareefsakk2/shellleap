@@ -11,11 +11,12 @@ Use these facts, in plain words. Mention only features in a released version.
 - **Files:** a two-pane SFTP browser. Drag files between your computer and the server.
 - **Connections:** jump hosts; local, remote and SOCKS port forwarding; key files, the SSH agent, agent forwarding and one-time codes; host key checks.
 - **Storage:** no account and no sync. Hosts, passwords and keys sit in a local vault encrypted with AES-256-GCM under a master password. To move to another computer, use an encrypted backup file.
-- **AI:** optional and off by default. Use your own Anthropic or OpenAI-compatible key, or a local model (Ollama, LM Studio, llama.cpp). Secrets are taken out before anything is sent, and a "Local models only" switch is available.
-- **Agents:** ShellLeap runs a local MCP server, so agents such as Claude Code can use saved servers without getting passwords or keys.
+- **AI:** optional and off by default. Use your own Anthropic or OpenAI-compatible key, or a local model (Ollama, LM Studio, llama.cpp). Secrets that ShellLeap recognises are taken out before anything is sent (it can't recognise every secret), and a "Local models only" switch is available.
+- **Agents:** ShellLeap runs a local MCP server, so agents such as Claude Code can work on saved servers. ShellLeap makes the SSH connection. Don't write that agents never see, get or receive passwords or keys: a command an agent runs can print a secret.
   - Access is set per agent and per server: Off, Read only, Ask before changes or Full control.
-  - Production servers are never offered.
-  - Every action goes in an activity log.
+  - Servers marked Production are off for agents unless you choose otherwise.
+  - Read only is a safeguard, not a guarantee.
+  - Actions are recorded in an encrypted activity log, which can have gaps.
 
 ## Links
 

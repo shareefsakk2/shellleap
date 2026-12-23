@@ -16,7 +16,12 @@ These are the messages ShellLeap shows when a connection fails.
 | `Authentication failed: check the username and login` | The username, password or key is wrong for this server. Check the host's **Username** and **Identity**. |
 | `Wrong password, try again` | The password you typed was refused. |
 | `The private key needs its passphrase (or the passphrase is wrong)` | Edit the identity in the Keychain and fill in **Passphrase**. |
-| `Cannot read the private key: unsupported or damaged key` | Use an OpenSSH or PEM key. Most PuTTY (`.ppk`) keys need [converting first](/docs/connecting/keychain/#putty-keys). |
+| `Cannot read the private key: unsupported or damaged key` | Use an OpenSSH, PEM or PuTTY (`.ppk`) key. In version 1.2.6 and earlier, most PuTTY keys show this: update ShellLeap or [convert the key](/docs/connecting/keychain/#putty-keys). |
+| `This PuTTY key is protected by a passphrase` | Edit the key in Keychain and enter its passphrase. |
+| `The passphrase of this PuTTY key is wrong, or the key is damaged` | Enter the passphrase again in Keychain. If it is right, copy the `.ppk` file again from the original. |
+| `This PuTTY key is damaged` or `incomplete` | Copy the whole `.ppk` file again from the original. |
+| `This PuTTY key asks for too much memory or time to unlock` | Open the key in PuTTYgen and save it again with the default key file parameters. |
+| `This type of PuTTY key is not supported` | Use an [Ed25519, RSA or ECDSA key](/docs/connecting/keychain/#putty-keys). |
 | `Cannot read key file …: file not found` | The identity points to a key file that isn't there. Fix the path in the Keychain. |
 | `No SSH agent found (SSH_AUTH_SOCK is not set)` | The identity uses **SSH agent**, but no agent is running for ShellLeap. Start one, or use a key instead. |
 | `Connection closed during login` | The server closed the connection while logging in. Check the server's auth log. |
@@ -75,7 +80,7 @@ Yes. It is free and open source under the GNU General Public License v3.0 or lat
 
 ### Does ShellLeap need an account or the internet?
 
-No. There is no account and no cloud sync. ShellLeap makes two kinds of request on its own. One is the daily update check to GitHub, which you can turn off. The other, on Linux and Windows, downloads a spelling dictionary for your language from Google; nothing you type is in that request. From version 1.2.6, the update check reads a small file from the latest release and GitHub counts how many times it is downloaded, so we see roughly how many copies are in use, but not who or where. Version 1.2.5 and earlier aren't counted this way. AI requests go only to the provider you set up. An agent you connect can pass what it reads to the company that runs its model.
+No. There is no account and no cloud sync. The only request ShellLeap makes on its own is the daily update check to GitHub, which you can turn off. On Linux and Windows, version 1.2.6 and earlier also download a spelling dictionary for your language from Google. Nothing you type is in that request, and version 1.2.7 no longer makes it. From version 1.2.6, the update check reads a small file from the latest release and GitHub counts how many times it is downloaded, so we see roughly how many copies are in use, but not who or where. Version 1.2.5 and earlier aren't counted this way. AI requests go only to the provider you set up. An agent you connect can pass what it reads to the company that runs its model.
 
 ### I forgot my master password
 

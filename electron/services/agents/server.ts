@@ -29,7 +29,7 @@ const MAX_LINE = 1024 * 1024;
 const MAX_CONNECTIONS = 50;
 
 const INSTRUCTIONS =
-    'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "read only", "ask before changes", "full control", or "not decided" (using it asks the person once). Reading needs no approval. Every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap showing exactly what will happen, and waits for the person; destructive ones are asked every time. Secrets are replaced with [REDACTED]; never write [REDACTED] back into a file. The person’s local terminal tabs on this computer appear in list_sessions as "This computer (tab N)"; only read_terminal and send_to_terminal work there, with their own level. Never ask the person for passwords or keys.';
+    'ShellLeap gives access to servers the person saved in ShellLeap. Start with list_hosts; each host shows your access: "read only", "ask before changes", "full control", or "not decided" (using it asks the person once). Reading needs no approval. With "ask before changes", every change (run_command, write_file, transfers, forwards, typing in a terminal) opens a window in ShellLeap that shows the command or change, and waits for the person; only read-only commands can be allowed for 15 minutes. With "full control", changes run without asking. Secrets ShellLeap recognises are replaced with [REDACTED], but it can miss some; never write [REDACTED] back into a file. The person’s local terminal tabs on this computer appear in list_sessions as "This computer (tab N)"; only read_terminal and send_to_terminal work there, with their own level. Never ask the person for passwords or keys.';
 
 interface Conn {
     id: string;

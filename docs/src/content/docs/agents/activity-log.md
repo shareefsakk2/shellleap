@@ -5,7 +5,7 @@ description: See AI requests and agent actions, and check whether entries were c
 
 ShellLeap records model requests and agent actions in an activity log on your computer.
 
-If ShellLeap can't write to the log, for example because the disk is full, the action still goes ahead and the log has a gap. Keep some disk space free if you rely on it.
+If ShellLeap can't write to the log, for example because the disk is full, agents and AI tasks can't change anything until it can, and ShellLeap tells you. They can still read what you allowed, and that reading is then missing from the log.
 
 ## Watch it live
 

@@ -161,8 +161,7 @@
           <h2 id="files-title">Drag files between your computer and the server</h2>
           <p>An SFTP tab puts your own folders on the left and the server on the right. Drag a file across, and the pane you drop on shows where it will land.</p>
           <ul class="points">
-            <li>Transfers show progress and can be cancelled. Before you replace an important file, <a href="/docs/servers/sftp/#upload-and-download">keep a copy</a>: cancelling can delete the original, and a dropped upload can leave it incomplete.</li>
-            <li>An upload or edit also <a href="/docs/servers/sftp/#upload-and-download">resets the file’s permissions</a>, so other users of the server may be able to read and change it. Set them again afterwards, for example with <code>chmod 600</code>.</li>
+            <li>Transfers show progress and can be cancelled.</li>
             <li>Each host can open in its own starting folder.</li>
             <li>Split an SFTP tab to get a terminal on the same server below it.</li>
           </ul>
@@ -349,7 +348,7 @@
       <h2 id="switch-title">Coming from another client</h2>
       <div class="switch-cols">
         <dl class="from">
-          <div><dt><a href="/putty-alternative/">PuTTY and WinSCP</a></dt><dd>Terminal and file transfer in one app, with your OpenSSH keys and OpenSSH agent as they are. Keys in Pageant aren’t used, most .ppk keys need <a href="/docs/connecting/keychain/#putty-keys">converting first</a>, and saved PuTTY sessions aren’t imported.</dd></div>
+          <div><dt><a href="/putty-alternative/">PuTTY and WinSCP</a></dt><dd>Terminal and file transfer in one app, with your OpenSSH keys, <a href="/docs/connecting/keychain/#putty-keys">.ppk keys</a> and OpenSSH agent as they are. Keys in Pageant aren’t used, and saved PuTTY sessions aren’t imported.</dd></div>
           <div><dt>Tabby</dt><dd>Local and server folders side by side for SFTP, and access for coding agents without a plugin. For plugins, themes or serial ports, Tabby is the better pick.</dd></div>
           <div><dt><a href="/termius-alternative/">Termius</a></dt><dd>Saved hosts, groups and a command palette, with no account and no paid plan. If you want sync or a phone app, stay with Termius.</dd></div>
           <div><dt>MobaXterm</dt><dd>SSH tabs, SFTP and tunnels, on Linux and macOS as well as Windows. For RDP, VNC or an X server, MobaXterm is the better pick.</dd></div>

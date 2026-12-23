@@ -80,14 +80,20 @@ export function forgetApprovals(prefix = '') {
 
 export const rememberedApprovals = () => [...remembered.keys()];
 
-/** Tell the person something that must not be missed, in a native window. Waits its turn; nobody waits for it. */
-export function notice(message: string, detail: string) {
-    queue = queue.then(async () => {
+/**
+ * Tell the person something that must not be missed, in a native window. Waits its turn. The signal closes it
+ * once it is no longer true. Resolves to false if the signal ended it before the person did.
+ */
+export function notice(message: string, detail: string, signal?: AbortSignal): Promise<boolean> {
+    const shown = queue.then(async () => {
+        if (signal?.aborted) return;
         const win = mainWindow();
-        const box = { type: 'warning' as const, title: 'ShellLeap', message: visible(message), detail: visible(detail), buttons: ['OK'], noLink: true };
+        const box = { type: 'warning' as const, title: 'ShellLeap', message: visible(message), detail: visible(detail), buttons: ['OK'], noLink: true, signal };
         await (win ? dialog.showMessageBox(win, box) : dialog.showMessageBox(box));
         lastClosed = Date.now();
     }).catch((e) => console.warn('[Agents] Could not show a notice:', (e as Error)?.message));
+    queue = shown;
+    return shown.then(() => !signal?.aborted);
 }
 
 /**
@@ -188,6 +194,7 @@ export function choose(q: { title: string; message: string; detail: string; butt
         const win = mainWindow();
         if (!win || q.signal?.aborted) return -1;
         if (win.isMinimized()) win.restore();
+        win.flashFrame(true);
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
         const onAbort = () => ctl.abort();
@@ -202,11 +209,16 @@ export function choose(q: { title: string; message: string; detail: string; butt
             clearTimeout(timer);
             lastClosed = Date.now();
             q.signal?.removeEventListener('abort', onAbort);
+            if (!win.isDestroyed()) win.flashFrame(false);
         }
     };
     const p = queue.then(run, run);
     queue = p.catch(() => undefined); // the caller gets the rejection from p; the queue just moves on
-    return p;
+    // A cancelled question doesn't wait for its turn
+    return new Promise((resolve, reject) => {
+        p.then(resolve, reject);
+        q.signal?.addEventListener('abort', () => resolve(-1), { once: true });
+    });
 }
 
 onVaultLock(() => forgetApprovals());

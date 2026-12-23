@@ -43,6 +43,11 @@ export function stopWork(why: string) {
         }
 }
 
+/** The same, when ShellLeap could keep a note of it (accessNote.ts). */
+const NOTED =
+    'The change is in force, and the work it affects was stopped, but it could not be saved in the settings. ShellLeap kept a note of it, to use the lower setting after a restart too. Check that the disk isn’t full. ShellLeap tries to save it again every minute and when it closes.';
+
 /** The lower access is in force although it could not be saved: what the person is told. */
-export const NOT_SAVED =
-    'The change is in force until ShellLeap closes, and the work it affects was stopped, but it could not be saved. After a restart the old setting would be back. Check that the disk isn’t full, then make the change again.';
+export const notSaved = (noted: boolean) => (noted ? NOTED : NOT_SAVED);
+const NOT_SAVED =
+    'The change is in force until ShellLeap closes, and the work it affects was stopped, but it could not be saved. After a restart the old setting would be back. Check that the disk isn’t full. ShellLeap tries to save it again every minute and when it closes.';
