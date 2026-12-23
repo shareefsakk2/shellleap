@@ -35,7 +35,20 @@ ShellLeap removes your saved passwords and keys from what it sends, whatever you
 
 ## Agent login
 
-**Agent login** is an identity used instead of the host's normal identity when an agent connects. Pick a low-privilege account. **Same as above** uses the normal one.
+**Agent login** is an identity, a key or password, used instead of the host's normal identity when an agent connects. **Same as above** uses the normal one.
+
+It has two limits:
+
+- **It doesn't change the username.** Agents still log in as the **Username** set on the host. The hint in the app, "Pick a low-privilege account", is misleading here.
+- **If the identity was deleted from the Keychain, the agent can connect with your own login**, and ShellLeap doesn't warn you. To check, edit the host: if **Agent login** shows **Select…** instead of a name, the identity is gone. Choose another one and save. If the identity exists but the server refuses it, ShellLeap doesn't try yours.
+
+### Give agents a separate account
+
+To let agents in as another, low-privilege account, save the server a second time:
+
+1. Make the account on the server.
+2. Add a host with the same address, a name such as "web-01 (agents)", the new account as **Username** and its key as **Identity**.
+3. In the agent settings, choose a level for this host and set the original one to **Off**.
 
 ## Colour tag
 

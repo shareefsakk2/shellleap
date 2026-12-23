@@ -68,7 +68,7 @@ A server you haven't decided on is listed by name only. The first time the agent
 
 On a server whose shell ShellLeap doesn't recognise as Linux, macOS or BSD, such as a Windows server, read-only commands and following a log are refused. Listing, reading and searching files still work.
 
-**Read only is a safeguard, not a guarantee.** ShellLeap goes by the names of files and a short list of commands, and a file on the server can be swapped between the check and the read. For a server that matters, give the agent its own login that has only read permission, and only on what you're happy for it to see.
+**Read only is a safeguard, not a guarantee.** ShellLeap goes by the names of files and a short list of commands, and a file on the server can be swapped between the check and the read. For a server that matters, create an account on it that has only read permission, and only on what you're happy for the agent to see. Save the server a second time with that username, and give the agent only that host.
 
 ### Tools
 

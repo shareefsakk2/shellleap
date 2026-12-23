@@ -32,14 +32,14 @@ Everything an agent gets back passes through the same redaction as AI requests. 
 
 Agents can't type in a terminal that forwards your SSH agent to the server, because whatever runs there could use every key in it.
 
-## A separate login if you want one
+## A separate account if you want one
 
-Give a host an **Agent login**, a separate identity used when an agent connects. Pick a low-privilege account. See [Production servers](/docs/connecting/production-servers/#agent-login).
+Give agents [a separate low-privilege account](/docs/connecting/production-servers/#give-agents-a-separate-account) on the server. **Agent login** on a host changes only the key or password an agent connects with, not the username. If that saved login was deleted from the Keychain, the agent can connect with your own login, so [check that it still exists](/docs/connecting/production-servers/#agent-login).
 
 ## You see what it does
 
 Actions are recorded in the [Activity log](/docs/agents/activity-log/), and every change under **Ask before changes** waits for you.
 
 :::note
-An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and a low-privilege **Agent login**.
+An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and give agents a low-privilege account.
 :::

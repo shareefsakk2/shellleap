@@ -47,7 +47,7 @@ On Windows, this means Windows' own OpenSSH agent. ShellLeap doesn't look for Pa
 
 ## The list
 
-Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it. **Not used by any host** means you can delete it safely. Use **Search identities** to find one.
+Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it. **Not used by any host** doesn't count hosts that use the identity only as their [Agent login](/docs/connecting/production-servers/#agent-login). Check that before you delete it: without it, agents can connect with your own login. Use **Search identities** to find one.
 
 ## How they are stored
 

@@ -140,7 +140,7 @@ SHELLLEAP_TOKEN = 'TOKEN_FROM_SHELLLEAP'</code></pre>
 
     <h2 id="limits">What it doesn’t protect you from</h2>
     <ul>
-      <li><strong>Read only is a safeguard, not a guarantee.</strong> It allows file reading and a fixed list of commands, but it works inside ShellLeap, not on the server. For a server that matters, also give the agent its own login there with only read permission.</li>
+      <li><strong>Read only is a safeguard, not a guarantee.</strong> It allows file reading and a fixed list of commands, but it works inside ShellLeap, not on the server. For a server that matters, also make an account on it with only read permission, save the server a second time with that username, and <a href="/docs/connecting/production-servers/#give-agents-a-separate-account">give agents only that host</a>. The Agent login setting isn’t enough: it changes the key or password, not the username, and if that saved login was deleted, agents can connect with yours.</li>
       <li><strong>The agent’s own terminal.</strong> If the agent can run <code>ssh</code> in its own shell with your keys, none of these limits apply to that.</li>
       <li><strong>Secrets in what it reads.</strong> ShellLeap refuses files whose names show they can hold secrets, such as private keys and <code>.env</code> files, and replaces passwords and tokens it recognises with [REDACTED]. It misses a copy under an unrelated name, and it can’t recognise every secret. Whatever the agent reads can go to the company that runs its model.</li>
       <li><strong>Full control.</strong> The agent can then run any command as the login it uses, without asking you.</li>

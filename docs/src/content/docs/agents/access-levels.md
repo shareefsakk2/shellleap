@@ -29,7 +29,7 @@ On a server whose shell ShellLeap doesn't recognise as Linux, macOS or BSD, such
 Anything else is refused, including `git`, `docker`, `kubectl` and `sort`, and so are pipes, wildcards and search patterns such as `a|b`. The agent has separate tools to list containers and to search for files by name. With **Ask before changes**, it can ask you to run other commands.
 
 :::caution
-**Read only** is a safeguard, not a guarantee. ShellLeap goes by the names of files and this list of commands. A file on the server can also be swapped at the moment it is read, and ShellLeap can't always notice. For a server that matters, give it an [Agent login](/docs/connecting/production-servers/#agent-login) that has only read permission, and only on what you're happy for the agent to see.
+**Read only** is a safeguard, not a guarantee. ShellLeap goes by the names of files and this list of commands. A file on the server can also be swapped at the moment it is read, and ShellLeap can't always notice. For a server that matters, give agents [a separate low-privilege account](/docs/connecting/production-servers/#give-agents-a-separate-account) that has only read permission, and only on what you're happy for the agent to see.
 :::
 
 ### Giving more access
