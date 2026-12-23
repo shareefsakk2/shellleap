@@ -1,16 +1,12 @@
-name: Build and Release
+name: Trial of the packages, publishes nothing
 
-# 1. build        makes the packages on each system
-# 2. start-check  installs and uses every package on a fresh machine
-# 3. publish      makes the release public, only for a pushed version tag and only
-#                 when every package passed
-#
-# Started by hand ("Run workflow"), it does 1 and 2 and never publishes.
+# TRIAL COPY of release.yml. Never merge it.
+# It builds the packages and checks them on each system, as release.yml does.
+# There is no publish job here, and it starts only on a push to trial/start-check.
 on:
   push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
+    branches:
+      - 'trial/start-check'
 
 # Each job asks for what it needs
 permissions: {}
@@ -89,6 +85,7 @@ jobs:
             dist/build/*.dmg
             dist/build/ShellLeap-Setup-*.exe
           if-no-files-found: error
+          retention-days: 3
 
   start-check:
     needs: build
@@ -168,6 +165,22 @@ jobs:
           exit "$failed"
         shell: bash
 
+      # Trial only. The step above leaves the app installed. These use that copy, a fresh
+      # data folder and a server on this machine with keys made during the run.
+      - name: Check downloads over existing files and the spelling dictionary
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        timeout-minutes: 11
+        env:
+          TRIAL_RESULTS: results/trial
+        run: node .github/trial/app-checks.mjs ${{ runner.os == 'Windows' && 'windows' || 'mac' }}
+
+      # One note for each expected check. A check without a result is shown as NOT RUN
+      - name: Show the result of each check on the run page
+        if: ${{ always() && runner.os != 'Linux' }}
+        env:
+          TRIAL_RESULTS: results/trial
+        run: node .github/trial/results.mjs ${{ runner.os == 'Windows' && 'windows' || 'mac' }} app
+
       # Logs and pictures of the runner and a throwaway profile. Anyone can read them.
       - name: Keep the results
         if: always()
@@ -178,78 +191,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  publish:
-    needs: [build, start-check]
-    # A failed or skipped job above stops this one. Don't add always() or !cancelled() here.
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+      # Trial only: job logs need a login, these notes don't
+      - name: Show the result of each package on the run page
+        if: always()
+        run: |
+          shopt -s nullglob
+          for file in results/*/check.log; do
+            text=$(tail -c 3500 "$file" | tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+            echo "::notice title=${{ matrix.os }} $(basename "$(dirname "$file")")::$text"
+          done
+        shell: bash
+
+  # Trial only: the unit tests have only ever run on Linux
+  unit-tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     permissions:
-      contents: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
     steps:
+      # Some tests read source files. Git on Windows would change their line ends
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      - name: Download All Artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          path: dist/release
-          pattern: release-artifacts-*
-          merge-multiple: true
+          node-version: 22
 
-      - name: Download the start check results
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          path: dist/results
-          pattern: start-check-*
+      - name: Install Dependencies
+        timeout-minutes: 8
+        run: npm ci
 
-      # Every file must be one that passed, unchanged, and none may be missing
-      - name: Compare the files with the ones that passed
-        run: |
-          cat dist/results/*/*/passed.sha256 > dist/passed.sha256
-          cat dist/passed.sha256
-          cd dist/release
-          test "$(find . -type f | wc -l)" -eq 4
-          test "$(sort -u ../passed.sha256 | wc -l)" -eq 4
-          sha256sum --check --strict ../passed.sha256
-        shell: bash
+      - name: Run the unit tests
+        timeout-minutes: 29
+        run: node .github/trial/unit-checks.mjs
 
-      - name: Write latest.json for the update check
-        run: node scripts/write-latest-json.mjs "$GITHUB_REF_NAME" dist/release
-
-      # Testing takes a while, and a run can be started again much later
-      - name: Check that the version tag still stands and nothing newer is out
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
-          if [ "$now" != "$GITHUB_SHA" ]; then
-            echo "::error::$GITHUB_REF_NAME now points to $now, but $GITHUB_SHA was tested"
-            exit 1
-          fi
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          newest=$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::$latest is already out and is newer than $GITHUB_REF_NAME"
-            exit 1
-          fi
-        shell: bash
-
-      - name: Create Release and Upload
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        with:
-          body_path: RELEASE_NOTES.md
-          files: |
-            dist/release/*.deb
-            dist/release/*.AppImage
-            dist/release/*.dmg
-            dist/release/*.exe
-            dist/release/latest.json
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Show the result on the run page
+        if: always()
+        run: node .github/trial/results.mjs ${{ runner.os == 'Windows' && 'windows' || 'mac' }} unit
