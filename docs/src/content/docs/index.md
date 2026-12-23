@@ -32,7 +32,7 @@ The text a feature needs goes to the provider you choose. Saved passwords and ke
 
 ## Agents
 
-Coding agents such as Claude Code can use your saved servers through ShellLeap. You choose, per agent and per server, what each one may do. ShellLeap doesn't give agents your passwords or keys. Start with [Connect an agent](/docs/agents/connect/).
+Coding agents such as Claude Code can use your saved servers through ShellLeap. You choose, per agent and per server, what each one may do. ShellLeap makes the SSH connection and doesn't hand over your saved passwords or keys, but a command an agent runs can [still print a secret](/docs/agents/keys/). Start with [Connect an agent](/docs/agents/connect/).
 
 ## Get help
 

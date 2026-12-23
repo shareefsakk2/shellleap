@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Free SSH &amp; SFTP Client with AI Agent Access | ShellLeap</title>
   <meta name="description"
-    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Keys stay encrypted on your computer. AI agents like Claude Code get the access you choose, and aren’t given your keys.">
+    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Hosts and keys are encrypted on your computer, and you set what AI agents may do.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
@@ -20,7 +20,7 @@
   <meta property="og:url" content="https://shellleap.com/">
   <meta property="og:title" content="ShellLeap: the free SSH and SFTP client where you hold the keys, even with AI agents">
   <meta property="og:description"
-    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, without giving them your keys.">
+    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your saved servers, with access set per agent and per server.">
   <meta property="og:image" content="https://shellleap.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ShellLeap: the free SSH and SFTP client where you hold the keys, even with AI agents">
   <meta name="twitter:description"
-    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your servers with the access you choose, without giving them your keys.">
+    content="Free, open-source SSH and SFTP with no account. Let AI agents work on your saved servers, with access set per agent and per server.">
   <meta name="twitter:image" content="https://shellleap.com/og-image.png">
   <meta name="twitter:image:alt" content="The ShellLeap logo and window, with the line: an SSH client that doesn't ask you to sign in.">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -40,7 +40,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "SSH client",
   "operatingSystem": "Linux, Windows, macOS",
-  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Optional AI help with your own key, and agent access (MCP) where you choose what each agent may do on each server, without handing over keys. Hosts and keys are encrypted on your own computer; no account needed.",
+  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Optional AI help with your own key, and agent access (MCP) where you choose what each agent may do on each server. Hosts and keys are encrypted on your own computer; no account needed.",
   "url": "https://shellleap.com/",
   "downloadUrl": "https://github.com/shareefsakk2/shellleap/releases/latest",
   "screenshot": "https://shellleap.com/media/shellleap-ssh-sftp-client.webp",
@@ -91,7 +91,7 @@
           <p class="lede">
             ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Hosts and keys stay encrypted on
             your computer, with no account. When you want help, ask for a command in plain words, or let agents like
-            Claude Code work on your servers, with the access you choose for each one, and without handing them your keys.
+            Claude Code work on your servers, with the access you choose for each one.
           </p>
           <div class="actions">
             <a class="button" id="primary-download" href="#download">Download
@@ -185,7 +185,7 @@
           <p>ShellLeap reads your <code>~/.ssh/config</code> and lists every host in it. Pick the ones you want and they arrive ready to use.</p>
           <ul class="points">
             <li><code>ProxyJump</code> becomes a jump host.</li>
-            <li><code>IdentityFile</code> keys go into the keychain.</li>
+            <li><code>IdentityFile</code> keys are added to the keychain by path. The key files stay where they are.</li>
             <li><code>LocalForward</code>, <code>RemoteForward</code> and <code>DynamicForward</code> become saved forwards.</li>
           </ul>
         </div>
@@ -247,15 +247,15 @@
       <section class="topic wrap" aria-labelledby="agents-title">
         <div class="text">
           <h2 id="agents-title">Let your own agents use your servers, on your terms</h2>
-          <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, without being given your passwords or keys. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
+          <p>ShellLeap runs an MCP server on this computer. Pair an agent such as Claude Code and it can list your hosts, read files and logs, and run checks through ShellLeap, which makes the SSH connection itself. Pairing gives you a setup command for Claude Code and a config block for other MCP clients.</p>
           <ul class="points">
             <li>For each agent, choose one level per server: Off, Read only, Ask before changes or Full control. A server you haven’t decided on is listed by name only; when the agent first uses it, a window lets you choose, and your answer is saved.</li>
             <li>Read-only commands are checked against a list of allowed commands and the exact options each one may take. Read only is a safeguard, not a guarantee: for a server that matters, give the agent a login that has only read permission.</li>
-            <li>With Ask before changes, every change, from a command to a file write, upload or delete, opens a window that shows exactly what will happen, with the diff for a file. You can let a command that only reads run again for 15 minutes; one that changes something is asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
+            <li>With Ask before changes, every change, from a command to a file write, upload or delete, opens a window that shows the command, the changed lines or the files it is about. You can let a command that only reads run again for 15 minutes; one that changes something is asked every time. If you'd rather not be asked on a server, give the agent Full control there, with your master password.</li>
             <li>The levels cover what goes through ShellLeap. An agent that has its own terminal can still run <code>ssh</code> there, with any keys it finds on your computer, and ShellLeap can’t stop that. <a href="/docs/compare/similar-tools/#one-limit-all-of-these-share">How other tools handle it</a></li>
             <li>On a production server, choosing anything but Off asks for your master password. Stop all cuts every agent off at once, though a command already running on a server or in your tab may <a href="/docs/agents/access-levels/#giving-more-access">run on</a>.</li>
           </ul>
-          <p><a href="/ssh-mcp-server/">How the MCP server keeps your keys from agents</a></p>
+          <p><a href="/ssh-mcp-server/">How the MCP server works, and what it doesn’t protect you from</a></p>
         </div>
         <figure class="shot clip">
           <video muted loop playsinline preload="none" width="1400" height="1114"
@@ -339,7 +339,7 @@
         <li><h3>Local terminal</h3><p>A shell on your own computer, in a tab next to your servers.</p></li>
         <li><h3>Logins</h3><p>Key files with passphrases, your SSH agent, agent forwarding and one-time codes.</p></li>
         <li><h3>Tunnels</h3><p>Local, remote and SOCKS forwards, with a failed forward flagged in the status bar.</p></li>
-        <li><h3>Host key checks</h3><p>Confirm a server’s fingerprint once. If it changes, you’re warned before anything is sent.</p></li>
+        <li><h3>Host key checks</h3><p>Confirm a server’s fingerprint once. If it changes, ShellLeap refuses to connect.</p></li>
         <li><h3>Readable logs</h3><p>Errors, warnings and IP addresses are coloured in plain output. Switch it off in Settings.</p></li>
         <li><h3>Tabs that keep up</h3><p>Drag tabs into order, duplicate one, reopen it as SFTP, or bring back the tab you just closed.</p></li>
       </ul>
@@ -350,9 +350,10 @@
       <div class="switch-cols">
         <dl class="from">
           <div><dt><a href="/putty-alternative/">PuTTY and WinSCP</a></dt><dd>Terminal and file transfer in one app, with your OpenSSH keys and OpenSSH agent as they are. Keys in Pageant aren’t used, most .ppk keys need <a href="/docs/connecting/keychain/#putty-keys">converting first</a>, and saved PuTTY sessions aren’t imported.</dd></div>
-          <div><dt>Tabby</dt><dd>Two-pane SFTP and access for coding agents, built in. For plugins, themes or serial ports, Tabby is the better pick.</dd></div>
-          <div><dt><a href="/termius-alternative/">Termius</a></dt><dd>Saved hosts, groups and a command palette, without an account or a subscription.</dd></div>
-          <div><dt>MobaXterm</dt><dd>SSH tabs, SFTP and tunnels, on Linux and macOS too.</dd></div>
+          <div><dt>Tabby</dt><dd>Local and server folders side by side for SFTP, and access for coding agents without a plugin. For plugins, themes or serial ports, Tabby is the better pick.</dd></div>
+          <div><dt><a href="/termius-alternative/">Termius</a></dt><dd>Saved hosts, groups and a command palette, with no account and no paid plan. If you want sync or a phone app, stay with Termius.</dd></div>
+          <div><dt>MobaXterm</dt><dd>SSH tabs, SFTP and tunnels, on Linux and macOS as well as Windows. For RDP, VNC or an X server, MobaXterm is the better pick.</dd></div>
+          <div><dt>Sources</dt><dd>Checked on 23 December 2026: <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/faq.html">PuTTY</a>, <a href="https://winscp.net/eng/docs/introduction">WinSCP</a>, <a href="https://github.com/Eugeny/tabby">Tabby</a>, <a href="https://termius.com/pricing">Termius</a> and <a href="https://mobaxterm.mobatek.net/features.html">MobaXterm</a>.</dd></div>
         </dl>
         <div class="limits">
           <h3>What it doesn’t do</h3>

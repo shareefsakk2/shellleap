@@ -46,7 +46,7 @@
 
   <main id="main" class="page wrap">
     <h1>A PuTTY and WinSCP alternative for Mac, Linux and Windows</h1>
-    <p class="lede">On Windows, many people keep PuTTY open for the terminal and WinSCP for files. ShellLeap is a free, open-source SSH client that does both in one window, with your servers saved as hosts, and it runs the same way on Linux and on Apple silicon Macs.</p>
+    <p class="lede">On Windows, PuTTY gives you the terminal and WinSCP the files. ShellLeap is a free, open-source SSH client that does both in one window, with your servers saved as hosts, and it runs the same way on Linux and on Apple silicon Macs.</p>
 
     <figure class="shot">
       <picture>
@@ -65,24 +65,24 @@
     <h2>How it compares</h2>
     <div class="table-scroll">
       <table class="compare">
-        <caption>ShellLeap, PuTTY and WinSCP, as of December 2026</caption>
+        <caption>ShellLeap, PuTTY and WinSCP, checked on 23 December 2026</caption>
         <thead>
           <tr><th scope="col"></th><th scope="col">ShellLeap</th><th scope="col">PuTTY</th><th scope="col">WinSCP</th></tr>
         </thead>
         <tbody>
           <tr><th scope="row">Licence</th><td data-label="ShellLeap">GPL v3, free</td><td data-label="PuTTY">MIT, free</td><td data-label="WinSCP">GPL v3, free</td></tr>
           <tr><th scope="row">Systems</th><td data-label="ShellLeap">Linux, Windows, Apple silicon Macs</td><td data-label="PuTTY">Windows; Unix from source or distribution packages; no official Mac build</td><td data-label="WinSCP">Windows</td></tr>
-          <tr><th scope="row">SSH terminal</th><td data-label="ShellLeap">Yes, with tabs and split panes</td><td data-label="PuTTY">Yes, one window per session</td><td data-label="WinSCP">Opens PuTTY for a terminal</td></tr>
+          <tr><th scope="row">SSH terminal</th><td data-label="ShellLeap">Yes, with tabs and split panes</td><td data-label="PuTTY">Yes, one window per session</td><td data-label="WinSCP">A simple command console; opens PuTTY for a terminal</td></tr>
           <tr><th scope="row">File browser</th><td data-label="ShellLeap">Two-pane SFTP</td><td data-label="PuTTY">Command-line psftp and pscp</td><td data-label="WinSCP">Two-pane SFTP, SCP, FTP, S3 and WebDAV</td></tr>
-          <tr><th scope="row">Port forwarding</th><td data-label="ShellLeap">Local, remote and SOCKS</td><td data-label="PuTTY">Yes</td><td data-label="WinSCP">Only for its own connection</td></tr>
+          <tr><th scope="row">Port forwarding</th><td data-label="ShellLeap">Local, remote and SOCKS</td><td data-label="PuTTY">Local, remote and SOCKS</td><td data-label="WinSCP">A tunnel for its own connection, which other programs can use too</td></tr>
           <tr><th scope="row">Saved logins</th><td data-label="ShellLeap">Encrypted vault with a master password</td><td data-label="PuTTY">Saved sessions; keys in .ppk files</td><td data-label="WinSCP">Saved sites, with an optional master password</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note">From the <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/faq.html">PuTTY FAQ</a> and <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/">wishlist</a>, and the <a href="https://winscp.net/eng/docs/">WinSCP documentation</a>.</p>
+    <p class="note">From the <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/faq.html">PuTTY FAQ</a> and <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/">wishlist</a>, and the WinSCP documentation (<a href="https://winscp.net/eng/docs/introduction">features</a>, <a href="https://winscp.net/eng/docs/integration_putty">PuTTY</a>, <a href="https://winscp.net/eng/docs/ui_login_tunnel">tunnels</a>, <a href="https://winscp.net/eng/docs/master_password">master password</a>), read on 23 December 2026. We didn’t install either.</p>
 
     <h2>Your logins, kept on your computer</h2>
-    <p>Hosts, passwords and private keys are encrypted with AES-256-GCM under one master password. Your system keychain can remember it, so most computers ask only once. There is no account and nothing is synced; an encrypted backup file moves everything to another computer. Each server's host key is confirmed once, and you are warned before anything is sent if it changes.</p>
+    <p>Hosts, passwords and private keys are encrypted with AES-256-GCM under one master password. Your system keychain can remember it, so most computers ask only once. There is no account and nothing is synced; an encrypted backup file moves everything to another computer. Each server's host key is confirmed once, and ShellLeap refuses to connect if it changes.</p>
 
     <h2>When to keep PuTTY or WinSCP</h2>
     <ul>
@@ -95,7 +95,7 @@
     <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/getting-started/install/">Install guide</a></p>
 
     <div class="related">
-      <p>Also compare: <a href="/termius-alternative/">ShellLeap as a Termius alternative</a>. Or read how <a href="/ssh-mcp-server/">agents use your servers without your keys</a>.</p>
+      <p>Also compare: <a href="/termius-alternative/">ShellLeap as a Termius alternative</a>. Or read how <a href="/ssh-mcp-server/">coding agents work on your saved servers</a>.</p>
     </div>
   </main>
 

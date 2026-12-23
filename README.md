@@ -19,7 +19,7 @@ AI and agents are off until you turn them on. Without them, ShellLeap is an ordi
 
 ![ShellLeap with an SFTP tab open on web-01: local files on the left, server files on the right, and a terminal below](landing-page/public/media/shellleap-ssh-sftp-client.webp)
 
-**Why not Termius or Tabby?** Termius also runs on phones, and syncs between your devices on its paid plans. Tabby is a very configurable terminal with plugins, themes and serial ports. If you need those, use them. ShellLeap is for you if you want your servers kept on your own computer, with no account, and coding agents that can work on them without being given your passwords or keys. [Full comparison](https://shellleap.com/docs/compare/similar-tools/).
+**Why not Termius or Tabby?** Termius also runs on phones, and syncs between your devices on its paid plans. Tabby is a very configurable terminal with plugins, themes and serial ports. If you need those, use them. ShellLeap is for you if you want your servers kept on your own computer, with no account, and coding agents that can work on them, with access set per agent and per server. [Full comparison](https://shellleap.com/docs/compare/similar-tools/).
 
 ## What it does
 
@@ -39,7 +39,7 @@ AI and agents are off until you turn them on. Without them, ShellLeap is an ordi
 
 ## Use it from a coding agent (MCP)
 
-ShellLeap has a built-in MCP server. A coding agent such as Claude Code can use the servers you saved in ShellLeap without being given their passwords or keys.
+ShellLeap has a built-in MCP server. A coding agent such as Claude Code can work on the servers you saved in ShellLeap, with access set per agent and per server.
 
 The agent asks ShellLeap to do something, for example "read this log on web-01". ShellLeap opens the SSH connection with the credentials in its vault, does the work, and sends back only the result. The agent holds a token for ShellLeap, not for your servers. You don't need an AI provider in ShellLeap for this: the agent brings its own model.
 
@@ -59,7 +59,7 @@ You choose one level per agent and per server:
 | --- | --- |
 | Off | Can't see the server. |
 | Read only | Reads files, logs and status, and runs a short list of read-only commands. |
-| Ask before changes | Reads freely. Every change opens a window showing exactly what will happen. |
+| Ask before changes | Reads freely. Every change opens a window that shows the command or change, and waits for you. |
 | Full control | Reads and changes anything without asking, deletes included. ShellLeap asks for your master password when you choose it. |
 
 ![The window ShellLeap opens at Ask before changes. It is titled Agent wants to make a change and says “Test client” wants to run this command on web-1, shows the full gzip command and the server address, and has the buttons Deny and Run once.](landing-page/public/media/shellleap-agent-approval-window.webp)

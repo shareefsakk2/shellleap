@@ -44,6 +44,8 @@ Now `sftp files` works, and so do `ssh files` and `scp`. For a whole folder:
 scp -r ./site files:/srv/app/
 ```
 
+`scp` replaces files that are already there without asking.
+
 If there are two bastions, list them in order with a comma: `ProxyJump first,second`.
 
 Your private key stays on your computer. The bastion only passes the connection along, so you don't need to copy your key there or turn on agent forwarding.

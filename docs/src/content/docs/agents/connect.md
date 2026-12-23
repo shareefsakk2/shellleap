@@ -58,7 +58,7 @@ Both also stop what agents have under way. Two things can keep running: a comman
 
 ShellLeap gives agents a set of tools. Which ones work depends on the [access level](/docs/agents/access-levels/) for each server.
 
-- **Hosts and settings**: list hosts, groups, port forwards and snippets, and check if a host is reachable. No credentials are ever included.
+- **Hosts and settings**: list hosts, groups, port forwards and snippets, and check if a host is reachable. Saved passwords and keys aren't included. Snippets are listed with their commands, and secrets ShellLeap recognises in them are replaced.
 - **Reading**: list folders, read files, search for files, follow logs, see system info, processes, service status and Docker containers, and run read-only commands.
 - **Your terminals**: read your open terminal tabs and type in them.
 - **Changes**: run commands and snippets, write, move, chmod and delete files, upload and download, and open port forwards.

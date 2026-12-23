@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SSH MCP Server for Claude Code and Codex | ShellLeap</title>
   <meta name="description"
-    content="Set up a local SSH MCP server for Claude Code, Codex or another MCP client. ShellLeap makes the connection, you set what the agent may do on each server, and it isn’t given your keys.">
+    content="Set up a local SSH MCP server for Claude Code, Codex or another MCP client. ShellLeap makes the connection, and you set what each agent may do on each server.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
   <meta property="og:url" content="https://shellleap.com/ssh-mcp-server/">
   <meta property="og:title" content="An SSH MCP server for Claude Code, Codex and other agents">
   <meta property="og:description"
-    content="Let Claude Code and other agents work on your servers with the access you choose per server, without giving them your passwords or keys.">
+    content="Let Claude Code and other agents work on your servers through a local MCP server, with access set per agent and per server.">
   <meta property="og:image" content="https://shellleap.com/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -44,7 +44,7 @@
 
   <main id="main" class="page wrap">
     <h1>An SSH MCP server for Claude Code, Codex and other agents</h1>
-    <p class="lede">An SSH MCP server gives a coding agent tools for working on a remote machine: read a log, check a service, run a command. ShellLeap is a free, open-source desktop SSH client with one built in. ShellLeap makes the SSH connection itself, so the agent isn’t given your passwords or keys, and you choose what each agent may do on each server.</p>
+    <p class="lede">An SSH MCP server gives a coding agent tools for working on a remote machine: read a log, check a service, run a command. ShellLeap is a free, open-source desktop SSH client with one built in. ShellLeap makes the SSH connection itself, and you choose what each agent may do on each server. It doesn’t hand over your saved passwords or keys, but <a href="#limits">a command the agent runs can still print a secret</a>.</p>
     <p>You need ShellLeap open and unlocked while the agent works. If you want something that runs without a desktop app, <a href="#compare">a small command-line server may suit you better</a>.</p>
 
     <h2 id="set-up">Set it up</h2>
@@ -120,7 +120,7 @@ SHELLLEAP_TOKEN = 'TOKEN_FROM_SHELLLEAP'</code></pre>
           <tr><th scope="row">Ask me first</th><td data-label="">Listed by name only; you choose when the agent first uses it. Production servers are never offered.</td></tr>
           <tr><th scope="row">Off</th><td data-label="">Can't see this server.</td></tr>
           <tr><th scope="row">Read only</th><td data-label="">Reads files, logs and status, and runs only commands from a list of read-only commands.</td></tr>
-          <tr><th scope="row">Ask before changes</th><td data-label="">Reads freely. Every change opens a window that shows exactly what will happen, and waits for you.</td></tr>
+          <tr><th scope="row">Ask before changes</th><td data-label="">Reads freely. Every change opens a window that shows the command or change, and waits for you.</td></tr>
           <tr><th scope="row">Full control</th><td data-label="">Reads and changes anything without asking, deletes included. ShellLeap asks for your master password when you choose it.</td></tr>
         </tbody>
       </table>
@@ -135,10 +135,10 @@ SHELLLEAP_TOKEN = 'TOKEN_FROM_SHELLLEAP'</code></pre>
     <p>Stop all agents cuts every agent off at once, though a command already running on a server or in your terminal tab may run on. Actions are recorded in an encrypted <a href="/docs/agents/activity-log/">activity log</a>, which can have gaps, for example when the disk is full.</p>
 
     <h2>Where your keys stay</h2>
-    <p>Your passwords and keys stay in ShellLeap’s encrypted vault. When the agent asks to read a file on web-01, ShellLeap opens the connection, does the work and sends back the result. The agent holds a token for ShellLeap, not for your servers, and no tool returns a saved password or key. The agent reaches ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe), not over the network.</p>
-    <p>More detail: <a href="/docs/agents/keys/">how ShellLeap keeps keys from agents</a>.</p>
+    <p>Your passwords and keys stay in ShellLeap’s encrypted vault. When the agent asks to read a file on web-01, ShellLeap opens the connection, does the work and sends back the result. The agent holds a token for ShellLeap, not for your servers, and no tool reads a saved password or key out of the vault. The agent reaches ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe), not over the network.</p>
+    <p>More detail: <a href="/docs/agents/keys/">how ShellLeap handles keys when an agent connects</a>.</p>
 
-    <h2>What it doesn’t protect you from</h2>
+    <h2 id="limits">What it doesn’t protect you from</h2>
     <ul>
       <li><strong>Read only is a safeguard, not a guarantee.</strong> It allows file reading and a fixed list of commands, but it works inside ShellLeap, not on the server. For a server that matters, also give the agent its own login there with only read permission.</li>
       <li><strong>The agent’s own terminal.</strong> If the agent can run <code>ssh</code> in its own shell with your keys, none of these limits apply to that.</li>
@@ -165,7 +165,7 @@ SHELLLEAP_TOKEN = 'TOKEN_FROM_SHELLLEAP'</code></pre>
         </tbody>
       </table>
     </div>
-    <p>Command-line servers to look at: <a href="https://github.com/tufantunc/ssh-mcp">tufantunc/ssh-mcp</a>, <a href="https://github.com/classfang/ssh-mcp-server">classfang/ssh-mcp-server</a>, <a href="https://github.com/bvisible/mcp-ssh-manager">mcp-ssh-manager</a> and <a href="https://github.com/AiondaDotCom/mcp-ssh">AiondaDotCom/mcp-ssh</a>, which uses your <code>~/.ssh/config</code>. We read their pages on 22 December 2026 and haven’t tested them. Check how each one stores passwords and keys. A longer comparison is in the docs: <a href="/docs/compare/similar-tools/">ShellLeap compared with similar tools</a>.</p>
+    <p>Command-line servers to look at: <a href="https://github.com/tufantunc/ssh-mcp">tufantunc/ssh-mcp</a>, <a href="https://github.com/classfang/ssh-mcp-server">classfang/ssh-mcp-server</a>, <a href="https://github.com/bvisible/mcp-ssh-manager">mcp-ssh-manager</a> and <a href="https://github.com/AiondaDotCom/mcp-ssh">AiondaDotCom/mcp-ssh</a>, which uses your <code>~/.ssh/config</code>. We read their pages on 23 December 2026 and haven’t tested them. Check how each one stores passwords and keys. A longer comparison is in the docs: <a href="/docs/compare/similar-tools/">ShellLeap compared with similar tools</a>.</p>
 
     <h2>Before you install</h2>
     <p>ShellLeap runs on Linux, Windows and Apple silicon Macs. The Windows installer isn’t signed and the Mac build isn’t notarized by Apple, so both systems show a warning; <a href="/docs/getting-started/install/">the install page</a> covers it. The project is young, and nobody independent has reviewed its security that we know of. The <a href="https://github.com/shareefsakk2/shellleap">source code</a> is public.</p>

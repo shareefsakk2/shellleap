@@ -44,7 +44,7 @@
 
   <main id="main" class="page wrap">
     <h1>An open-source Termius alternative, with no account</h1>
-    <p class="lede">ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Like Termius, it keeps your servers as saved hosts in groups and opens them in tabs. Unlike Termius, there is no account to make, no plan to pick, and the source code is open under the GNU GPL v3.</p>
+    <p class="lede">ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Like Termius, it keeps your servers as saved hosts in groups and opens them in tabs. There is no account to make and no plan to pick, and the source code is open under the GNU GPL v3.</p>
 
     <figure class="shot">
       <picture>
@@ -57,23 +57,23 @@
     <h2>Where the two differ</h2>
     <div class="table-scroll">
       <table class="compare">
-        <caption>ShellLeap and Termius, as of December 2026</caption>
+        <caption>ShellLeap and Termius, checked on 23 December 2026</caption>
         <thead>
           <tr><th scope="col"></th><th scope="col">ShellLeap</th><th scope="col">Termius</th></tr>
         </thead>
         <tbody>
           <tr><th scope="row">Price</th><td data-label="ShellLeap">Free, every feature</td><td data-label="Termius">Free Starter plan; sync and the cloud vault are in paid plans</td></tr>
-          <tr><th scope="row">Source code</th><td data-label="ShellLeap">Open source (GPL v3)</td><td data-label="Termius">Closed source</td></tr>
-          <tr><th scope="row">Account</th><td data-label="ShellLeap">None</td><td data-label="Termius">Sync and the cloud vault use a Termius account</td></tr>
+          <tr><th scope="row">Source code</th><td data-label="ShellLeap">Open source (GPL v3)</td><td data-label="Termius">No public source code that we could find</td></tr>
+          <tr><th scope="row">Account</th><td data-label="ShellLeap">None</td><td data-label="Termius">Asked for when you first open it, and starts a Pro trial. After the trial you can log out and use it locally without one; sync and AI commands need it</td></tr>
           <tr><th scope="row">Where hosts and keys live</th><td data-label="ShellLeap">An encrypted vault on your computer only</td><td data-label="Termius">A local vault, or a synced cloud vault on paid plans</td></tr>
           <tr><th scope="row">SFTP and port forwarding</th><td data-label="ShellLeap">Yes</td><td data-label="Termius">Yes, on the free plan too</td></tr>
           <tr><th scope="row">Systems</th><td data-label="ShellLeap">Linux, Windows, Apple silicon Macs</td><td data-label="Termius">Linux, Windows, macOS, iOS, Android</td></tr>
-          <tr><th scope="row">AI</th><td data-label="ShellLeap">Optional, off by default; your own API key or a model on your computer</td><td data-label="Termius">AI autocomplete, through Termius</td></tr>
-          <tr><th scope="row">Coding agents (MCP)</th><td data-label="ShellLeap">Agents such as Claude Code use your servers through ShellLeap, without your keys</td><td data-label="Termius">Not that we could find</td></tr>
+          <tr><th scope="row">AI</th><td data-label="ShellLeap">Optional, off by default; your own API key or a model on your computer</td><td data-label="Termius">Autocomplete, on the free plan too, and commands written from a description</td></tr>
+          <tr><th scope="row">Coding agents (MCP)</th><td data-label="ShellLeap">Agents such as Claude Code work on your saved servers through ShellLeap, with access set per agent and per server</td><td data-label="Termius">Not in Termius that we could find. Its maker offers a separate AI agent for servers, <a href="https://gloriaops.com">GloriaOps</a>, in early access</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note">Termius details come from its <a href="https://termius.com/pricing">pricing page</a> and <a href="https://docs.termius.com/">documentation</a>. Plans change; check there before you decide.</p>
+    <p class="note">Termius details come from its <a href="https://termius.com/pricing">pricing page</a>, <a href="https://termius.com/download">download page</a> and documentation (<a href="https://docs.termius.com/getting-started/quickstart">account</a>, <a href="https://docs.termius.com/getting-started/what-is-termius">AI</a>), read on 23 December 2026. We didn’t install it. Plans change; check there before you decide.</p>
 
     <h2>What you keep from Termius</h2>
     <p>The way of working is familiar. Hosts sit in groups, each with its own colour tag, and the command palette (Ctrl+Shift+P) connects to one when you type a few letters of its name. Terminals open in tabs and split panes, and an SFTP tab puts your own folders next to the server's so you can drag files across. Jump hosts, and local, remote and SOCKS port forwarding, are set per host.</p>
@@ -83,12 +83,12 @@
     <ul>
       <li><strong>Your passwords and keys stay on your computer.</strong> Hosts, passwords and private keys are encrypted with AES-256-GCM under a master password you choose. There is no ShellLeap server, so there is nothing to sign in to. AI and agents are off until you turn them on. When you use them, the text you ask about goes to the AI provider you chose, and what an agent reads can go to the company that runs its model. <a href="/docs/ai/turn-on-ai/#what-is-sent">What is sent</a></li>
       <li><strong>No sync, by design.</strong> To move to another computer, export an encrypted backup file and import it there.</li>
-      <li><strong>AI is yours to switch on.</strong> AI commands, chat and tasks use your own Anthropic or OpenAI-compatible key, or a model running on your computer with Ollama, LM Studio or llama.cpp. Saved passwords, keys and common token formats are taken out before anything is sent.</li>
-      <li><strong>Agents without keys.</strong> ShellLeap runs an <a href="/ssh-mcp-server/">MCP server on your computer</a>, so Claude Code or another agent can work on your servers at the access level you set for each one, while ShellLeap keeps the keys.</li>
+      <li><strong>AI is yours to switch on.</strong> AI commands, chat and tasks use your own Anthropic or OpenAI-compatible key, or a model running on your computer with Ollama, LM Studio or llama.cpp. The saved passwords, keys and common token formats that ShellLeap recognises are taken out before anything is sent. It can’t recognise every secret.</li>
+      <li><strong>Agents, with limits you set.</strong> ShellLeap runs an <a href="/ssh-mcp-server/">MCP server on your computer</a>, so Claude Code or another agent can work on your servers at the access level you set for each one. ShellLeap makes the SSH connection.</li>
     </ul>
 
     <h2>When Termius is the better choice</h2>
-    <p>Stay with Termius if you need SSH on your phone or tablet, if you want hosts to sync between devices on their own, or if your team shares a vault. ShellLeap has none of those. Its Mac build runs on Apple silicon only and isn't notarized by Apple, so macOS asks you to allow it the first time you open it.</p>
+    <p>Stay with Termius if you need SSH on your phone or tablet, if you want hosts to sync between devices on their own, or if your team shares a vault. The same goes for Telnet, Mosh and serial connections. ShellLeap has none of those. Its Mac build runs on Apple silicon only and isn't notarized by Apple, so macOS asks you to allow it the first time you open it.</p>
 
     <p class="actions"><a class="button button-dark" href="/#download">Download ShellLeap</a> <a href="/docs/getting-started/install/">Install guide</a></p>
 

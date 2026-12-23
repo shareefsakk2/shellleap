@@ -1,6 +1,6 @@
 ---
 title: How ShellLeap keeps keys from agents
-description: How ShellLeap lets agents use your servers without giving them passwords, keys or tokens.
+description: ShellLeap makes the SSH connection itself and doesn't hand your saved passwords or keys to agents. How that works, and where it stops.
 ---
 
 An agent paired with ShellLeap can work on your servers, but ShellLeap doesn't give it the passwords or keys that open them. This page explains how that works, and where it stops.
@@ -9,10 +9,10 @@ An agent paired with ShellLeap can work on your servers, but ShellLeap doesn't g
 
 Through ShellLeap, the agent doesn't open the SSH connection itself. It asks ShellLeap to run a tool, such as "read this file on web-01". ShellLeap opens the SSH connection with the credentials in your vault, does the work, and sends back only the result.
 
-The credentials stay in ShellLeap's main process, decrypted only while ShellLeap is unlocked. No tool returns them:
+The credentials stay in ShellLeap's main process, decrypted only while ShellLeap is unlocked. No tool reads them out of the vault:
 
 - **list_hosts** and **get_host** give the name, address, user, port, group, jump host and port forwards. Never passwords or keys.
-- The agent gets a token for ShellLeap, not for your servers. Revoke it, and the agent has nothing left.
+- The agent gets a token for ShellLeap, not for your servers. Revoke the agent, and the token stops working. What the agent has already read stays with it.
 
 ## New server keys are yours to trust
 

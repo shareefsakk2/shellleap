@@ -1,6 +1,6 @@
 ---
 title: Use Claude Code on your servers, safely
-description: Let Claude Code work on your servers without giving it your SSH keys. Start read-only on one server, then allow changes one approval at a time.
+description: Let Claude Code work on your servers over SSH, with limits you set. Start read-only on one server, then allow changes one approval at a time.
 ---
 
 This is a walk-through for a first session: pair Claude Code with ShellLeap, let it read from one server, then let it try a change and see the approval window. The reference pages say more about each part: [Connect an agent](/docs/agents/connect/), [Access levels](/docs/agents/access-levels/), [How ShellLeap keeps keys from agents](/docs/agents/keys/) and [Activity log](/docs/agents/activity-log/).
@@ -56,11 +56,11 @@ Then check that the safeguards hold. Try these, which should be refused or chang
 
 1. In **Settings → AI and agents**, open the agent's card and change the server to **Ask before changes**. Raising a level always asks in a system window, **Give an agent more access**.
 2. Ask Claude Code to make a small change, such as restarting a service or creating a file in a test folder.
-3. A ShellLeap window opens, **Agent wants to make a change**, with exactly what will happen and on which server. Read it, then click **Deny** or the action button.
+3. A ShellLeap window opens, **Agent wants to make a change**, with the command or change and the server it is for. Read it, then click **Deny** or the action button.
 
 Things to know:
 
-- The window belongs to ShellLeap's main process, not to a page, so nothing the agent sends can click it for you.
+- The window belongs to ShellLeap's main process, not to a page, and ShellLeap has no tool that lets an agent answer it. A program that can control your mouse or keyboard still could.
 - If a command only reads (it passes the same read-only list that **Read only** uses), the window has a third button, **Allow for 15 minutes**, for that exact request. A command that changes something, such as restarting a service, never gets it. Destructive changes (they appear in red) are asked every time.
 - If you deny a request, the same request within a minute is refused without asking again. If nobody answers within 2 minutes, nothing is done.
 - If a request is too long to read in one window, it is refused and the agent is told to split it up.
@@ -84,7 +84,7 @@ A command already running on a server or in your terminal tab can keep running a
 
 **ShellLeap enforces:**
 
-- The agent holds a token for ShellLeap, not a password or key for your servers. No tool returns saved passwords or keys.
+- The agent holds a token for ShellLeap, not a password or key for your servers. No tool reads saved passwords or keys out of the vault, but a command the agent runs can print a secret.
 - The bridge that Claude Code starts talks to ShellLeap over a local connection, not over the network. On Linux and macOS that is a socket inside a folder only your user can open, and the bridge refuses to send its token to a socket in a folder that belongs to another user. On Windows it is a named pipe, and that folder check does not apply.
 - Every tool call goes through the same checks before it runs: ShellLeap unlocked, the agent still allowed, a call limit, the server's level. What comes back is redacted and capped at 256 KB, and ShellLeap writes the call to the activity log, which [can have gaps](/docs/agents/activity-log/).
 - A server's key that ShellLeap hasn't seen needs you to click **Trust and connect**. The agent can never accept a key for itself.

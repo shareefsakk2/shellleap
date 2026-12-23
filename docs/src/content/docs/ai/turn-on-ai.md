@@ -68,7 +68,7 @@ Every request is checked for secrets first. ShellLeap can't recognise every secr
 - passwords given on a command line, such as `--password x`, `mysql -pX` or `sshpass -p x`;
 - long random-looking strings.
 
-Terminal output is checked with wrapped lines joined, so a secret split across two lines is still caught.
+Terminal output is checked with wrapped lines joined, so a secret ShellLeap recognises is also found when it is split across two lines.
 
 ShellLeap doesn't read files for AI when their names show they can hold secrets, such as private keys and `.env` files. A command you approve in an AI task, or one run at **Full control**, still can.
 

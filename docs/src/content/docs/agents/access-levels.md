@@ -51,7 +51,7 @@ Servers you haven't decided on appear in the agent's host list by name only, mar
 
 With **Ask before changes**, each change opens a system window:
 
-- **Agent wants to make a change**, with exactly what will happen and on which server, and **Deny** and a button for the action, such as **Upload**, **Move** or **Type and run**.
+- **Agent wants to make a change**, with the command or change and the server it is for, and **Deny** and a button for the action, such as **Upload**, **Move** or **Type and run**.
 - **Agent wants to make a destructive change**, in red, for things that can't be undone. These are asked every time.
 
 For a command that only reads, a third button, **Allow for 15 minutes**, allows the same exact request again for 15 minutes without asking. It is never offered for a command that changes something. Locking, **Stop all agents**, revoking and changing a level all forget these.
@@ -72,7 +72,7 @@ The first row on each agent's card is **This computer**, under the heading **Loc
 
 What it covers:
 
-- **Only terminal tabs.** Agents can read a local tab and type in it. This level never gives them file access on this computer. The file, SFTP, command and port forward tools work on servers. Uploads and downloads for a server do read or create a file on this computer: each one asks you first, except on a server set to **Full control**.
+- **Only terminal tabs.** Agents can read a local tab and type in it. They have no file tools for this computer, but a command typed in a local tab can read and change your files. The file, SFTP, command and port forward tools work on servers. Uploads and downloads for a server do read or create a file on this computer: each one asks you first, except on a server set to **Full control**.
 - **Tabs are named "This computer (tab N)"** in what the agent sees, unless you set **This computer** to **Off**.
 - **First use asks once**, in a system window titled **An agent wants to use this computer**, with **Keep off**, **Read only** and **Ask before changes**.
 - **You choose Full control in Settings**, and ShellLeap asks for your master password.

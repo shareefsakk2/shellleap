@@ -55,7 +55,7 @@ If you drag only a folder, ShellLeap says "Folders can’t be transferred yet. S
   tar -czf app.tar.gz -C /srv app
   ```
 
-  Then download `app.tar.gz` in the SFTP tab. To go the other way, upload the archive and unpack it in the SSH tab with `tar -xzf app.tar.gz -C /srv`.
+  Then download `app.tar.gz` in the SFTP tab. To go the other way, upload the archive and unpack it in the SSH tab with `tar -xzf app.tar.gz -C /srv`. That replaces files that are already there without asking.
 
 ## Transfers
 
@@ -63,12 +63,20 @@ Running and finished transfers are listed at the bottom of the tab, with their p
 
 ## Edit a remote file
 
+:::caution[Keep the tab connected and ShellLeap unlocked until you have finished editing]
+Saves you make after closing the tab, after the connection ends or after ShellLeap locks are not uploaded, even if you connect again. ShellLeap doesn't tell you. If that happened, save your edited file in another folder and [upload it](#upload-and-download). Don't open it with **Edit remote** again first: that can replace your edited copy with the file from the server.
+:::
+
+:::caution[Don't open two files with the same name in one SFTP tab]
+In version 1.2.6 and earlier, **Edit remote** keeps one copy per file name for each tab. If you open `config.php` from one folder and then `config.php` from another, the second file's contents can replace the first file on the server, even if you save nothing. Open the second file in a separate SFTP tab. If you have already done this, check the first file.
+:::
+
 Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. On Windows and macOS, each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
 
 :::caution[On Linux, don't use Edit remote in version 1.2.6 or earlier]
 The file opens, but your saves may never reach the server, and ShellLeap doesn't tell you. Download the file, edit it on your computer and [upload it again](#upload-and-download) instead.
 
-If you have already used **Edit remote** on Linux, check the file on the server. Your changes may exist only in a copy under `/tmp` on your computer, which is usually cleared at a restart.
+If you have already used **Edit remote** on Linux, check the file on the server. Your changes may exist only in a copy under `/tmp` on your computer, which is usually cleared at a restart. Save that copy in another folder first: opening the file with **Edit remote** again can replace it.
 :::
 
 Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first. Each save also [resets the file's permissions](#upload-and-download), so set them again when you have finished.
