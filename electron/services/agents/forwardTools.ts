@@ -51,7 +51,7 @@ export const FORWARD_TOOLS: Tool[] = [
         name: 'open_forward',
         title: 'Open port forward',
         description:
-            'Forward a port on this computer (127.0.0.1 only) to a host and port reachable from the server, like ssh -L. Returns the local port. Closes after an hour, or on close_forward, Stop all, lock, or when the agent disconnects. Asks the person first.',
+            'Forward a port on this computer (127.0.0.1 only) to a host and port reachable from the server, like ssh -L. Returns the local port. Closes after an hour, or on close_forward, Stop all, lock, or when the agent disconnects. Asks the person first, unless they gave full control.',
         tier: 2,
         hostScoped: true,
         input: schema(

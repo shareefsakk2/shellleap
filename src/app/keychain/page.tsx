@@ -15,7 +15,8 @@ function describeSecret(identity: { type: string; secret?: string; passphrase?: 
     if (identity.type === 'agent') return 'SSH agent';
     if (identity.type === 'password') return secret ? 'Password' : 'Password (empty)';
     if (!secret) return 'Private key (not set)';
-    const encrypted = identity.passphrase || /ENCRYPTED|Proc-Type: 4,ENCRYPTED/.test(secret) ? ', passphrase protected' : '';
+    const encrypted = identity.passphrase || /ENCRYPTED|Proc-Type: 4,ENCRYPTED|^Encryption: aes/m.test(secret) ? ', passphrase protected' : '';
+    if (secret.trimStart().startsWith('PuTTY-User-Key-File-')) return `PuTTY private key${encrypted}`;
     if (secret.includes('BEGIN OPENSSH PRIVATE KEY')) return `OpenSSH private key${encrypted}`;
     if (secret.includes('BEGIN RSA PRIVATE KEY')) return `RSA private key${encrypted}`;
     if (secret.includes('BEGIN EC PRIVATE KEY')) return `ECDSA private key${encrypted}`;

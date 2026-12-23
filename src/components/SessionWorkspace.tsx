@@ -16,6 +16,7 @@ import { useConnectionStore, isLive } from '@/stores/connectionStore';
 import { Terminal } from '@/components/Terminal';
 import { SftpView } from '@/components/SftpView';
 import { Menu, MenuEntry, IconButton, Button, ConfirmDialog } from './ui';
+import { aboutOpenFiles } from '@/lib/openFiles';
 import { NewSessionPicker } from './NewSessionPicker';
 import { CommandPalette } from './CommandPalette';
 import { StatusDot } from './StatusDot';
@@ -36,6 +37,8 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
     const [tabMenu, setTabMenu] = useState<{ x: number; y: number; session: Session } | null>(null);
     const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
     const [pendingClose, setPendingClose] = useState<string[] | null>(null);
+    /** About files opened with "Edit remote" in the tabs of `pendingClose`. */
+    const [pendingFiles, setPendingFiles] = useState('');
     const [renaming, setRenaming] = useState<string | null>(null);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -98,13 +101,15 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
         [addSession, router]
     );
 
-    /** Closes tabs, asking first when live connections would be cut and the setting is on. */
+    /** Closes tabs, asking first when live connections or open "Edit remote" files would be cut and the setting is on. */
     const requestClose = useCallback(
-        (ids: string[]) => {
+        async (ids: string[]) => {
             if (ids.length === 0) return;
+            const files = useSessionStore.getState().sessions.some((s) => s.type === 'sftp' && ids.includes(s.id)) ? await aboutOpenFiles(ids) : '';
             const conns = useConnectionStore.getState().connections;
             const live = ids.filter((id) => isLive(conns[id]));
-            if (useSettingsStore.getState().settings.behavior.closeConfirmation && live.length > 0) {
+            if (useSettingsStore.getState().settings.behavior.closeConfirmation && (live.length > 0 || files)) {
+                setPendingFiles(files);
                 setPendingClose(ids);
             } else {
                 removeSessions(ids);
@@ -335,10 +340,18 @@ export function SessionWorkspace({ visible = true }: { visible?: boolean }) {
                 open={!!pendingClose}
                 title={pendingClose && pendingClose.length > 1 ? `Close ${pendingClose.length} tabs?` : 'Close tab?'}
                 message={
-                    pendingLive === 1
-                        ? 'One of these tabs is still connected. Closing it ends the connection.'
-                        : `${pendingLive} tabs are still connected. Closing them ends those connections.`
+                    <>
+                        {pendingFiles && <p className="break-words">{pendingFiles}</p>}
+                        {pendingLive > 0 && (!pendingFiles || pendingLive > 1) && (
+                            <p className={clsx(pendingFiles && 'mt-2')}>
+                                {pendingLive === 1
+                                    ? 'One of these tabs is still connected. Closing it ends the connection.'
+                                    : `${pendingLive} tabs are still connected. Closing them ends those connections.`}
+                            </p>
+                        )}
+                    </>
                 }
+                cancelLabel={pendingFiles ? (pendingClose && pendingClose.length > 1 ? 'Keep tabs open' : 'Keep tab open') : undefined}
                 confirmLabel={pendingClose && pendingClose.length > 1 ? 'Close tabs' : 'Close tab'}
                 danger
                 onCancel={() => setPendingClose(null)}

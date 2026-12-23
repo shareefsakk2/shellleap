@@ -6,6 +6,7 @@ import { changeRisk, isNetworkPath } from '../ai/policy';
 import { redact } from '../ai/redact';
 import { checkReadonly, destructiveReason } from '../ai/commands';
 import { dataDir } from '../storage';
+import { judge, lookRemote, type Seen } from '../replaceRule';
 import * as files from './files';
 import { exec } from './pool';
 import { Ctx, ToolRefused, approve, isObscure, visible, requireTier, stopped, during } from './toolkit';
@@ -166,10 +167,25 @@ export async function sameEntry(ctx: Ctx, given: string, approved: { real: strin
     return now;
 }
 
-/** Replace a file in one step: write a temporary file next to it, then rename over it. */
-export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, keep?: { mode: number; uid?: number; gid?: number }, cut: () => boolean = () => false) {
+/** Look at a file an agent wants to write, and refuse what it may not replace. There is nobody to ask about the rest. */
+export async function lookToWrite(s: SFTPWrapper, real: string, before?: Seen): Promise<Seen> {
+    const now = await lookRemote(s, real).catch((e) => Promise.reject(sftpError(e, real)));
+    const d = judge(now, before);
+    if (before && d === 'refuse') throw new ToolRefused(`${real} changed in the meantime. Nothing was written; read it again and retry.`);
+    // `real` was resolved before: a link now was put there since, or the server didn't tell the truth
+    if (d === 'refuse' || (d !== 'new' && now.leads)) throw new ToolRefused(`${real} is not a regular file`);
+    if (d === 'ask') throw new ToolRefused(`This server doesn’t show enough about ${real} (its type, size or permissions) to replace it safely. The person can replace it in ShellLeap’s SFTP view.`);
+    return now;
+}
+
+/**
+ * Replace a file in one step: write a temporary file next to it, then rename over it.
+ * `before` is what was there when the person was asked; right before the rename it must still be that.
+ */
+export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, keep?: { mode: number; uid?: number; gid?: number }, cut: () => boolean = () => false, before?: Seen) {
     if (cut()) throw new ToolRefused('Stopped. Nothing was replaced.');
-    const mode = keep ? keep.mode & 0o777 : undefined; // never carries setuid or setgid over
+    const seen = await lookToWrite(s, real, before);
+    const mode = keep?.mode !== undefined ? keep.mode & 0o777 : undefined; // never carries setuid or setgid over
     const dir = real.slice(0, real.lastIndexOf('/')) || '/';
     const tmp = `${dir === '/' ? '' : dir}/.${path.posix.basename(real)}.shellleap-${crypto.randomBytes(4).toString('hex')}`;
     const handle = await p<Buffer>((cb) => s.open(tmp, 'wx', { mode: mode ?? 0o644 }, cb)).catch((e) => Promise.reject(e?.code === 3 ? new Error(`Permission denied: can’t create files in ${dir}`) : sftpError(e, real)));
@@ -186,10 +202,28 @@ export async function replaceFile(s: SFTPWrapper, real: string, data: Buffer, ke
         await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the write error is what matters
         throw e instanceof ToolRefused ? e : sftpError(e, tmp);
     }
-    await p<void>((cb) => s.close(handle, cb)).catch((e) => console.warn('[Agents] Closing the temporary file failed:', tmp, e?.message));
-    if (mode !== undefined) await p<void>((cb) => s.chmod(tmp, mode, cb)).catch((e) => console.warn('[Agents] Could not keep the file mode:', real, e?.message));
-    // Keep the owner when the login may (root, or the owner itself); otherwise the file becomes the login's
-    if (keep?.uid !== undefined && keep.gid !== undefined) await p<void>((cb) => s.chown(tmp, keep.uid!, keep.gid!, cb)).catch(() => undefined); // expected to fail unless root or the owner
+    // A server can report a full disk only here: then the new file isn't whole, and the old one stays
+    await p<void>((cb) => s.close(handle, cb)).catch(async (e) => {
+        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the close error is what matters
+        throw sftpError(e, tmp);
+    });
+    // Keep the owner when the login may (root, or the owner itself), or else the group; otherwise the file
+    // becomes the login's, and its group gets no more than everyone else had
+    let keepMode = mode;
+    if (keep?.uid !== undefined && keep.gid !== undefined && mode !== undefined) {
+        const own = (uid: number) => p<void>((cb) => s.chown(tmp, uid, keep.gid!, cb));
+        await own(keep.uid).catch(async () => {
+            const mine = await p<Stats>((cb) => s.lstat(tmp, cb)).catch(() => undefined); // unknown counts as another group
+            if (mine?.gid === keep.gid) return;
+            if (mine) await own(mine.uid).catch(() => (keepMode = mode & (0o707 | ((mode & 7) << 3))));
+            else keepMode = mode & (0o707 | ((mode & 7) << 3));
+        });
+    }
+    if (keepMode !== undefined) await p<void>((cb) => s.chmod(tmp, keepMode!, cb)).catch((e) => console.warn('[Agents] Could not keep the file mode:', real, e?.message));
+    await lookToWrite(s, real, seen).catch(async (e) => {
+        await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: the refusal is what matters
+        throw e;
+    });
     // Stopped after the last part was written: the old file still stays
     if (cut()) {
         await p<void>((cb) => s.unlink(tmp, cb)).catch(() => undefined); // cleanup: being stopped is what matters

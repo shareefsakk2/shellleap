@@ -123,6 +123,8 @@ function embedKeyFiles(payload: any, home: string) {
             if (!st.isFile() || st.size > 1024 * 1024) throw new Error('not a key');
             const text = fs.readFileSync(p, 'utf8');
             if (!looksLikeKeyText(text)) throw new Error('not a key');
+            // A PuTTY key only works byte for byte, comment included, and this one is not UTF-8
+            if (text.trim().startsWith('PuTTY-User-Key-File') && text.includes('\uFFFD')) throw new Error('cannot be kept as text');
             keyFiles[i.id] = text;
         } catch {
             unreadable.push(i.secret); // reported to the person as a key that wasn't included

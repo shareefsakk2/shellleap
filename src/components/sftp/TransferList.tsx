@@ -19,6 +19,7 @@ export function TransferList({ transferRows, onCancel, onDismiss, onCancelAll, o
             case 'cancelling': return 'Cancelling…';
             case 'cancelled': return 'Cancelled';
             case 'done': return formatBytes(t.total);
+            case 'kept': return 'Old file kept';
             case 'error': return 'Failed';
             default: return `${formatBytes(t.transferred)} / ${formatBytes(t.total)}`;
         }
@@ -66,7 +67,7 @@ export function TransferList({ transferRows, onCancel, onDismiss, onCancelAll, o
                                         'h-full rounded-full transition-[width,background-color] duration-300 ease-out',
                                         t.status === 'done' ? 'bg-success'
                                             : t.status === 'error' ? 'bg-danger'
-                                                : t.status === 'cancelled' || t.status === 'cancelling' ? 'bg-subtle'
+                                                : t.status === 'cancelled' || t.status === 'kept' || t.status === 'cancelling' ? 'bg-subtle'
                                                     : 'bg-accent'
                                     )}
                                     style={{ width: `${t.status === 'done' ? 100 : t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0}%` }}

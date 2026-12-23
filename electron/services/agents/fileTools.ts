@@ -5,7 +5,7 @@ import * as files from './files';
 import { changedLines, dialogDiff, screenLines } from './diff';
 import { dialogLineBudget } from './approvals';
 import { Tool, ToolRefused, HOST, str, bool, schema, approve, visible, stopped } from './toolkit';
-import { MAX_WRITE, unblocked, p, sftpError, risky, walkTree, statOf, sameTarget, sameEntry, replaceFile } from './changeHelpers';
+import { MAX_WRITE, unblocked, p, sftpError, risky, walkTree, sameTarget, sameEntry, lookToWrite, replaceFile } from './changeHelpers';
 
 /** Agent tools that change remote files and folders. */
 
@@ -14,7 +14,7 @@ export const FILE_TOOLS: Tool[] = [
         name: 'write_file',
         title: 'Write file',
         description:
-            'Create or replace a text file (up to 1 MB). The person sees a diff and approves it. Files that can hold secrets are refused, and so is content with [REDACTED] in it: ShellLeap won’t write placeholders over real secrets.',
+            'Create or replace a text file (up to 1 MB). The person sees a diff and approves it, unless they gave full control. Files that can hold secrets are refused, and so is content with [REDACTED] in it: ShellLeap won’t write placeholders over real secrets.',
         tier: 2,
         hostScoped: true,
         input: schema({ host: HOST, path: str('File path'), content: { ...str('The whole new content of the file'), maxLength: MAX_WRITE } }, ['host', 'path', 'content']),
@@ -25,17 +25,17 @@ export const FILE_TOOLS: Tool[] = [
             const { s, real, exists, risk } = await files.checkedTarget(ctx.agent.id, ctx.host!.id, a.path, unblocked(ctx));
             const rk = risky(ctx, risk);
             let old = '';
-            let keep: { mode: number; uid: number; gid: number } | undefined;
-            if (exists) {
-                const st = await statOf(s, real);
-                if (!st?.isFile()) throw new ToolRefused(`${real} is not a regular file`);
-                if (st.size > MAX_WRITE) throw new ToolRefused(`${real} is over 1 MB; edit it some other way`);
-                const buf = await files.readRange(s, real, 0, st.size).catch((e) => Promise.reject(sftpError(e, real)));
+            let keep: { mode: number; uid?: number; gid?: number } | undefined;
+            const seen = await lookToWrite(s, real);
+            const st = seen.entry;
+            if (st) {
+                if (st.size! > MAX_WRITE) throw new ToolRefused(`${real} is over 1 MB; edit it some other way`);
+                const buf = await files.readRange(s, real, 0, st.size!).catch((e) => Promise.reject(sftpError(e, real)));
                 if (buf.subarray(0, 8000).includes(0)) throw new ToolRefused(`${real} is a binary file`);
                 old = buf.toString('utf8');
-                keep = { mode: st.mode, uid: st.uid, gid: st.gid };
+                keep = { mode: st.mode!, uid: st.uid, gid: st.gid };
             }
-            if (exists && old === content) return { path: real, changed: false };
+            if (st && old === content) return { path: real, changed: false };
             const shownOld = redact(old, ctx.secrets).text;
             const shownNew = redact(content, ctx.secrets).text;
             // The person must be able to see every changed line as it will be written
@@ -43,7 +43,7 @@ export const FILE_TOOLS: Tool[] = [
             if (shown.length !== changedLines(old, content).length || shown.some((l) => l.includes('[REDACTED')))
                 throw new ToolRefused('This change touches lines with secrets in them, which ShellLeap can’t show the person. Leave those lines as they are, or ask the person to edit them.');
             if (shown.some((l) => l.length > 500)) throw new ToolRefused('A changed line is over 500 characters, too long to show the person. Edit this file some other way.');
-            const message = exists ? `“${ctx.agent.name}” wants to change ${real}:` : `“${ctx.agent.name}” wants to create ${real}:`;
+            const message = st ? `“${ctx.agent.name}” wants to change ${real}:` : `“${ctx.agent.name}” wants to create ${real}:`;
             // As much of the diff as this screen can show, with the message, note and host line
             const room = dialogLineBudget() - screenLines(message) - screenLines(rk.note) - 3;
             const diff = dialogDiff(shownOld, shownNew, Math.max(4, room));
@@ -54,25 +54,25 @@ export const FILE_TOOLS: Tool[] = [
                 what: `write\n${real}\n${crypto.createHash('sha256').update(content).digest('hex')}`,
                 message,
                 detail: visible(diff.text) + rk.note,
-                allowLabel: exists ? 'Save changes' : 'Create file',
+                allowLabel: st ? 'Save changes' : 'Create file',
                 danger: rk.danger,
                 need: rk.need,
             });
             await sameTarget(ctx, a.path, { real, exists });
-            if (exists) {
+            if (st) {
                 // Someone else may have saved it meanwhile: don't overwrite what the diff didn't show
                 const now = await files.readRange(s, real, 0, MAX_WRITE + 1).catch((e) => Promise.reject(sftpError(e, real)));
                 if (now.toString('utf8') !== old) throw new ToolRefused(`${real} changed while the person was being asked. Nothing was written; read it again and retry.`);
             }
-            await replaceFile(s, real, Buffer.from(content, 'utf8'), keep, () => stopped(ctx));
-            return { path: real, changed: true, created: !exists, bytes: Buffer.byteLength(content) };
+            await replaceFile(s, real, Buffer.from(content, 'utf8'), keep, () => stopped(ctx), seen);
+            return { path: real, changed: true, created: !st, bytes: Buffer.byteLength(content) };
         },
         detail: (a) => String(a.path ?? ''),
     },
     {
         name: 'mkdir',
         title: 'Make folder',
-        description: 'Create a folder (its parent must exist). Asks the person first.',
+        description: 'Create a folder (its parent must exist). Asks the person first, unless they gave full control.',
         tier: 2,
         hostScoped: true,
         input: schema({ host: HOST, path: str('Folder to create') }, ['host', 'path']),
@@ -90,7 +90,7 @@ export const FILE_TOOLS: Tool[] = [
     {
         name: 'move',
         title: 'Move or rename',
-        description: 'Move or rename a file or folder. The destination must not exist. Asks the person first.',
+        description: 'Move or rename a file or folder. The destination must not exist. Asks the person first, unless they gave full control.',
         tier: 2,
         hostScoped: true,
         input: schema({ host: HOST, from: str('Existing path'), to: str('New path') }, ['host', 'from', 'to']),
@@ -118,7 +118,7 @@ export const FILE_TOOLS: Tool[] = [
     {
         name: 'chmod',
         title: 'Change permissions',
-        description: 'Set a file’s permission bits (octal, like 644). Setuid, setgid and world-writable are asked in red.',
+        description: 'Set a file’s permission bits (octal, like 644). Asks the person first, unless they gave full control; setuid, setgid and world-writable are asked in red.',
         tier: 2,
         needs: (a) => (/^[0-7]{3,4}$/.test(String(a.mode)) && (parseInt(String(a.mode), 8) & 0o6002) ? 3 : 2),
         hostScoped: true,

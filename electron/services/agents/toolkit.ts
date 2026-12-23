@@ -4,6 +4,7 @@ import { isVaultUnlocked } from '../storage';
 import { hostsAndGroups, knownSecrets, VaultHost } from '../ai/vault';
 import { dataPolicy, isProduction, PolicyGroup } from '../ai/policy';
 import { audit } from '../ai/audit';
+import { auditChange } from '../changeLog';
 import { redact } from '../ai/redact';
 import { AgentRecord, registry, GrantTier, grantFor, update } from './registry';
 import { askWhy, ANSWER_MESSAGE, choose, fitsOnScreen, visible, forgetApprovals, rememberedApprovals } from './approvals';
@@ -278,6 +279,11 @@ export interface Change {
     need: 2 | 3;
 }
 
+/** No change without a record of it. */
+function record(entry: Parameters<typeof auditChange>[0]) {
+    if (!auditChange(entry)) throw new ToolRefused('ShellLeap can’t write its activity log, so it makes no changes for now. Nothing was done. The person was told; reading still works.');
+}
+
 /**
  * Ask the person about one change. The dialog is native and owned by this process; it
  * closes as Deny when the call is cancelled. After an Allow, access is checked again,
@@ -295,7 +301,7 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
     // "Full control" on this host: no window
     if (ctx.agent.grants[host.id]?.auto) {
         ctx.unasked = true;
-        audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (Full control): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
+        record({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: `no window (Full control): ${redact(c.what, ctx.secrets).text.slice(0, 280)}`, decision: 'allowed' });
         ctx.started = true;
         return;
     }
@@ -313,9 +319,15 @@ export async function approve(ctx: Ctx, c: Change): Promise<void> {
         remember: c.remember && !c.danger ? { label: 'Allow for 15 minutes' } : undefined,
     });
     callUpdated(ctx.liveId, { waiting: false });
-    audit({ actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300), decision: answer === 'allowed' ? 'approved' : 'denied', reason: answer === 'allowed' ? undefined : answer });
-    if (answer !== 'allowed') throw new ToolRefused(ANSWER_MESSAGE[answer]);
-    if (isVaultUnlocked()) ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
+    const entry = { actor: ctx.agent.name, action: 'agent:approval', host: host.label, detail: redact(c.what, ctx.secrets).text.slice(0, 300) };
+    if (answer !== 'allowed') {
+        audit({ ...entry, decision: 'denied', reason: answer });
+        throw new ToolRefused(ANSWER_MESSAGE[answer]);
+    }
+    if (isVaultUnlocked()) {
+        ctx.secrets = knownSecrets(); // the dialog may have been open for minutes
+        record({ ...entry, decision: 'approved' });
+    }
     recheck(ctx);
     ctx.started = true;
 }

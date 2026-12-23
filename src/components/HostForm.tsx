@@ -331,7 +331,7 @@ export function HostForm({ onClose, initialData }: HostFormProps) {
             <div className="border-t border-line pt-5 space-y-4">
                 <div>
                     <h4 className="text-[14px] font-semibold text-fg">AI and agents</h4>
-                    <p className="text-xs text-subtle mt-0.5">What AI features and connected agents may do with this host. Saved passwords and keys are never sent either way.</p>
+                    <p className="text-xs text-subtle mt-0.5">What AI features and connected agents may do with this host. ShellLeap doesn’t hand over saved passwords or keys, but output can hold secrets.</p>
                 </div>
 
                 <div className="flex items-start justify-between gap-6">

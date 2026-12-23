@@ -1,7 +1,8 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
-import { readStore, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
+import { neverSaved, originNow, readFailed, readStore, takeKept, sameOrigin, serversReplaced, writePrivateStore, isVaultUnlocked, verifyMasterPassword, onVaultLock } from '../storage';
+import type { Origin } from '../storage';
 import { readRemoteText, sftpTarget, writeRemoteText } from '../sftp';
 import { shellKind, sshTarget, terminalOs, LOCAL_LABEL } from '../shells';
 import { redact, redactTerminal } from './redact';
@@ -12,7 +13,10 @@ import { audit, readAll } from './audit';
 import { findHost, hostsAndGroups, hostsForLogin, knownSecrets, registerSecretSource, forgetSecretCache } from './vault';
 import { ask, visible } from '../agents/approvals';
 import { isForwardedUrl, setLocalModelUrl } from '../localPorts';
-import { NOT_SAVED, stopWork, workSource } from '../stopWork';
+import { notSaved, stopWork, workSource } from '../stopWork';
+import { accessStore, notSavedYet } from '../unsavedAccess';
+import { drop, keep, noted, noteIntact } from '../accessNote';
+import type { Restored } from '../restoredAccess';
 
 /**
  * The one place where text leaves ShellLeap for a model. The window asks to *prepare* a
@@ -46,6 +50,8 @@ export interface AiConfig {
     hidden: boolean;
     whatsNewSeen: boolean;
     ctrlIHintOff: boolean;
+    /** The servers and logins this access was given for. */
+    origin?: Origin;
 }
 
 export type TaskLevel = 'off' | 'read' | 'ask' | 'full';
@@ -67,13 +73,124 @@ const DEFAULTS: AiConfig = {
     ctrlIHintOff: false,
 };
 
-/** Lowered AI settings that are not on disk yet, or could not be saved: in force until ShellLeap closes. */
+/** Lowered AI settings that are not on disk yet, or could not be saved: in force, and saved again later (unsavedAccess.ts). */
 let held: AiConfig | null = null;
+/** What is held is also in the note for the next start. */
+let inNote = false;
+/** The note of an earlier run was looked at. */
+let checked = false;
+let restored: Restored[] = [];
 
 export function aiConfig(): AiConfig {
-    const saved = (isVaultUnlocked() && held) || readStore(STORE);
+    recover();
+    const cfg = shape((isVaultUnlocked() && held) || readStore(STORE));
+    const origin = originNow(cfg.origin);
+    if (sameOrigin(origin, cfg.origin)) return cfg;
+    // The same for AI as for agents (agents/registry.ts): off, and every task level above Off is asked again
+    const next: AiConfig = { ...cfg, origin, enabled: false, taskAccess: Object.fromEntries(Object.entries(cfg.taskAccess).filter(([, l]) => l === 'off')) };
+    if (cfg.enabled || Object.keys(next.taskAccess).length < Object.keys(cfg.taskAccess).length) {
+        serversReplaced();
+        try {
+            lowerConfig(next, 'servers or logins came from an unencrypted file');
+        } catch {
+            /* in force; it is found again at the next start if it can't be saved */
+        }
+    }
+    return next;
+}
+
+function shape(saved: any): AiConfig {
     return { ...DEFAULTS, ...(saved || {}), models: { ...(saved?.models || {}) }, keys: { ...(saved?.keys || {}) }, taskAccess: { ...(saved?.taskAccess || {}) } };
 }
+
+/** What the note holds: only what is lower than on disk. No keys, only which were removed. */
+interface Lowered {
+    enabled?: false;
+    localOnly?: true;
+    /** null: ask the first time again. */
+    taskAccess: Record<string, TaskLevel | null>;
+    keysRemoved: string[];
+}
+
+function lowered(disk: AiConfig, now: AiConfig): Lowered {
+    const out: Lowered = { taskAccess: {}, keysRemoved: Object.keys(disk.keys).filter((k) => disk.keys[k as ProviderKind] && !now.keys[k as ProviderKind]) };
+    if (disk.enabled && !now.enabled) out.enabled = false;
+    if (!disk.localOnly && now.localOnly) out.localOnly = true;
+    for (const h of new Set([...Object.keys(disk.taskAccess), ...Object.keys(now.taskAccess)])) if (disk.taskAccess[h] !== now.taskAccess[h]) out.taskAccess[h] = now.taskAccess[h] ?? null;
+    return out;
+}
+
+const TASK_NOW: Record<TaskLevel, string> = { off: 'Off', read: 'Read only', ask: 'Ask before changes', full: 'Full control' };
+/** Not decided yet (asks the first time) is more than Off and less than Read only. */
+const height = (l: TaskLevel | null | undefined) => (l === 'off' ? -1 : l ? TASK_LEVELS.indexOf(l) : 0);
+
+/** Take away from cfg what the note says was taken away; never the other way. Returns what changed. */
+function applyNote(cfg: AiConfig, note: Lowered): Restored[] {
+    const out: Restored[] = [];
+    if (note.enabled === false && cfg.enabled) {
+        cfg.enabled = false;
+        out.push({ who: 'AI', now: 'turned off' });
+    }
+    if (note.localOnly === true && !cfg.localOnly) {
+        cfg.localOnly = true;
+        out.push({ who: 'AI', now: 'local models only' });
+    }
+    for (const k of Array.isArray(note.keysRemoved) ? note.keysRemoved : [])
+        if (['anthropic', 'openai', 'local'].includes(k) && cfg.keys[k as ProviderKind]) {
+            delete cfg.keys[k as ProviderKind];
+            out.push({ who: 'AI', now: `the API key for ${{ anthropic: 'Anthropic', openai: 'OpenAI-compatible', local: 'the local model' }[k as ProviderKind]} is removed` });
+        }
+    for (const [host, level] of Object.entries(note.taskAccess ?? {})) {
+        if (level !== null && !TASK_LEVELS.includes(level)) continue;
+        const saved = Object.prototype.hasOwnProperty.call(cfg.taskAccess, host) ? cfg.taskAccess[host] : undefined;
+        if (height(level) >= height(saved)) continue;
+        if (level) cfg.taskAccess[host] = level;
+        else delete cfg.taskAccess[host];
+        out.push({ who: 'AI tasks', hostId: host, now: level ? TASK_NOW[level] : 'asks you first' });
+    }
+    return out;
+}
+
+/** Before the first use: lower settings that an earlier run could not save are used again. */
+function recover() {
+    if (checked || !isVaultUnlocked()) return;
+    const note = noted('ai');
+    const saved = readStore(STORE);
+    if (note && !saved && !neverSaved(STORE)) return; // can't be read now: AI is off either way
+    checked = true;
+    if (!note) return;
+    const cfg = structuredClone(shape(saved));
+    const changes = applyNote(cfg, note);
+    if (!changes.length) {
+        if (!drop('ai', STORE)) notSavedYet(); // it was saved after all
+        return;
+    }
+    held = cfg;
+    inNote = true;
+    restored = changes;
+    try {
+        saveConfig(cfg);
+    } catch (e) {
+        console.error('[AI] Lowered settings from the last run are still not saved:', (e as Error)?.message);
+        notSavedYet();
+    }
+}
+
+/** What the last run lowered and could not save, once, to tell the person. */
+export function takeRestored(): Restored[] {
+    recover();
+    const out = restored;
+    restored = [];
+    return out;
+}
+
+function note() {
+    const disk = readStore(STORE);
+    // Can't be read now, so what is lower than there isn't known: an earlier note stays as it is
+    inNote = !!held && (!!disk || neverSaved(STORE)) && keep('ai', lowered(shape(disk), held));
+}
+
+const isNoted = () => inNote && noteIntact();
 
 /** Save what AI tasks may do on one server (used by the first-run question in a task). */
 export function setTaskLevel(hostId: string, level: TaskLevel) {
@@ -83,8 +200,9 @@ export function setTaskLevel(hostId: string, level: TaskLevel) {
 }
 
 function saveConfig(cfg: AiConfig) {
-    if (!writePrivateStore(STORE, cfg)) throw new Error('Could not save AI settings (is ShellLeap unlocked?)');
+    if (!writePrivateStore(STORE, cfg)) throw new Error(takeKept(STORE) || 'Could not save AI settings (is ShellLeap unlocked?)');
     held = null;
+    if (!drop('ai', STORE)) notSavedYet();
     forgetSecretCache();
     // A new provider or address: requests and tasks set up for the old one end
     stopWork('the AI settings changed');
@@ -93,6 +211,11 @@ function saveConfig(cfg: AiConfig) {
 /** Take something away from AI: in force and stopped first, then saved (see services/stopWork.ts). */
 function lowerConfig(cfg: AiConfig, why: string) {
     if (!isVaultUnlocked()) throw new Blocked('ShellLeap is locked.');
+    if (!held && readFailed(STORE)) {
+        // AI is off as long as they can't be read; cfg is not what is saved
+        stopWork(why);
+        saveConfig(cfg); // refused, and says why
+    }
     held = cfg;
     forgetSecretCache();
     stopWork(why);
@@ -100,9 +223,24 @@ function lowerConfig(cfg: AiConfig, why: string) {
         saveConfig(cfg);
     } catch (e) {
         console.error('[AI] Lowered settings are in force but not saved:', (e as Error)?.message);
-        throw new Blocked(NOT_SAVED);
+        note();
+        notSavedYet();
+        throw new Blocked(notSaved(isNoted()));
     }
 }
+accessStore({
+    unsaved: () => !!held,
+    noted: isNoted,
+    save: () => {
+        if (!held) return;
+        try {
+            saveConfig(held);
+        } catch (e) {
+            if (!isNoted()) note();
+            throw e;
+        }
+    },
+});
 
 // Agents may not forward the local model's port (and the model may not sit behind a forward)
 setLocalModelUrl(() => (isVaultUnlocked() ? aiConfig().localUrl : DEFAULTS.localUrl));

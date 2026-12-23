@@ -48,7 +48,7 @@ Changes apply to open terminals immediately.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | **Default connection** | What Enter and double-click open for a host: SSH or SFTP | SSH |
-| **Confirm before closing** | Ask before closing tabs or quitting while sessions are connected | On |
+| **Confirm before closing** | Ask before closing tabs or quitting while sessions are connected, and before ending a connection used for Edit remote | On |
 
 ## AI and agents
 

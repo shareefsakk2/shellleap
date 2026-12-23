@@ -25,6 +25,8 @@ mock('../services/storage', {
     onVaultUnlock: () => () => {},
     dataDir: () => '/nonexistent',
     watchStore: () => {},
+    originNow: (known = {}) => known,
+    sameOrigin: () => true,
 });
 
 type H = { id: string; label: string; address: string; username: string; groupId?: string; production?: boolean; agentForward?: boolean; aiPolicy?: any; unblockedPaths?: string[] };
@@ -561,6 +563,30 @@ test('transfers refuse network paths before touching them', async () => {
         assert.match(r.text, /network/);
     }
     assert.equal(asked, 0);
+});
+
+test('an uploaded file that replaces another keeps its permissions and owner', async () => {
+    grant('h-stg', { tier: 2 });
+    answer = true;
+    const fs = require('fs'), path = require('path');
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'shellleap-agent-up-'));
+    const local_path = path.join(dir, 'report.txt');
+    fs.writeFileSync(local_path, 'new text', { mode: 0o644 });
+    const modes: number[] = [];
+    const { chmod, lstat, stat: remoteStat } = fakeSftp;
+    const as600 = (f: any) => (p: string, cb: any) => f(p, (e: any, st: any) => cb(e, st && st.isFile() ? { ...st, mode: 0o100600 } : st));
+    Object.assign(fakeSftp, { chmod: (_p: string, m: number, cb: any) => (modes.push(m), cb()), lstat: as600(lstat), stat: as600(remoteStat) });
+    try {
+        FILES['/home/tester/private.txt'] = 'old text';
+        const r = await call('upload', { host: 'staging', local_path, remote_path: '/home/tester/private.txt' });
+        assert.equal(r.isError, false, r.text);
+        assert.equal(FILES['/home/tester/private.txt'], 'new text');
+        assert.deepEqual([...new Set(modes)], [0o600]);
+    } finally {
+        Object.assign(fakeSftp, { chmod, lstat, stat: remoteStat });
+        delete FILES['/home/tester/private.txt'];
+        fs.rmSync(dir, { recursive: true });
+    }
 });
 
 test('open_forward refuses the local model port', async () => {

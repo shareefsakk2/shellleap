@@ -30,7 +30,7 @@ export function useTransferRows(sessionId: string, mounted: MutableRefObject<boo
             if (!mounted.current) return;
             setTransfers((prev) => {
                 const row = prev.get(transferId);
-                if (!row || (row.status !== 'done' && row.status !== 'cancelled')) return prev;
+                if (!row || (row.status !== 'done' && row.status !== 'cancelled' && row.status !== 'kept')) return prev;
                 const next = new Map(prev);
                 next.delete(transferId);
                 return next;

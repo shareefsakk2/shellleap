@@ -1,4 +1,4 @@
-import { Client, SFTPWrapper } from 'ssh2';
+import { Client, ClientChannel, SFTPWrapper } from 'ssh2';
 import { openChain, connectClient, describeError, ConnectContext, DEFAULT_TIMING, Target } from '../connect';
 import type { Prompter } from '../prompts';
 import { onVaultLock } from '../storage';
@@ -9,6 +9,7 @@ import { rendererPrompter, cancelPrompts } from '../prompts';
 import { registry } from './registry';
 import { loginOf, mayConnect } from './toolkit';
 import { workSource } from '../stopWork';
+import { ignoresStop, turn } from './oldServers';
 
 /**
  * SSH connections used only for agent work: one per agent and host, separate from the
@@ -207,15 +208,33 @@ export interface ExecOptions {
 export async function exec(agentId: string, hostId: string, command: string, opts: ExecOptions): Promise<ExecResult> {
     if (opts.signal?.aborted) throw new Error('Cancelled');
     const c = await connection(agentId, hostId);
-    if (opts.signal?.aborted) throw new Error('Cancelled');
-    opts.still?.();
+    const old = ignoresStop(c.client) ? await turn(c.client) : undefined;
+    try {
+        if (opts.signal?.aborted) throw new Error('Cancelled');
+        opts.still?.();
+    } catch (e) {
+        old?.skip();
+        throw e;
+    }
     c.busy++;
     c.commands++;
     changed();
     try {
         return await new Promise<ExecResult>((resolve, reject) => {
-            c.client.exec(command, (err, stream) => {
-                if (err) return reject(new Error(`Could not run the command: ${err.message}`));
+            const start = (cb: (err: Error | undefined, stream: ClientChannel) => void) => {
+                try {
+                    c.client.exec(command, cb);
+                } catch (e) {
+                    old?.skip(); // the connection is gone: the commands waiting behind this one must hear that too
+                    reject(e);
+                }
+            };
+            start((err, stream) => {
+                if (err) {
+                    old?.skip();
+                    return reject(new Error(`Could not run the command: ${err.message}`));
+                }
+                old?.started(() => ended);
                 const out: Buffer[] = [];
                 const errOut: Buffer[] = [];
                 let size = 0;
@@ -236,6 +255,9 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                 let ended = false;
                 let stopping: NodeJS.Timeout | undefined;
                 let done = false;
+                /** On an old server: a part of the command that ShellLeap can't end was seen. */
+                let left = false;
+                let ending = false;
                 const finish = (code: number | null) => {
                     if (done) return;
                     done = true;
@@ -247,18 +269,28 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                         const t = Buffer.concat(b).toString('utf8');
                         return truncated || timedOut ? t.slice(0, t.lastIndexOf('\n') + 1) : t;
                     };
-                    const unconfirmed = !!stopping && !ended;
+                    const unconfirmed = !!stopping && (!ended || left);
                     if (unconfirmed) opts.onLeft?.();
                     resolve({ stdout: text(out), stderr: text(errOut), code: code ?? null, truncated, timedOut, unconfirmed: unconfirmed || undefined });
                 };
                 /**
                  * Ask the server to end the command, and wait a moment for it to say it did. OpenSSH
-                 * before 7.9 ignores the request, and closing the channel doesn't end a command with
-                 * no terminal, so without that answer the command counts as maybe still running.
+                 * before 7.9 ignores the request, so there it is ended another way (oldServers.ts).
+                 * Without that answer the command counts as maybe still running.
                  */
                 const stop = () => {
                     if (stopping) return;
                     try { stream.signal('KILL'); } catch { /* not supported */ }
+                    if (old) {
+                        ending = true;
+                        void old.kill().then((l) => {
+                            left = l;
+                            ending = false;
+                            if (!ended) return;
+                            try { stream.close(); } catch { /* closed */ }
+                            finish(null);
+                        });
+                    }
                     stopping = setTimeout(() => {
                         try { stream.close(); } catch { /* closed */ }
                         finish(null);
@@ -266,7 +298,7 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                 };
                 stream.on('exit', () => {
                     ended = true;
-                    if (!stopping) return;
+                    if (!stopping || ending) return;
                     try { stream.close(); } catch { /* closed */ }
                     finish(null);
                 });
@@ -279,7 +311,9 @@ export async function exec(agentId: string, hostId: string, command: string, opt
                 if (opts.signal?.aborted) stop();
                 stream.on('data', take(out));
                 stream.stderr.on('data', take(errOut));
-                stream.on('close', (code: number | null) => finish(code));
+                stream.on('close', (code: number | null) => {
+                    if (!ending || !ended) finish(code);
+                });
             });
         });
     } finally {
@@ -293,16 +327,42 @@ export async function exec(agentId: string, hostId: string, command: string, opt
 /** A long-running command whose output arrives in pieces (stream_log). */
 export async function spawn(agentId: string, hostId: string, command: string, onData: (s: string) => void, onEnd: () => void, still?: () => void): Promise<() => void> {
     const c = await connection(agentId, hostId);
-    still?.();
+    const old = ignoresStop(c.client) ? await turn(c.client) : undefined;
+    try {
+        still?.();
+    } catch (e) {
+        old?.skip();
+        throw e;
+    }
     c.busy++;
     changed();
     return new Promise((resolve, reject) => {
-        c.client.exec(command, (err, stream) => {
-            if (err) {
-                c.busy--;
-                changed();
-                return reject(new Error(`Could not start: ${err.message}`));
+        const failed = (e: Error) => {
+            old?.skip();
+            c.busy--;
+            changed();
+            reject(new Error(`Could not start: ${e.message}`));
+        };
+        const start = (cb: (err: Error | undefined, stream: ClientChannel) => void) => {
+            try {
+                c.client.exec(command, cb);
+            } catch (e) {
+                failed(e as Error);
             }
+        };
+        start((err, stream) => {
+            if (err) return failed(err);
+            let exited = false;
+            stream.on('exit', () => (exited = true));
+            old?.started(() => exited);
+            // close() leaves the connection up for a moment while commands are counted on it
+            if (old) c.commands++;
+            let counted = !!old;
+            const letGo = () => {
+                if (!counted) return;
+                counted = false;
+                if (--c.commands === 0 && c.closed) c.end();
+            };
             let ended = false;
             const end = () => {
                 if (ended) return;
@@ -314,8 +374,12 @@ export async function spawn(agentId: string, hostId: string, command: string, on
             };
             stream.on('data', (d: Buffer) => onData(d.toString('utf8')));
             stream.stderr.on('data', (d: Buffer) => onData(d.toString('utf8')));
-            stream.on('close', end);
+            stream.on('close', () => {
+                if (!ended) letGo(); // it ended on its own
+                end();
+            });
             resolve(() => {
+                if (!ended) void old?.kill().finally(letGo);
                 try { stream.signal('KILL'); } catch { /* not supported */ }
                 try { stream.close(); } catch { /* closed */ }
                 end();

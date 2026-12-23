@@ -91,7 +91,7 @@ Cyberduck (free, Mac and Windows) [reads `ProxyJump` from `~/.ssh/config`](https
 2. Add the server as a host with the address the bastion uses for it, such as `10.0.0.5`.
 3. Under **Network and tunneling**, choose the bastion in **Jump host**, then click **Add host**.
 
-Click **SFTP** on the server's card. The first time, ShellLeap asks whether you trust each server's key, the bastion first. Then your files are on the left and the server's are on the right, and you [drag files across](/docs/servers/sftp/). Before you replace an important file, [keep a copy](/docs/servers/sftp/#upload-and-download): cancelling can delete the original, and a dropped upload can leave it incomplete. An upload or edit also [resets the file's permissions](/docs/servers/sftp/#upload-and-download), so other users of the server may be able to read and change it: set them again afterwards, for example with `chmod 600`.
+Click **SFTP** on the server's card. The first time, ShellLeap asks whether you trust each server's key, the bastion first. Then your files are on the left and the server's are on the right, and you [drag files across](/docs/servers/sftp/). If you still have version 1.2.6 or earlier, [update](https://github.com/shareefsakk2/shellleap/releases/latest) before you replace or edit files: those versions could [lose a file or open it to other users of the server](/docs/servers/sftp/#upload-and-download).
 
 A jump host can have its own jump host, for networks with more than one hop. Set it on the saved bastion: the import keeps only the first entry of a comma-separated `ProxyJump` list.
 

@@ -38,11 +38,32 @@ Before an upload, ShellLeap checks the local files. If one looks like it holds s
 
 If a file with the same name is already there, ShellLeap asks **Replace file?** with **Cancel**, **Skip** and **Replace**. When several files clash, turn on **Apply to all remaining** to answer once.
 
-:::caution[Before you replace an important file, keep a copy]
-ShellLeap writes the new file straight over the old one. If you cancel partway, the old file is lost: on the server for an upload, on your computer for a download. If the connection drops, an upload leaves an incomplete file on the server, and a download loses the old file on your computer.
+From version 1.2.7, the old file stays as it was until the new one is complete, so cancelling or losing the connection doesn't harm it. The new file gets the old one's permissions. If the old file changes during the transfer, ShellLeap leaves it alone and says so. In version 1.2.6 and earlier, the old file could be deleted or left incomplete, and uploaded and edited files got the permissions `666`, so other users of the server could read or change them.
 
-An upload, **Edit remote** or an AI edit also sets the file's permissions on the server to `666`, even if it was private, so other users of that server may be able to read and change it. Set them again afterwards: right-click the file, choose **Permissions** and enter `600` for a private file, or run `chmod 600` on it.
+:::caution[Files changed with version 1.2.6 or earlier]
+Updating ShellLeap doesn't repair these files. Check private files, keys and `authorized_keys` that you uploaded or edited: right-click the file, choose **Permissions** and enter `600`, or run `chmod 600` on it. A server may refuse a key whose `authorized_keys` file other users can write to.
 :::
+
+### When ShellLeap asks before writing straight over a file
+
+Sometimes the new file can't be put next to the old one first. ShellLeap then asks **Replace … without a safety copy?** Choose **Keep the old file**, or make a copy yourself before you choose **Replace it anyway**: if the transfer stops halfway, the old file is lost. ShellLeap asks when:
+
+- you can't create files in that folder;
+- the file belongs to another user or group, or a new file can't get the same permissions;
+- the file has a second name (a hard link) or, for a download on Linux or macOS, the old file on your computer has an access list;
+- the server can't rename files, as with some object storage, or doesn't show enough about the file, such as its type, size or permissions;
+- the server refused to put the new file in the old one's place, as can happen with a file that is mounted by itself.
+
+**Replace files in this folder until I disconnect** stops the question for that folder. If you keep the old file, the other files of the same transfer that need the question are kept too.
+
+### Limits
+
+- **Mounted files.** A single file that is mounted into a container, for example with `docker run -v /srv/app.conf:/etc/app.conf`, is a new file after you replace it on the server. The container keeps the old content until you restart it. Mount the folder instead. The first try to replace such a file can end with an error that leaves it unchanged; try again, and ShellLeap asks.
+- **Room on the disk.** Until the new file is complete, both files are there, so the disk needs room for both. If there isn't enough, the old file stays.
+- **Files that keep changing.** A file that changes during the transfer, such as a busy log, isn't replaced.
+- **Links.** If you replace a link, ShellLeap replaces the file it points to, and the link stays. If that file is missing, nothing is transferred.
+- **AI agents** can't answer the question above. Where you would be asked, their transfer is refused, and they are told why.
+- **Access lists.** Access lists on the server (set with `setfacl`) are not kept, because SFTP doesn't show them. Users named in the list lose their access, and the file's group may get more than the list allowed. Check such a file with `getfacl` after you replace or edit it.
 
 ## Move a whole folder
 
@@ -59,27 +80,38 @@ If you drag only a folder, ShellLeap says "Folders can’t be transferred yet. S
 
 ## Transfers
 
-Running and finished transfers are listed at the bottom of the tab, with their progress. Cancel one with its own button, or all with **Cancel all**. Cancelling a transfer that is replacing a file [loses the old file](#upload-and-download).
+Running and finished transfers are listed at the bottom of the tab, with their progress. Cancel one with its own button, or all with **Cancel all**.
 
 ## Edit a remote file
 
-:::caution[Keep the tab connected and ShellLeap unlocked until you have finished editing]
-Saves you make after closing the tab, after the connection ends or after ShellLeap locks are not uploaded, even if you connect again. ShellLeap doesn't tell you. If that happened, save your edited file in another folder and [upload it](#upload-and-download). Don't open it with **Edit remote** again first: that can replace your edited copy with the file from the server.
+:::caution[Keep the tab connected until you have finished editing]
+Saves you make after closing the tab, disconnecting or quitting are not uploaded. From version 1.2.7, ShellLeap names the files you opened with **Edit remote** and asks before it does one of these, if **Settings → Behavior → Confirm before closing** is on. If you save such a file after closing the tab or disconnecting, ShellLeap tells you once and shows where your copy is. After you quit, it can't tell you. Up to version 1.2.6, it says nothing.
 :::
 
-:::caution[Don't open two files with the same name in one SFTP tab]
-In version 1.2.6 and earlier, **Edit remote** keeps one copy per file name for each tab. If you open `config.php` from one folder and then `config.php` from another, the second file's contents can replace the first file on the server, even if you save nothing. Open the second file in a separate SFTP tab. If you have already done this, check the first file.
+:::caution[Update before you use Edit remote in version 1.2.6 or earlier]
+These faults could lose your work. They are fixed in version 1.2.7, but updating doesn't repair files that were already changed.
+
+- **Two files with the same name could overwrite each other.** If you opened `config.php` from one folder and then `config.php` from another in the same SFTP tab, the second file's contents could replace the first file on the server, even if you saved nothing. If you did this, check the first file.
+- **On Linux, your saves did not reach the server,** and ShellLeap didn't say so. If you relied on it, check those files on the server. Your changes may exist only in a copy under `/tmp` on your computer, which is usually cleared at a restart.
+- **On every system, saves made after the connection dropped or after ShellLeap locked were not uploaded,** also without a word.
+
+If your edits are only on your computer, save that copy in another folder first and [upload it](#upload-and-download). In those versions, opening the file with **Edit remote** again can replace your copy with the file from the server.
 :::
 
-Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. On Windows and macOS, each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. While the tab is connected, it uploads the file each time you save. The status line then shows **Synced:** and the file name. During a new upload it can still show the save before.
 
-:::caution[On Linux, don't use Edit remote in version 1.2.6 or earlier]
-The file opens, but your saves may never reach the server, and ShellLeap doesn't tell you. Download the file, edit it on your computer and [upload it again](#upload-and-download) instead.
+If the connection is down when you save, ShellLeap says that the save was not uploaded. Reconnect, then save again.
 
-If you have already used **Edit remote** on Linux, check the file on the server. Your changes may exist only in a copy under `/tmp` on your computer, which is usually cleared at a restart. Save that copy in another folder first: opening the file with **Edit remote** again can replace it.
-:::
+Locking ShellLeap ends its connections. If you save while it is locked, or before the tab is connected again, ShellLeap tells you once it is unlocked, and uploads the file when that tab is connected again. A tab connects when you open it. Wait for **Synced:** before you close the tab or ShellLeap.
 
-Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first. Each save also [resets the file's permissions](#upload-and-download), so set them again when you have finished.
+To go on after you disconnected or closed the tab, open the file with **Edit remote** again. If you had already saved something by then, save that copy in another folder first and [upload it](#upload-and-download): a new tab doesn't offer it.
+
+From version 1.2.7, ShellLeap also asks you:
+
+- **when you save, if the file was changed on the server after you opened it:** keep the server's file, or replace it with yours. This also covers a save from another tab. ShellLeap compares the contents of files up to 128 KB. For larger files it compares size and time, so it can miss someone else's change that keeps the size and comes within the same second;
+- **when you open a file again, if your computer has edits of it that were not uploaded:** open your edited copy, or the server's file. The server's file replaces those edits. ShellLeap also asks after you restart it, if you open the file in the same tab. A restart of the computer can delete those edits.
+
+From version 1.2.7, a save replaces the file on the server only when the whole new version has arrived, and so does **Apply and upload** after an AI edit. The [same exceptions and limits](#when-shellleap-asks-before-writing-straight-over-a-file) apply. If nobody answers the question within 2 minutes, the file on the server stays as it was: save again to be asked again.
 
 Files that would run instead of opening in an editor, such as `.exe` or `.bat` on Windows, are refused. Download them and open them yourself if you trust them.
 

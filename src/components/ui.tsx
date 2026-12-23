@@ -513,12 +513,14 @@ interface ConfirmProps {
     title: string;
     message: React.ReactNode;
     confirmLabel: string;
+    /** Names what staying means, and gets the keyboard focus. */
+    cancelLabel?: string;
     danger?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
 }
 
-export function ConfirmDialog({ open, title, message, confirmLabel, danger, onConfirm, onCancel }: ConfirmProps) {
+export function ConfirmDialog({ open, title, message, confirmLabel, cancelLabel, danger, onConfirm, onCancel }: ConfirmProps) {
     return (
         <Dialog
             open={open}
@@ -527,10 +529,10 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger, onCo
             width={400}
             footer={
                 <>
-                    <Button variant="ghost" onClick={onCancel}>
-                        Cancel
+                    <Button variant="ghost" onClick={onCancel} data-autofocus={cancelLabel ? true : undefined}>
+                        {cancelLabel ?? 'Cancel'}
                     </Button>
-                    <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} data-autofocus>
+                    <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} data-autofocus={cancelLabel ? undefined : true}>
                         {confirmLabel}
                     </Button>
                 </>

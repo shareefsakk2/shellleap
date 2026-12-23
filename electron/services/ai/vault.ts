@@ -7,6 +7,7 @@ import { hostSecretValues, SecretSet } from './redact';
 import { dataPolicy } from './policy';
 import type { DataPolicy, PolicyGroup, PolicyHost } from './policy';
 import { stopWork } from '../stopWork';
+import { accessStore, notSavedYet } from '../unsavedAccess';
 
 /**
  * The main process's own view of hosts and the keychain, read straight from the
@@ -82,8 +83,11 @@ watchStore('host-storage', {
     },
     after: (saved) => {
         if (saved) unsaved = null;
+        else notSavedYet();
     },
 });
+// The window holds the whole list and saves it with its next change; here only the question on closing
+accessStore({ unsaved: () => !!unsaved });
 
 export function hostsAndGroups(): { hosts: VaultHost[]; groups: PolicyGroup[] } {
     const s = state('host-storage');

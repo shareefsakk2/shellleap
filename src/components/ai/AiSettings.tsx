@@ -10,7 +10,7 @@ import { AgentSettings, TaskLevels } from './AgentSettings';
 const PROVIDERS: { id: ProviderKind; label: string; hint: string }[] = [
     { id: 'anthropic', label: 'Anthropic', hint: 'Claude models through your own Anthropic API key.' },
     { id: 'openai', label: 'OpenAI-compatible', hint: 'OpenAI, OpenRouter, or any server that speaks the OpenAI chat API.' },
-    { id: 'local', label: 'On this computer', hint: 'Ollama, LM Studio or llama.cpp. Nothing leaves this computer.' },
+    { id: 'local', label: 'On this computer', hint: 'Ollama, LM Studio or llama.cpp. ShellLeap sends your text only to that program.' },
 ];
 
 const URL_PRESETS = [
@@ -87,7 +87,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
         <div className="flex flex-col gap-10">
             <Section
                 title="AI and agents"
-                description="Off until you turn it on. You bring your own API key or run a model on this computer. Every request is checked for saved passwords, keys and tokens first, and they are replaced before anything is sent."
+                description="Off until you turn it on. You bring your own API key or run a model on this computer. Passwords, keys and tokens that ShellLeap recognises are replaced before anything is sent. It can miss some."
             >
                 <Row label="Use AI" description="Type what you want at a terminal prompt and press Ctrl+I to turn it into a command. Explain output, and work on files in SFTP.">
                     <Toggle label="Use AI" checked={!!status.enabled} onChange={(c) => save(() => configure({ enabled: c }))} />
@@ -229,7 +229,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                         }
                     />
                 </Row>
-                <Row label="Show each request first" description="See exactly what will be sent, and where, and press Send yourself. Off by default; the Activity log records every request either way.">
+                <Row label="Show each request first" description="See exactly what will be sent, and where, and press Send yourself. Off by default; requests are recorded in the Activity log either way.">
                     <Toggle label="Show each request first" checked={!!status.preview} onChange={(c) => save(() => configure({ preview: c }))} />
                 </Row>
                 <div>
@@ -244,7 +244,7 @@ export function AiSettings({ Row, Section }: { Row: React.FC<{ label: string; de
                         onSet={async (hostId, level, password) => setStatus((await aiCall<{ status: AiStatus }>('ai-set-task-access', { hostId, level, password })).status)}
                     />
                 </div>
-                <Row label="Activity log" description="Every model request and agent action, encrypted and chained so edits show up.">
+                <Row label="Activity log" description="Model requests and agent actions, encrypted and chained so edits show up. It can have gaps.">
                     <div className="flex gap-2">
                         <Button size="sm" variant="ghost" onClick={() => save(() => aiCall('ai-audit-export'))}>
                             Export…

@@ -1,16 +1,26 @@
 name: Build and Release
 
+# 1. build        makes the packages on each system
+# 2. start-check  installs and uses every package on a fresh machine
+# 3. publish      makes the release public, only for a pushed version tag and only
+#                 when every package passed
+#
+# Started by hand ("Run workflow"), it does 1 and 2 and never publishes.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
-permissions:
-  contents: write
+# Each job asks for what it needs
+permissions: {}
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
     # Native modules can need the glibc of the system that builds them, so Linux builds
     # inside Ubuntu 22.04 (glibc 2.35), whatever the runner is. Empty means no container.
     container: ${{ matrix.os == 'ubuntu-24.04' && 'ubuntu:22.04' || '' }}
@@ -29,27 +39,36 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git build-essential python3 file xz-utils
 
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20
           cache: 'npm'
+
+      - name: Check that the version tag matches package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json says $version"
+            exit 1
+          fi
+        shell: bash
 
       - name: Install Dependencies
         run: npm install
 
       - name: Build and Package
-        # We build but DO NOT publish here to avoid race conditions and triple release notes
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Only builds. The publish job makes the release, after the start check
         run: |
           npm run build
-          if [ "${{ matrix.os }}" == "ubuntu-24.04" ]; then
-            npx electron-builder build --linux --dir --publish never
-            npx electron-builder build --linux --publish never
-          elif [ "${{ matrix.os }}" == "macos-latest" ]; then
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            bash scripts/build-linux.sh
+          elif [ "$RUNNER_OS" == "macOS" ]; then
             npx electron-builder build --macos --publish never
           else
             npx electron-builder build --windows --publish never
@@ -61,7 +80,7 @@ jobs:
         run: bash scripts/check-linux-glibc.sh 2.35 dist/build/*.deb dist/build/*.AppImage
 
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-artifacts-${{ matrix.os }}
           path: |
@@ -69,28 +88,157 @@ jobs:
             dist/build/*.AppImage
             dist/build/*.dmg
             dist/build/ShellLeap-Setup-*.exe
-            dist/build/*.zip
           if-no-files-found: error
 
-  publish:
+  start-check:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu the packages are for
+          - os: ubuntu-22.04
+            built-on: ubuntu-24.04
+            packages: 2
+          # A current Ubuntu, which blocks the sandbox of programs that no package set up:
+          # the .deb must work, and the AppImage must say what to do
+          - os: ubuntu-24.04
+            built-on: ubuntu-24.04
+            packages: 2
+          - os: macos-latest
+            built-on: macos-latest
+            packages: 1
+          - os: windows-latest
+            built-on: windows-latest
+            packages: 1
+
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # The check needs Node 22 and installs no npm packages
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Download the packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-artifacts-${{ matrix.built-on }}
+          path: packages
+
+      - name: Install a display and FUSE
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libfuse2
+
+      # Ubuntu's own default. Set here so the check doesn't depend on how GitHub sets up its machines.
+      - name: Block unprivileged user namespaces, as Ubuntu does
+        if: matrix.os == 'ubuntu-24.04'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+
+      - name: Install, start and use each package
+        env:
+          EXPECTED: ${{ matrix.packages }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          shopt -s nullglob
+          files=(packages/*.deb packages/*.AppImage packages/*.dmg packages/*.exe)
+          if [ "${#files[@]}" -ne "$EXPECTED" ]; then
+            echo "::error::Expected $EXPECTED package(s), found ${#files[@]}"
+            exit 1
+          fi
+          failed=0
+          for file in "${files[@]}"; do
+            results="results/$(basename "$file")"
+            if [ "$RUNNER_OS" == "Linux" ]; then
+              xvfb-run -a -s '-screen 0 1400x900x24' node scripts/start-check.mjs "$file" "$version" "$results" || failed=1
+            else
+              node scripts/start-check.mjs "$file" "$version" "$results" || failed=1
+            fi
+          done
+          exit "$failed"
+        shell: bash
+
+      # Logs and pictures of the runner and a throwaway profile. Anyone can read them.
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: start-check-${{ matrix.os }}
+          path: results
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    needs: [build, start-check]
+    # A failed or skipped job above stops this one. Don't add always() or !cancelled() here.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Download All Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           path: dist/release
           pattern: release-artifacts-*
           merge-multiple: true
 
+      - name: Download the start check results
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dist/results
+          pattern: start-check-*
+
+      # Every file must be one that passed, unchanged, and none may be missing
+      - name: Compare the files with the ones that passed
+        run: |
+          cat dist/results/*/*/passed.sha256 > dist/passed.sha256
+          cat dist/passed.sha256
+          cd dist/release
+          test "$(find . -type f | wc -l)" -eq 4
+          test "$(sort -u ../passed.sha256 | wc -l)" -eq 4
+          sha256sum --check --strict ../passed.sha256
+        shell: bash
+
       - name: Write latest.json for the update check
-        run: node scripts/write-latest-json.mjs "${{ github.ref_name }}" dist/release
+        run: node scripts/write-latest-json.mjs "$GITHUB_REF_NAME" dist/release
+
+      # Testing takes a while, and a run can be started again much later
+      - name: Check that the version tag still stands and nothing newer is out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$now" != "$GITHUB_SHA" ]; then
+            echo "::error::$GITHUB_REF_NAME now points to $now, but $GITHUB_SHA was tested"
+            exit 1
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          newest=$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)
+          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::$latest is already out and is newer than $GITHUB_REF_NAME"
+            exit 1
+          fi
+        shell: bash
 
       - name: Create Release and Upload
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           body_path: RELEASE_NOTES.md
           files: |
@@ -99,6 +247,7 @@ jobs:
             dist/release/*.dmg
             dist/release/*.exe
             dist/release/latest.json
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
           generate_release_notes: true

@@ -8,6 +8,7 @@ import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
 import { SessionWorkspace } from './SessionWorkspace';
+import { aboutOpenFiles } from '@/lib/openFiles';
 import { AuthPrompts } from './AuthPrompts';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect, Suspense } from 'react';
@@ -33,6 +34,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [confirmQuit, setConfirmQuit] = useState(false);
+    const [openFiles, setOpenFiles] = useState(''); // about files opened with "Edit remote", for the quit question
     const [saveFailed, setSaveFailed] = useState(false);
 
     useEffect(() => {
@@ -53,7 +55,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
     // Keep the main process told whether closing the window needs a warning.
     useEffect(() => {
         // The count, so a native fallback question can name it (0 = no warning)
-        window.electron?.send('set-close-guard', closeConfirmation ? liveCount : 0);
+        window.electron?.send('set-close-guard', closeConfirmation ? liveCount : 0, closeConfirmation);
     }, [closeConfirmation, liveCount]);
 
     // Automatic lock: the main process watches idle time and the computer's own lock and sleep
@@ -78,7 +80,10 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         if (!window.electron) return;
-        const onCloseRequested = () => setConfirmQuit(true);
+        const onCloseRequested = async () => {
+            setOpenFiles(await aboutOpenFiles());
+            setConfirmQuit(true);
+        };
         const offRequested = window.electron.on('app-close-requested', onCloseRequested);
         const offCancelled = window.electron.on('app-close-cancelled', () => setConfirmQuit(false));
         return () => { offRequested?.(); offCancelled?.(); };
@@ -149,10 +154,10 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
                         </h1>
                         <p className="text-[14px] text-muted mt-1.5 leading-relaxed">
                             {isSetup
-                                ? `Hosts, passwords and keys are encrypted on this computer with AES-256-GCM. ${
+                                ? `Saved hosts, passwords and pasted keys are encrypted on this computer with AES-256-GCM. ${
                                       securityStatus.canRemember === false
                                           ? 'No system keychain was found, so ShellLeap will ask for this password each time it starts.'
-                                          : 'The password is remembered in your system keychain, so you won’t be asked again on this computer.'
+                                          : 'The password is remembered in your system keychain, so you won’t be asked at every start. After ShellLeap locks, you type it again.'
                                   }`
                                 : 'Enter your master password to decrypt your hosts and keys.'}
                         </p>
@@ -239,7 +244,13 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
             <ConfirmDialog
                 open={confirmQuit}
                 title="Quit ShellLeap?"
-                message={`${liveCount} ${liveCount === 1 ? 'session is' : 'sessions are'} still connected. Quitting ends ${liveCount === 1 ? 'it' : 'them'}.`}
+                message={
+                    <>
+                        {(liveCount > 0 || !openFiles) && <p>{`${liveCount} ${liveCount === 1 ? 'session is' : 'sessions are'} still connected. Quitting ends ${liveCount === 1 ? 'it' : 'them'}.`}</p>}
+                        {openFiles && <p className={liveCount > 0 ? 'mt-2 break-words' : 'break-words'}>{openFiles}</p>}
+                    </>
+                }
+                cancelLabel={openFiles ? 'Keep ShellLeap open' : undefined}
                 confirmLabel="Quit"
                 danger
                 onCancel={() => setConfirmQuit(false)}

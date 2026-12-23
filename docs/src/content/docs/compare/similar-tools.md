@@ -5,7 +5,7 @@ description: How ShellLeap compares with other tools that give coding agents SSH
 
 Two kinds of tools overlap with ShellLeap: tools that let a coding agent such as Claude Code work on your servers, and SSH clients. This page compares ShellLeap with the closest ones in each group.
 
-**How this was made.** The other tools' columns use only what their own pages said when we read them on 23 December 2026, quoted or paraphrased closely. We have not installed or tested any of them. "Not stated" means the page we read didn't say, not that the tool lacks it. Things change; if something here is wrong or out of date, please [open an issue](https://github.com/shareefsakk2/shellleap/issues) and we will fix it. ShellLeap's own column comes from its source code and docs for version 1.2.6.
+**How this was made.** The other tools' columns use only what their own pages said when we read them on 23 December 2026, quoted or paraphrased closely. We have not installed or tested any of them. "Not stated" means the page we read didn't say, not that the tool lacks it. Things change; if something here is wrong or out of date, please [open an issue](https://github.com/shareefsakk2/shellleap/issues) and we will fix it. ShellLeap's own column comes from its source code and docs for version 1.2.7.
 
 ## Which to pick
 

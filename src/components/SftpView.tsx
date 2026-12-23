@@ -8,6 +8,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useConnectionStore, type ConnectionState } from '@/stores/connectionStore';
 import { Folder, ArrowUp, RefreshCw, Upload, Download, Edit2, Trash2, Key, Pencil, ExternalLink, HardDrive, Server, Unplug, AlertCircle, FolderPlus, FilePlus } from 'lucide-react';
 import { useSftpAi } from './ai/SftpAi';
+import { aboutOpenFiles } from '@/lib/openFiles';
 import { Button, Dialog, ConfirmDialog, IconButton, Menu, MenuEntry, Input, Field, cn, Select } from './ui';
 import { buildTarget } from '@/lib/connectConfig';
 import { RETRY_DELAYS } from '@/lib/reconnect';
@@ -272,6 +273,14 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
     const markLostRef = useRef(markLost);
     markLostRef.current = markLost;
 
+    /** Asked before the user ends this connection, when files were opened here with "Edit remote". */
+    const [leaving, setLeaving] = useState<{ what: string; files: string; go: () => void } | null>(null);
+    const askLeave = async (what: string, go: () => void) => {
+        const files = await aboutOpenFiles([sessionId]);
+        if (files) setLeaving({ what, files, go });
+        else go();
+    };
+
     const disconnect = async () => {
         if (!sessionId) return;
         clearRetry();
@@ -535,8 +544,10 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             const dst = direction === 'upload'
                 ? remoteJoinPath(dstDir, f.name)
                 : await window.electron.invoke('local-path-join', dstDir, f.name);
-            batch.push({ transferId: newTransferId(), type: direction, name: f.name, src, dst, dstDir });
+            batch.push({ transferId: newTransferId(), type: direction, name: f.name, src, dst, dstDir, replace: !!there });
         }
+        const group = { id: newTransferId(), size: batch.length };
+        batch.forEach((j) => (j.batch = group));
         if (!mounted.current) return;
         // Warn before putting keys, .env files or tokens on a server
         if (direction === 'upload' && batch.length && !(await sftpAi.checkUpload(batch.map((j) => j.src)))) {
@@ -584,8 +595,8 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         let res: any;
         try {
             res = job.type === 'upload'
-                ? await window.electron.invoke('sftp-upload', { id: sessionId, localPath: job.src, remotePath: job.dst, transferId })
-                : await window.electron.invoke('sftp-download', { id: sessionId, remotePath: job.src, localPath: job.dst, transferId });
+                ? await window.electron.invoke('sftp-upload', { id: sessionId, localPath: job.src, remotePath: job.dst, transferId, replace: job.replace, batch: job.batch })
+                : await window.electron.invoke('sftp-download', { id: sessionId, remotePath: job.src, localPath: job.dst, transferId, replace: job.replace, batch: job.batch });
         } catch (e: any) {
             res = { success: false, error: e?.message || 'Transfer failed' };
         }
@@ -604,10 +615,14 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             });
             removeLater(transferId);
             setStatus(`${verb} complete: ${job.name}`);
+        } else if (res?.kept) {
+            patchTransfer(transferId, { status: 'kept' });
+            removeLater(transferId);
+            setStatus(`Not replaced: ${job.name}. You kept the old file.`);
         } else if (res?.cancelled) {
             patchTransfer(transferId, { status: 'cancelled' });
             removeLater(transferId);
-            setStatus(`${verb} cancelled: ${job.name}`);
+            setStatus(`${verb} cancelled: ${job.name}${res.note ? `. ${res.note}` : ''}`);
         } else {
             patchTransfer(transferId, { status: 'error', error: res?.error || 'Transfer failed' });
             setStatus(`${verb} failed: ${job.name}: ${res?.error || 'unknown error'}`);
@@ -658,7 +673,7 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
         setTransfers((prev) => {
             const next = new Map(prev);
             for (const [id, row] of prev) {
-                if (row.status === 'done' || row.status === 'cancelled' || row.status === 'error') next.delete(id);
+                if (row.status === 'done' || row.status === 'cancelled' || row.status === 'kept' || row.status === 'error') next.delete(id);
             }
             return next;
         });
@@ -981,22 +996,24 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
                     className="w-56"
                     placeholder="Select host…"
                     value={activeHostId}
-                    onChange={async (newId) => {
+                    onChange={(newId) => {
                         if (newId === activeHostId) return;
-                        if (conn !== 'idle') await disconnect();
-                        setActiveHostId(newId);
-                        setRemoteFiles([]);
-                        setRemotePath('.');
-                        setPathError((p) => ({ ...p, remote: null }));
-                        autoConnected.current = true;
-                        connect(newId);
+                        void askLeave('Change server', async () => {
+                            if (conn !== 'idle') await disconnect();
+                            setActiveHostId(newId);
+                            setRemoteFiles([]);
+                            setRemotePath('.');
+                            setPathError((p) => ({ ...p, remote: null }));
+                            autoConnected.current = true;
+                            connect(newId);
+                        });
                     }}
                     options={hosts.map((h: any) => ({ value: h.id, label: h.label, hint: h.address }))}
                 />
                 <Button
                     size="sm"
                     variant={isConnected ? 'secondary' : 'primary'}
-                    onClick={() => (isConnected || isConnecting || retryIn !== null ? disconnect() : isDown ? reconnect() : connect())}
+                    onClick={() => (isConnected ? void askLeave('Disconnect', disconnect) : isConnecting || retryIn !== null ? void askLeave('Stop connecting', disconnect) : isDown ? reconnect() : connect())}
                     disabled={!activeHostId}
                 >
                     {isConnecting || retryIn !== null ? 'Cancel' : isConnected ? 'Disconnect' : isDown ? 'Reconnect' : 'Connect'}
@@ -1249,6 +1266,20 @@ export function SftpView({ initialHostId, sessionId: propSessionId, active = tru
             {/* Replace / skip */}
             {sftpAi.element}
             <ConflictDialog conflict={conflict} applyAll={conflictApplyAll} setApplyAll={setConflictApplyAll} onAnswer={answerConflict} />
+
+            <ConfirmDialog
+                open={!!leaving}
+                title={`${leaving?.what ?? 'Disconnect'}?`}
+                message={<p className="break-words">{leaving?.files}</p>}
+                confirmLabel={leaving?.what ?? 'Disconnect'}
+                cancelLabel={isConnected ? 'Stay connected' : 'Cancel'}
+                danger
+                onConfirm={() => {
+                    leaving?.go();
+                    setLeaving(null);
+                }}
+                onCancel={() => setLeaving(null)}
+            />
 
             {/* Delete confirmation */}
             <ConfirmDialog

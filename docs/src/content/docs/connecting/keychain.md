@@ -29,15 +29,26 @@ OpenSSH and PEM keys are supported. Fill in **Passphrase** only if the key is en
 
 #### PuTTY keys
 
-ShellLeap reads only one kind of PuTTY (`.ppk`) key: RSA keys in the older version 2 format, whose first line starts with `PuTTY-User-Key-File-2`. PuTTY 0.75 and later save version 3 files unless you choose otherwise, and those are refused, as are Ed25519 and ECDSA keys in either version. DSA keys don't work in any format. The hint under **Paste key** in version 1.2.6 says PuTTY keys are supported; that is true only for this one kind.
+From version 1.2.7, ShellLeap reads PuTTY (`.ppk`) keys as they are, with or without a passphrase:
 
-Convert the key first. In PuTTYgen, load the `.ppk` file, then choose **Conversions → Export OpenSSH key** and save it under a new name. On Linux or macOS, with PuTTY's command-line tools:
+| Key type | Version 3 files (PuTTY 0.75 and later) | Version 2 files |
+| --- | --- | --- |
+| Ed25519 | Yes | Yes |
+| RSA | Yes | Yes |
+| ECDSA (nistp256, nistp384, nistp521) | Yes | Yes |
+| DSA, Ed448 | No | No |
+
+Paste the key or choose the file. If it has a passphrase, enter it under **Passphrase**. ShellLeap unlocks the key in memory when you connect and doesn't write the unlocked key anywhere.
+
+DSA and Ed448 keys don't work after converting either. Make a new Ed25519 key for those servers.
+
+ShellLeap refuses a key that asks for more than 256 MB of memory or a very long time to unlock. PuTTYgen's default settings are far below that. If you raised them, open the key in PuTTYgen and save it again with the default key file parameters.
+
+Version 1.2.6 and earlier read only RSA keys in version 2 files. There, update ShellLeap, or convert the key: in PuTTYgen, load the `.ppk` file and choose **Conversions → Export OpenSSH key**. On Linux or macOS, with PuTTY's command-line tools:
 
 ```bash
 puttygen mykey.ppk -O private-openssh -o mykey
 ```
-
-Use the new file in ShellLeap. It is the same key, so nothing changes on your servers. If the `.ppk` file had a passphrase, the new file has the same one: enter it under **Passphrase**. DSA and Ed448 keys don't work even after converting.
 
 ### SSH agent
 
@@ -47,7 +58,7 @@ On Windows, this means Windows' own OpenSSH agent. ShellLeap doesn't look for Pa
 
 ## The list
 
-Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it. **Not used by any host** doesn't count hosts that use the identity only as their [Agent login](/docs/connecting/production-servers/#agent-login). Check that before you delete it: without it, agents can connect with your own login. Use **Search identities** to find one.
+Each identity shows its type, such as **OpenSSH private key**, **PuTTY private key** or **Password**, and which hosts use it. **Not used by any host** doesn't count hosts that use the identity only as their [Agent login](/docs/connecting/production-servers/#agent-login). Check that before you delete it: without it, agents can connect with your own login. Use **Search identities** to find one.
 
 ## How they are stored
 

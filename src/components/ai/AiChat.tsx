@@ -630,7 +630,7 @@ function ChatInput({
                             }
                         }}
                         placeholder="Password or key for the terminal"
-                        aria-label="Password or key to type in the terminal. It never goes to AI."
+                        aria-label="Password or key to type in the terminal. It isn’t sent to AI."
                         className="flex-1 min-w-0 h-7 bg-transparent font-mono text-[13px] text-fg placeholder:font-sans placeholder:text-subtle outline-none"
                     />
                 ) : (
@@ -662,7 +662,7 @@ function ChatInput({
                         className="flex-1 min-w-0 min-h-7 max-h-[132px] py-1 pl-1.5 overflow-hidden resize-none bg-transparent text-[14px] leading-5 text-fg placeholder:text-subtle outline-none"
                     />
                 )}
-                <IconButton size="md" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It never goes to AI.'} onClick={() => (setKey(''), setSecret(!secret))}>
+                <IconButton size="md" active={secret} label={secret ? 'Back to asking AI' : 'Type a password or key in the terminal. It isn’t sent to AI.'} onClick={() => (setKey(''), setSecret(!secret))}>
                     <KeyRound size={14} className={secret ? 'text-warning' : undefined} />
                 </IconButton>
                 <IconButton size="md" label={secret ? 'Type it in the terminal and press Enter' : task ? 'Start the task' : 'Ask'} disabled={secret ? !key : !v.trim() || blocked} onClick={() => send(true)} className="disabled:opacity-40">
@@ -672,7 +672,7 @@ function ChatInput({
             <p className="flex flex-wrap items-center gap-1 text-[12px] text-subtle">
                 {secret ? (
                     <>
-                        Goes straight to the terminal, never to AI, and is hidden from later AI requests. <Kbd>Enter</Kbd> types it and presses Enter, <Kbd>Shift+Enter</Kbd> only types it.
+                        Goes to the terminal, not to AI. Later AI requests hide it where ShellLeap recognises it. <Kbd>Enter</Kbd> types it and presses Enter, <Kbd>Shift+Enter</Kbd> only types it.
                     </>
                 ) : typed ? (
                     'Typed in the terminal. It didn’t go to AI.'
