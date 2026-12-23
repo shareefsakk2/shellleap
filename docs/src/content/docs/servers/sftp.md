@@ -63,7 +63,13 @@ Running and finished transfers are listed at the bottom of the tab, with their p
 
 ## Edit a remote file
 
-Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. Each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. On Windows and macOS, each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+
+:::caution[On Linux, don't use Edit remote in version 1.2.6 or earlier]
+The file opens, but your saves may never reach the server, and ShellLeap doesn't tell you. Download the file, edit it on your computer and [upload it again](#upload-and-download) instead.
+
+If you have already used **Edit remote** on Linux, check the file on the server. Your changes may exist only in a copy under `/tmp` on your computer, which is usually cleared at a restart.
+:::
 
 Each save writes straight over the file on the server, and so does **Apply and upload** after an AI edit. If the connection drops partway, the file can be left incomplete, so keep a copy of an important file first. Each save also [resets the file's permissions](#upload-and-download), so set them again when you have finished.
 
