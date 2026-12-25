@@ -5,7 +5,7 @@ description: What ShellLeap is, what it does, and where your hosts and keys are 
 
 ShellLeap is a free, open-source SSH and SFTP client for Linux, Windows and macOS. It is released under the GNU General Public License v3.0 or later.
 
-There is no account and no cloud sync. Your hosts, passwords and keys stay on your computer, encrypted with a master password.
+There is no account and no cloud sync. Your hosts, passwords and keys stay on your computer. Saved hosts, passwords and pasted keys are encrypted with a master password.
 
 ![ShellLeap with two tabs open on web-01, an SSH terminal and an SFTP tab. The SFTP tab shows the local Downloads folder beside the server's /srv/app folder, with a terminal on the same server split below it.](/docs/media/shellleap-ssh-sftp-client.webp)
 
@@ -18,7 +18,7 @@ There is no account and no cloud sync. Your hosts, passwords and keys stay on yo
 - **Keychain.** Store a password or SSH key once and use it on as many hosts as you like. See [Keychain](/docs/connecting/keychain/).
 - **Jump hosts and port forwarding.** Reach a server through a bastion, and forward ports over the connection. See [Jump hosts](/docs/connecting/jump-hosts/) and [Port forwarding](/docs/servers/port-forwarding/).
 - **Host key checks and two-step logins.** You confirm a server's key the first time, and you are warned if it changes. One-time codes and other login questions are asked in the app.
-- **Import and backup.** Add hosts from `~/.ssh/config`, and move everything to another computer in one encrypted file.
+- **Import and backup.** Add hosts from `~/.ssh/config`, and move your hosts, passwords and keys to another computer in one encrypted file.
 
 ## Optional AI
 

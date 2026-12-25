@@ -9,7 +9,7 @@ An agent paired with ShellLeap can work on your servers, but ShellLeap doesn't g
 
 The agent never connects to a server itself. It asks ShellLeap to run a tool, such as "read this file on web-01". ShellLeap opens the SSH connection with the credentials in your vault, does the work, and sends back only the result.
 
-The credentials stay in ShellLeap's main process, decrypted only while ShellLeap is unlocked. No tool returns them:
+The credentials stay in ShellLeap, decrypted only while it is unlocked. No tool returns them:
 
 - **list_hosts** and **get_host** give the name, address, user, port, group, jump host and port forwards. Never passwords or keys.
 - The agent gets a token for ShellLeap, not for your servers. Revoke it, and the agent has nothing left.
