@@ -657,6 +657,11 @@ main {
   font-size: 1rem;
 }
 
+/* The band is orange in dark mode too, so the command keeps its light box */
+.release code {
+  background: #e7e7ea;
+}
+
 .files {
   width: 100%;
   border-collapse: collapse;
