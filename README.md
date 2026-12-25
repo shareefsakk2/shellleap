@@ -2,7 +2,7 @@
 
 # ShellLeap
 
-A free, open-source (GPL v3) SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer, encrypted with a master password.
+A free, open-source (GPL v3) SSH and SFTP client for Linux, Windows and Mac. No account, no cloud sync: your hosts and keys stay on your computer. Saved hosts, passwords and pasted keys are encrypted with a master password.
 
 Download it from [shellleap.com](https://shellleap.com/#download) or the [releases page](https://github.com/shareefsakk2/shellleap/releases/latest):
 
@@ -32,10 +32,10 @@ AI and agents are off until you turn them on. Without them, ShellLeap is an ordi
 - **Local terminal.** A shell on your own computer, in a tab next to your servers.
 - **Keyword highlighting.** Errors, warnings and IP addresses stand out in plain log output. Full-screen programs like vim are left alone.
 - **Host key checks and two-step logins.** You confirm a server's key the first time, and are warned if it changes. One-time codes and other login questions are asked in the app.
-- **Import and backup.** Add hosts from `~/.ssh/config`, and move everything to another computer in one encrypted file.
+- **Import and backup.** Add hosts from `~/.ssh/config`, and move your hosts, passwords and keys to another computer in one encrypted file.
 - **Keychain.** Store a password or SSH key once and use it on as many hosts as you like. Change it in one place.
 - **Jump hosts and port forwarding.** Reach a server through a bastion, and forward local ports to databases and other internal services.
-- **Encrypted vault.** Hosts and credentials are stored with AES-256-GCM under your master password. On a desktop with a system keychain, the password is remembered so you aren't asked at every start.
+- **Encrypted vault.** Saved hosts, passwords and pasted keys are stored with AES-256-GCM under your master password. On a desktop with a system keychain, the password is remembered so you aren't asked at every start; after ShellLeap locks, you type it again. Settings and the list of trusted server keys are not encrypted.
 
 ## Use it from a coding agent (MCP)
 

@@ -60,7 +60,7 @@
     <p>Each saved host opens as an SSH terminal or as an SFTP tab. The SFTP tab shows your own folders on the left and the server on the right; drag a file across to upload or download it, and split the tab to get a terminal on the same server below. Tabs can be dragged into order, duplicated, or reopened as SFTP.</p>
     <p>ShellLeap uses OpenSSH key files, passphrases and the OpenSSH agent as they are, and it can import hosts from your <code>~/.ssh/config</code>. It doesn't look for Pageant, so <a href="/docs/connecting/keychain/#ssh-agent">keys loaded only there don't work</a>. Jump hosts, agent forwarding, one-time codes, and local, remote and SOCKS port forwarding are all set per host.</p>
 
-    <p>Ed25519, RSA and ECDSA keys in PuTTY's <code>.ppk</code> format <a href="/docs/connecting/keychain/#putty-keys">work as they are</a>. Saved PuTTY sessions aren't imported, so you add those servers yourself.</p>
+    <p>Ed25519, RSA and ECDSA keys in PuTTY's <code>.ppk</code> format <a href="/docs/connecting/keychain/#putty-keys">work as they are</a>. In version 1.2.6 and earlier, most of them need converting first. Saved PuTTY sessions aren't imported, so you add those servers yourself.</p>
 
     <h2>How it compares</h2>
     <div class="table-scroll">
@@ -82,7 +82,7 @@
     <p class="note">From the <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/faq.html">PuTTY FAQ</a> and <a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/">wishlist</a>, and the WinSCP documentation (<a href="https://winscp.net/eng/docs/introduction">features</a>, <a href="https://winscp.net/eng/docs/integration_putty">PuTTY</a>, <a href="https://winscp.net/eng/docs/ui_login_tunnel">tunnels</a>, <a href="https://winscp.net/eng/docs/master_password">master password</a>), read on 23 December 2026. We didn’t install either.</p>
 
     <h2>Your logins, kept on your computer</h2>
-    <p>Hosts, passwords and private keys are encrypted with AES-256-GCM under one master password. Your system keychain can remember it, so most computers ask only once. There is no account and nothing is synced; an encrypted backup file moves everything to another computer. Each server's host key is confirmed once, and ShellLeap refuses to connect if it changes.</p>
+    <p>Saved hosts, passwords and pasted keys are encrypted with AES-256-GCM under one master password. Your system keychain can remember it, so you don't type it at every start; after ShellLeap locks, you type it again. There is no account and nothing is synced; an encrypted backup file moves your hosts, passwords and keys to another computer. Each server's host key is confirmed once, and ShellLeap refuses to connect if it changes.</p>
 
     <h2>When to keep PuTTY or WinSCP</h2>
     <ul>

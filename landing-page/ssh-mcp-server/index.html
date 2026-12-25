@@ -135,7 +135,7 @@ SHELLLEAP_TOKEN = 'TOKEN_FROM_SHELLLEAP'</code></pre>
     <p>Stop all agents cuts every agent off at once, though a command already running on a server or in your terminal tab may run on. Actions are recorded in an encrypted <a href="/docs/agents/activity-log/">activity log</a>, which can have gaps, for example when the disk is full.</p>
 
     <h2>Where your keys stay</h2>
-    <p>Your passwords and keys stay in ShellLeap’s encrypted vault. When the agent asks to read a file on web-01, ShellLeap opens the connection, does the work and sends back the result. The agent holds a token for ShellLeap, not for your servers, and no tool reads a saved password or key out of the vault. The agent reaches ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe), not over the network.</p>
+    <p>Saved passwords and pasted keys stay in ShellLeap’s encrypted vault; key files stay where they are on your computer. When the agent asks to read a file on web-01, ShellLeap opens the connection, does the work and sends back the result. The agent holds a token for ShellLeap, not for your servers, and no tool reads a saved password or key out of the vault. The agent reaches ShellLeap over a local socket in a folder only your user can open (on Windows, a local named pipe), not over the network.</p>
     <p>More detail: <a href="/docs/agents/keys/">how ShellLeap handles keys when an agent connects</a>.</p>
 
     <h2 id="limits">What it doesn’t protect you from</h2>

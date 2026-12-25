@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Free SSH &amp; SFTP Client with AI Agent Access | ShellLeap</title>
   <meta name="description"
-    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Hosts and keys are encrypted on your computer, and you set what AI agents may do.">
+    content="Free, open-source SSH and SFTP client for Linux, Windows and macOS. Saved passwords are encrypted on your computer, and you set what AI agents may do.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
@@ -40,7 +40,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "SSH client",
   "operatingSystem": "Linux, Windows, macOS",
-  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Optional AI help with your own key, and agent access (MCP) where you choose what each agent may do on each server. Hosts and keys are encrypted on your own computer; no account needed.",
+  "description": "Desktop SSH and SFTP client with saved hosts, tabs, split panes, a command palette, snippets, jump hosts, port forwarding and two-pane file transfers. Optional AI help with your own key, and agent access (MCP) where you choose what each agent may do on each server. Saved passwords and pasted keys are encrypted on your computer; no account needed.",
   "url": "https://shellleap.com/",
   "downloadUrl": "https://github.com/shareefsakk2/shellleap/releases/latest",
   "screenshot": "https://shellleap.com/media/shellleap-ssh-sftp-client.webp",
@@ -89,8 +89,8 @@
         <h1 id="hero-title">The free SSH and SFTP client where you hold the keys, even with AI agents.</h1>
         <div class="hero-side">
           <p class="lede">
-            ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Hosts and keys stay encrypted on
-            your computer, with no account. When you want help, ask for a command in plain words, or let agents like
+            ShellLeap is a free SSH and SFTP client for Linux, Windows and macOS. Saved passwords and pasted keys are
+            encrypted on your computer, with no account. When you want help, ask for a command in plain words, or let agents like
             Claude Code work on your servers, with the access you choose for each one.
           </p>
           <div class="actions">
@@ -308,11 +308,11 @@
         <dl class="facts">
           <div>
             <dt>Encrypted at rest</dt>
-            <dd>Hosts, passwords and private keys are encrypted with AES-256-GCM under your master password.</dd>
+            <dd>Saved hosts, passwords and pasted keys are encrypted with AES-256-GCM under your master password. Key files stay where they are. Settings and the list of trusted server keys are not encrypted.</dd>
           </div>
           <div>
-            <dt>Asked for once</dt>
-            <dd>Your system keychain remembers the master password, so most computers ask for it only once.</dd>
+            <dt>Remembered for you</dt>
+            <dd>Your system keychain can remember the master password, so you don’t type it at every start. After ShellLeap locks, you type it again.</dd>
           </div>
           <div>
             <dt>Moves in one file</dt>
@@ -379,6 +379,8 @@
         <p class="release"><a data-notes href="https://github.com/shareefsakk2/shellleap/releases/tag/v1.2.6">What’s new in <span data-version>1.2.6</span></a></p>
         <p class="release">From version 1.1, ShellLeap tells you when a new version is out.</p>
         <p class="release">Windows and macOS may warn you the first time, because the Windows installer isn’t signed and the macOS app isn’t notarized by Apple. What to click on <a href="/docs/getting-started/install/#first-launch-on-windows">Windows</a> and on <a href="/docs/getting-started/install/#first-launch-on-a-mac">a Mac</a>.</p>
+        <p class="release">On Ubuntu or Debian, open a terminal in the folder with the .deb package and run <code>sudo apt install ./shell-leap_*_amd64.deb</code>. <a href="/docs/getting-started/install/#linux">More about installing on Linux</a></p>
+        <p class="release">After installing, open ShellLeap and choose a master password. It can’t be reset. <a href="/docs/getting-started/first-start/">Your first start</a></p>
         <p class="release">GitHub builds the files from the <a href="https://github.com/shareefsakk2/shellleap">public code</a>, which <a href="https://github.com/shareefsakk2">shareefsakk2</a> maintains. There has been no independent security review. <a href="/docs/getting-started/install/#check-your-download">Check your download</a></p>
       </div>
       <table class="files">

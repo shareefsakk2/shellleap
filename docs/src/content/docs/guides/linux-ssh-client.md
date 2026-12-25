@@ -3,7 +3,7 @@ title: A free SSH and SFTP client for Linux
 description: A free, open-source SSH and SFTP client for Linux with saved hosts, tabs, two-pane SFTP and an encrypted vault. No account. A .deb, and an AppImage for other distributions.
 ---
 
-ShellLeap is a desktop SSH and SFTP client. It is free, open source (GPL v3 or later), and has no account and no cloud sync. Your hosts and keys stay on your computer, in a vault encrypted with a master password.
+ShellLeap is a desktop SSH and SFTP client. It is free, open source (GPL v3 or later), and has no account and no cloud sync. Your hosts and keys stay on your computer. Saved hosts, passwords and pasted keys are in a vault encrypted with a master password.
 
 This page is for people who use `ssh` from a terminal today and want to know what ShellLeap does on Linux, how to install it, and what it doesn't do.
 
