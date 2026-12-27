@@ -957,6 +957,28 @@ test('a copy is not looked at any more after Disconnect, and only by one timer w
     assert.equal(looks, 0);
 });
 
+test('a save that is still being written when the upload before it ends is not sent in part', { timeout: 30_000 }, async () => {
+    files('upload');
+    await edit();
+    const write = heldUp(), arrived: string[] = [];
+    saved = () => arrived.push(fs.readFileSync(r, 'utf8'));
+    how.onWrite = () => { write.reached(); return write.hold; };
+    fs.writeFileSync(opened, 'first');
+    await write.at;
+    fs.writeFileSync(opened, 'second');
+    await wait(1200); // it waits for the first one
+    fs.writeFileSync(opened, '');
+    for (let i = 0; i < 12; i++) {
+        fs.appendFileSync(opened, `line ${i}\n`);
+        if (i === 2) write.go();
+        await wait(250);
+    }
+    const third = fs.readFileSync(opened, 'utf8');
+    await settled(arrived, 2);
+    await wait(1700);
+    assert.deepEqual(arrived, ['first', third]);
+});
+
 test('a save from "Edit remote" never goes to the same address behind another jump host', async () => {
     files('upload');
     const net = require('net');

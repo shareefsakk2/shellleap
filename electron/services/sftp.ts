@@ -1034,7 +1034,9 @@ export function setupSFTPHandlers() {
                         decide();
                         if (!live) return; // refused above
                         // The editor may save again meanwhile: upload from a copy that is certainly one version
-                        const saved = handled = version();
+                        const saved = version();
+                        // Changed since it settled, for example during the upload before this one: it may be half-written
+                        if (timer || saved !== handled) return schedule();
                         await fs.promises.copyFile(localPath, snapshot);
                         if (version() !== saved) return schedule();
                         content = await localContent(snapshot);
