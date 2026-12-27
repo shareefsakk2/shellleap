@@ -29,13 +29,21 @@ Before an upload, ShellLeap checks the local files. If one looks like it holds s
 
 If a file with the same name is already there, ShellLeap asks **Replace file?** with **Cancel**, **Skip** and **Replace**. When several files clash, turn on **Apply to all remaining** to answer once.
 
+:::caution
+**Replace** writes straight over the old file. If you cancel the transfer or the connection drops, you can lose the old file, so keep a copy of anything you need.
+
+ShellLeap also asks the server to set every file it uploads to `666`, so other accounts on the server may be able to read and change it. This includes files saved from **Edit remote** and **Edit with AI…**. Afterwards, right-click the file, choose **Permissions** and set them again.
+:::
+
 ## Transfers
 
 Running and finished transfers are listed at the bottom of the tab, with their progress. Cancel one with its own button, or all with **Cancel all**.
 
 ## Edit a remote file
 
-Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. Each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+Right-click a file on the server and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. On Windows and macOS, each time you save, it uploads the file again. The status line shows **Synced:** and the file name.
+
+**On Linux, your changes are not uploaded, and ShellLeap doesn't tell you.** Download the file, edit it, then upload it instead.
 
 Files that would run instead of opening in an editor, such as `.exe` or `.bat` on Windows, are refused. Download them and open them yourself if you trust them.
 

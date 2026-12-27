@@ -25,7 +25,7 @@ Choose how to give the key:
 - **Paste key**: paste the key text, starting with `-----BEGIN OPENSSH PRIVATE KEY-----` or similar. It is stored in the encrypted vault.
 - **Key file**: give a path such as `~/.ssh/id_ed25519`. The file is read each time you connect, so it stays on disk and out of the app.
 
-OpenSSH, PEM and PuTTY (`.ppk`) keys are supported. Fill in **Passphrase** only if the key is encrypted.
+OpenSSH and PEM keys are supported. Of PuTTY (`.ppk`) files, only RSA keys in the older version 2 format work. Convert any other in PuTTYgen with **Conversions → Export OpenSSH key**, and use the exported file. Fill in **Passphrase** only if the key is encrypted.
 
 ### SSH agent
 
@@ -33,7 +33,7 @@ Uses the keys loaded in your running SSH agent. ShellLeap never sees the keys.
 
 ## The list
 
-Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it. **Not used by any host** means you can delete it safely. Use **Search identities** to find one.
+Each identity shows its type, such as **OpenSSH private key** or **Password**, and which hosts use it as their **Identity**. Hosts that use it only as their **Agent login** aren't counted, even when it says **Not used by any host**. Check your hosts' [Agent login](/docs/connecting/production-servers/#agent-login) before you delete one. Use **Search identities** to find one.
 
 ## How they are stored
 

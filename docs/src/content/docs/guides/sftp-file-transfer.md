@@ -32,6 +32,12 @@ Progress shows in the list at the bottom of the tab. **Cancel all** stops everyt
 
 ShellLeap asks **Replace file?** with **Cancel**, **Skip** and **Replace**. If several files clash, turn on **Apply to all remaining** and answer once.
 
+**Replace** writes straight over the old file. If you cancel the transfer or the connection drops, you can lose the old file, so keep a copy of anything you need.
+
+### Check the permissions afterwards
+
+ShellLeap asks the server to set every file it uploads to `666`, so other accounts on the server may be able to read and change it. Right-click the uploaded file, choose **Permissions** and set the ones you want, such as `644`, or `600` for a private file.
+
 ### The secrets check
 
 Before an upload, ShellLeap looks at the local files. If one looks like it holds secrets, such as a private key or an `.env` file, it asks **Upload files that may hold secrets?** with **Cancel upload** and **Upload anyway**. It is a prompt, not a block, and it works with AI off.
@@ -42,7 +48,9 @@ Select files in the server pane and drag them to the left pane, or right-click a
 
 ## Edit a file on the server
 
-Right-click a file in the server pane and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. Each time you save, it uploads the file again, and the status line shows **Synced:** and the file name.
+Right-click a file in the server pane and choose **Edit remote**. ShellLeap downloads it and opens it in your computer's default app for that file type. On Windows and macOS, each time you save, it uploads the file again, and the status line shows **Synced:** and the file name.
+
+**On Linux, your changes are not uploaded, and ShellLeap doesn't tell you.** Download the file, edit it, then upload it instead.
 
 Files that would run instead of opening in an editor, such as `.exe` or `.bat` on Windows, are refused.
 

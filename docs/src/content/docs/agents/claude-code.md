@@ -12,7 +12,7 @@ The idea: through ShellLeap, Claude Code never connects to your server itself. I
 - ShellLeap is [installed](/docs/getting-started/install/), open and **unlocked**. Agents only work while ShellLeap is open and unlocked.
 - You have at least one server saved. See [Hosts and groups](/docs/connecting/hosts-and-groups/).
 - Pick the server for this first session. A test or staging server is best.
-- **Optional, and a good idea:** give that server an **Agent login**, a separate low-privilege account that ShellLeap uses only when an agent connects. See [Production servers](/docs/connecting/production-servers/#agent-login).
+- **Optional, and a good idea:** save that server a second time with a low-privilege account as its **Username**, and let the agent use only that one. **Agent login** changes the password or key, not the account. See [Production servers](/docs/connecting/production-servers/#agent-login).
 - Servers that matter should be marked **Production**. Agents can't use a production server unless you choose otherwise, and giving an agent access to one asks for your master password.
 
 You don't need an AI provider set up in ShellLeap. The agent brings its own model.
@@ -90,7 +90,7 @@ Each entry is encrypted on its own and carries a hash of the one before it. If a
 
 **ShellLeap does not:**
 
-- **Stop an agent from printing a secret it can't recognise.** With **Full control**, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, not every secret. Even at **Read only**, the agent sees whatever your logs contain. Use a low-privilege **Agent login**, and **Read only** or **Ask before changes** where it matters.
+- **Stop an agent from printing a secret it can't recognise.** With **Full control**, an agent can run any command as the login it uses, including one that prints a file. ShellLeap replaces the secrets it recognises, not every secret. Even at **Read only**, the agent sees whatever your logs contain. Use [a host saved with a low-privilege account](/docs/connecting/production-servers/#agent-login), and **Read only** or **Ask before changes** where it matters.
 - **Control what Claude Code does outside ShellLeap.** If Claude Code can also run `ssh` in its own shell with your keys or your SSH agent, ShellLeap's levels don't apply to that. Claude Code has its own permission rules, which can deny commands such as `ssh`; see [its permissions page](https://code.claude.com/docs/en/permissions). That page also says such a rule "isn't a security boundary around the program", so don't rely on it alone.
 - **Work while ShellLeap is closed or locked.** The agent gets an error telling it to ask you to open and unlock ShellLeap.
 - **Type into local terminals on Windows.** Reading them works.

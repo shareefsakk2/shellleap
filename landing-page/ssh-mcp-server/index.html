@@ -57,7 +57,7 @@
       <li>Files whose name or folder shows they can hold secrets, such as private keys, <code>.env</code> files and credential files, are refused when an agent asks to read them. A copy under an unrelated name isn’t recognised, and a command you approve, or one run at Full control, can still print them.</li>
       <li>Saved passwords, keys, your hosts' environment values and known token formats are replaced with [REDACTED] in what the agent gets back. ShellLeap can’t recognise every secret.</li>
       <li>Agents can't type in a terminal that forwards your SSH agent to the server.</li>
-      <li>A host can have a separate agent login, so the agent connects as a low-privilege account.</li>
+      <li>To have the agent connect as a low-privilege account, save the server a second time with that account and let the agent use only that host. The “Agent login” setting changes the password or key, not the username.</li>
     </ul>
 
     <h2>You choose the access, per agent and per server</h2>

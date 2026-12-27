@@ -16,7 +16,7 @@ These are the messages ShellLeap shows when a connection fails.
 | `Authentication failed: check the username and login` | The username, password or key is wrong for this server. Check the host's **Username** and **Identity**. |
 | `Wrong password, try again` | The password you typed was refused. |
 | `The private key needs its passphrase (or the passphrase is wrong)` | Edit the identity in the Keychain and fill in **Passphrase**. |
-| `Cannot read the private key: unsupported or damaged key` | Use an OpenSSH, PEM or PuTTY (`.ppk`) key. |
+| `Cannot read the private key: unsupported or damaged key` | Use an OpenSSH or PEM key. Most PuTTY (`.ppk`) files don't work: see [Private key](/docs/connecting/keychain/#private-key) for how to convert one. |
 | `Cannot read key file …: file not found` | The identity points to a key file that isn't there. Fix the path in the Keychain. |
 | `No SSH agent found (SSH_AUTH_SOCK is not set)` | The identity uses **SSH agent**, but no agent is running for ShellLeap. Start one, or use a key instead. |
 | `Connection closed during login` | The server closed the connection while logging in. Check the server's auth log. |

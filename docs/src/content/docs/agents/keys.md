@@ -34,12 +34,12 @@ Agents can't type in a terminal that forwards your SSH agent to the server, beca
 
 ## A separate login if you want one
 
-Give a host an **Agent login**, a separate identity used when an agent connects. Pick a low-privilege account. See [Production servers](/docs/connecting/production-servers/#agent-login).
+Give a host an **Agent login**, a separate password or key used when an agent connects. The username stays the same, so this alone doesn't lower what the agent can do. For a low-privilege account, save the server a second time with that account. See [Production servers](/docs/connecting/production-servers/#agent-login).
 
 ## You see what it does
 
 Actions are recorded in the [Activity log](/docs/agents/activity-log/), and every change under **Ask before changes** waits for you.
 
 :::note
-An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and a low-privilege **Agent login**.
+An agent with **Full control** can still run any command as the login it uses, including commands that print a file. ShellLeap replaces the secrets it recognises in the output, but it can't recognise every secret. Use **Read only** or **Ask before changes** where that matters, and [a host saved with a low-privilege account](/docs/connecting/production-servers/#agent-login).
 :::

@@ -35,7 +35,14 @@ ShellLeap removes your saved passwords and keys from what it sends, whatever you
 
 ## Agent login
 
-**Agent login** is an identity used instead of the host's normal identity when an agent connects. Pick a low-privilege account. **Same as above** uses the normal one.
+**Agent login** is a password or key used instead of the host's normal identity when an agent connects. It doesn't change the username: the agent logs in as the host's **Username**, like you. **Same as above** uses the normal identity.
+
+If you delete that identity from the Keychain, the agent can end up connecting with your own login instead: ShellLeap tries the keys in your running SSH agent, then asks you for a password. Choose another **Agent login** before you delete one.
+
+To give agents a low-privilege account:
+
+1. Save the server a second time, with that account as the **Username** and its own password or key as the **Identity**.
+2. In **Settings → AI and agents**, give the agent access to the new host and set the original one to **Off**. Do this for each agent.
 
 ## Colour tag
 
