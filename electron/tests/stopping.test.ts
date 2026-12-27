@@ -21,7 +21,8 @@ function mock(rel: string, exports: any) {
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sl-stop-'));
-const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sl-stop-files-'));
+// The full name: ShellLeap refuses an agent a short one like RUNNER~1, which the temp folder can have on Windows
+const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sl-stop-files-')));
 const PASSWORD = 'test-only-master';
 
 /* ---------- Electron: handlers, one window, native questions ---------- */

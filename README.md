@@ -124,4 +124,4 @@ Open an [issue](https://github.com/shareefsakk2/shellleap/issues). Pull requests
 
 ShellLeap is open source under the [GNU General Public License v3.0 or later](LICENSE). You can use it for free, for any purpose, including at work. You can read the code, change it and share it. If you distribute a changed version, you have to publish its source under the same licence.
 
-Versions 1.0.0 and 1.0.1 were released under the PolyForm Shield License 1.0.0, and version 0.1.3 and earlier with an MIT notice; those copies keep the licence they were released with. Third-party libraries keep their own licences.
+Versions 1.0.0 and 1.0.1 were released under the PolyForm Shield License 1.0.0, and version 0.1.3 and earlier with an MIT notice; those copies keep the licence they were released with. Third-party libraries keep their own licences. The IBM Plex fonts in `public/fonts` are under the [SIL Open Font License 1.1](public/fonts/OFL.txt).

@@ -569,7 +569,8 @@ test('an uploaded file that replaces another keeps its permissions and owner', a
     grant('h-stg', { tier: 2 });
     answer = true;
     const fs = require('fs'), path = require('path');
-    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'shellleap-agent-up-'));
+    // The full name: a short one like RUNNER~1, as the temp folder can have on Windows, is refused
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(require('os').tmpdir(), 'shellleap-agent-up-')));
     const local_path = path.join(dir, 'report.txt');
     fs.writeFileSync(local_path, 'new text', { mode: 0o644 });
     const modes: number[] = [];
@@ -828,9 +829,22 @@ test('local tabs follow the This computer level: off, read, ask, full', async ()
     assert.equal((await call('read_terminal', { session_id: 'loc-1' })).isError, false);
     let r = await send('ls');
     assert.equal(r.isError, true);
-    assert.match(r.text, /read only/);
     assert.equal(asked, 0);
     assert.equal(typedLocal.length, 0);
+    if (process.platform === 'win32') {
+        // No typing into local tabs exists on Windows (see localTypingRefusal): refused at every level, without a window
+        answer = true;
+        for (const access of [{ tier: 1 }, { tier: 3 }, { tier: 3, auto: true }]) {
+            grant('@local', access);
+            r = await send('ls');
+            assert.equal(r.isError, true);
+            assert.match(r.text, /on Windows yet/);
+        }
+        assert.equal(asked, 0);
+        assert.equal(typedLocal.length, 0);
+        return;
+    }
+    assert.match(r.text, /read only/);
     // Ask before changes: a window every time; Deny types nothing
     grant('@local', { tier: 3 });
     answer = false;
@@ -901,7 +915,8 @@ test('lowering access stops a change that is already running', async () => {
 
 test('what a person approved is checked again: a folder or file swapped while the window was open', async () => {
     const { readdir } = fakeSftp;
-    const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'sl-test-'));
+    // The full name: a short one like RUNNER~1 is refused before what this checks
+    const dir = require('fs').realpathSync.native(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'sl-test-')));
     try {
         DIRS.add('/home/tester/tree');
         grant('h-stg', { tier: 3 });

@@ -52,7 +52,7 @@ function sources(dir: string): string[] {
 
 test('no session has a spelling language, so none downloads a dictionary', () => {
     const files = sources('electron').map((f) => parse(f, fs.readFileSync(f, 'utf8')));
-    const main = files.find((f) => f.fileName === path.join('electron', 'main.ts'));
+    const main = files.find((f) => f.fileName === 'electron/main.ts'); // TypeScript writes / on Windows too
     assert.ok(main && emptiesEverySession(main), 'main.ts empties the list for every new session');
     assert.deepEqual(files.flatMap(turnsOn), []);
 });

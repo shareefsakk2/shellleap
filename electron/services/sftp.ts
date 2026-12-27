@@ -55,6 +55,8 @@ const sftpSessions = new Map<string, SftpSession>();
 const pendingConnects = new Map<string, Promise<any>>();
 /** Bumped by every disconnect: a connect that finishes after one is thrown away. */
 const connectGeneration = new Map<string, number>();
+/** How often an opened copy is looked at, besides the system's own news of changes. */
+const LOOK_AGAIN_MS = 500;
 /** "Edit remote" file watchers, keyed `${id}:` and a hash of the server and the path. */
 const watchers = new Map<string, {
     close: () => void;
@@ -977,6 +979,8 @@ export function setupSFTPHandlers() {
                 let away = false, waiting = false;
                 // Disconnected, or the tab was closed: the watch goes on only to say that a save wasn't sent
                 let ended = false, fate = '';
+                /** The version that was handled last, sent or not: only another one is news. */
+                let handled = version();
                 const unsent = () => { const v = version(); return !!v && v !== copy.sent; };
                 /** Once: the message covers later saves too. */
                 const tellEnded = () => {
@@ -993,7 +997,8 @@ export function setupSFTPHandlers() {
                 const schedule = () => {
                     if (timer) clearTimeout(timer);
                     if (!ended) copy.busy = true;
-                    timer = setTimeout(() => { timer = null; if (ended && !syncing) tellEnded(); else void sync(); }, 500);
+                    const now = handled = version();
+                    timer = setTimeout(() => { timer = null; if (version() !== now) schedule(); else if (ended && !syncing) tellEnded(); else void sync(); }, 500);
                 };
                 const sync = async () => {
                     if (syncing) { again = true; return; }
@@ -1029,7 +1034,7 @@ export function setupSFTPHandlers() {
                         decide();
                         if (!live) return; // refused above
                         // The editor may save again meanwhile: upload from a copy that is certainly one version
-                        const saved = version();
+                        const saved = handled = version();
                         await fs.promises.copyFile(localPath, snapshot);
                         if (version() !== saved) return schedule();
                         content = await localContent(snapshot);
@@ -1075,6 +1080,7 @@ export function setupSFTPHandlers() {
                         if (sendingTo.get(place) === sending) sendingTo.delete(place);
                         over();
                         syncing = false;
+                        if (again && version() === copy.sent) again = false; // late news of what was just sent
                         if (watchers.get(watcherKey) === self) copy.busy = !ended && (again || !!timer);
                         // A save landed while uploading: send the newer copy too
                         if (ended) tellEnded();
@@ -1086,15 +1092,27 @@ export function setupSFTPHandlers() {
                 // Editors also fire several events per save; upload once things settle.
                 const watcher = fs.watch(fileDir, (_evt: string, changed: string | null) => {
                     if (changed && changed !== name) return;
-                    // News about the download itself, or about a save that has already arrived
-                    if (!syncing && version() === copy.sent) return;
+                    // News about the download itself, or about a save that was already dealt with
+                    const now = version();
+                    if (now === handled || (!syncing && now === copy.sent)) return;
                     schedule();
                 });
+                // That news can be missing: macOS starts watching a moment later, and starts over for every
+                // file when another one is opened or closed. A save made then would be lost without a word.
+                // Only a copy that stayed the same between two looks: it may still be being written.
+                let last = handled;
+                const looks = setInterval(() => {
+                    const now = version(), same = now === last;
+                    last = now;
+                    if (now && same && now !== handled && now !== copy.sent) schedule();
+                }, LOOK_AGAIN_MS);
+                looks.unref();
                 const self = {
                     file: () => (ended ? null : { name, unsent: unsent() }),
                     ended: () => {
                         ended = true;
                         waiting = false;
+                        clearInterval(looks);
                         if (timer) clearTimeout(timer);
                         timer = null;
                         copy.busy = syncing;
@@ -1109,6 +1127,7 @@ export function setupSFTPHandlers() {
                     },
                     waiting: () => waiting,
                     close: () => {
+                        clearInterval(looks);
                         if (timer) clearTimeout(timer);
                         timer = null;
                         copy.busy = syncing;

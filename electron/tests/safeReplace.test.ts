@@ -870,6 +870,93 @@ test('edits that were not uploaded are still offered after ShellLeap was restart
 const listen = () => { const told: any[] = []; saved = (p) => told.push(p); return told; };
 const settled = async (told: any[], n = 1) => { for (let i = 0; i < 400 && told.length < n; i++) await wait(25); return told; };
 
+/** The system's news about changed files, as a Mac may give it: missing, or later than it should be. */
+const watchFor = (t: any) => {
+    const { watch } = fs, news: (() => void)[] = [];
+    (fs as any).watch = (_dir: string, tell: (e: string, name: string) => void) => { news.push(() => tell('change', path.basename(opened))); return { close() {} }; };
+    t.after(() => { (fs as any).watch = watch; });
+    return { late: () => news.at(-1)!() };
+};
+
+test('"Edit remote" sends every save, also when the system gives no news of it: once each', { timeout: 30_000 }, async (t) => {
+    files('upload');
+    watchFor(t);
+    await edit();
+    const told = listen();
+    for (const [i, text] of ['at once', 'later'].entries()) {
+        fs.writeFileSync(opened, text);
+        await settled(told, i + 1);
+        assert.equal(fs.readFileSync(r, 'utf8'), text);
+        await wait(1700);
+        assert.deepEqual(told.map((p) => p.status), Array(i + 1).fill('synced'));
+    }
+    clean();
+});
+
+test('news of a save that comes late, during its upload or after it, does not send it again', { timeout: 30_000 }, async (t) => {
+    files('upload');
+    const { late } = watchFor(t);
+    await edit();
+    const told = listen(), write = heldUp();
+    let writes = 0;
+    how.onWrite = () => { writes++; write.reached(); return write.hold; };
+    late(); // about the download
+    fs.writeFileSync(opened, 'saved');
+    await write.at;
+    late();
+    await wait(700);
+    write.go();
+    await settled(told);
+    late();
+    await wait(1700);
+    assert.deepEqual(told.map((p) => p.status), ['synced']);
+    assert.equal(writes, 1);
+    assert.equal(fs.readFileSync(r, 'utf8'), 'saved');
+});
+
+test('without news from the system, a file that is still being written is not sent in part', { timeout: 30_000 }, async (t) => {
+    files('upload');
+    watchFor(t);
+    await edit();
+    const told = listen();
+    fs.writeFileSync(opened, '');
+    for (let i = 0; i < 12; i++) { fs.appendFileSync(opened, `line ${i}\n`); await wait(250); assert.deepEqual(told, []); intact(r); }
+    await settled(told);
+    assert.deepEqual(told.map((p) => p.status), ['synced']);
+    assert.equal(fs.readFileSync(r, 'utf8').split('\n').length, 13);
+});
+
+test('without news from the system, a save that was refused is not tried again by itself', { timeout: 30_000 }, async (t) => {
+    files('upload');
+    watchFor(t);
+    await edit();
+    fs.writeFileSync(r, 'changed on the server');
+    const told = listen();
+    fs.writeFileSync(opened, 'mine');
+    await settled(told);
+    await wait(1700);
+    assert.deepEqual(told.map((p) => p.status), ['error']);
+    assert.equal(asked.length, 1);
+    assert.equal(fs.readFileSync(r, 'utf8'), 'changed on the server');
+});
+
+test('a copy is not looked at any more after Disconnect, and only by one timer when it was opened twice', { timeout: 30_000 }, async (t) => {
+    files('upload');
+    watchFor(t);
+    await edit();
+    await edit();
+    const { statSync } = fs;
+    let looks = 0;
+    (fs as any).statSync = (p: any, ...more: any[]) => { if (p === opened) looks++; return (statSync as any)(p, ...more); };
+    t.after(() => { (fs as any).statSync = statSync; });
+    await wait(2200);
+    assert.ok(looks >= 2 && looks <= 5, `${looks} looks in 2.2 seconds`);
+    await handlers['sftp-disconnect'](ev, { id });
+    looks = 0;
+    await wait(1500);
+    assert.equal(looks, 0);
+});
+
 test('a save from "Edit remote" never goes to the same address behind another jump host', async () => {
     files('upload');
     const net = require('net');

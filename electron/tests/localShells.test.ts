@@ -163,7 +163,11 @@ test('shell routing: each call goes to the tab’s own kind, by session id', () 
 
 /* ---------- AI tasks in a local tab ---------- */
 
-test('local task: a change needs your yes, and Deny types nothing', async () => {
+// The feature doesn't exist on Windows: PowerShell and cmd don't clear a half-typed line (localTypingRefusal).
+// That it is refused there is checked below, on every system.
+const skip = process.platform === 'win32' && 'AI tasks don’t type into local tabs on Windows';
+
+test('local task: a change needs your yes, and Deny types nothing', { skip }, async () => {
     // A saved server's level never applies to this computer
     taskAccess = { 'h-stg': 'full' };
     replies = ['RUN: touch ~/notes.txt'];
@@ -186,7 +190,7 @@ test('local task: a change needs your yes, and Deny types nothing', async () => 
     assert.ok(audits.some((a) => a.action === 'ai-agent:command' && a.decision === 'denied'));
 });
 
-test('local task: a destructive command asks in red', async () => {
+test('local task: a destructive command asks in red', { skip }, async () => {
     replies = ['RUN: rm -rf ~/old-builds'];
     await runTask('loc-1', 'clean up');
     assert.equal(asks.length, 1);
@@ -196,7 +200,7 @@ test('local task: a destructive command asks in red', async () => {
     assert.equal(localTyped.length, 0);
 });
 
-test('local task: an approved change and a read-only command run in the local tab; output is redacted', async () => {
+test('local task: an approved change and a read-only command run in the local tab; output is redacted', { skip }, async () => {
     localReply = (cmd) => `${cmd}\r\nPGPASSWORD=secretpw\r\nme@box:~$ `;
     replies = ['RUN: df -h', 'RUN: mkdir ~/tmp-ai', 'DONE: all good'];
     answer = true;
