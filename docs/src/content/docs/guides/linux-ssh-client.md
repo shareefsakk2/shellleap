@@ -21,14 +21,14 @@ Download either from the [releases page](https://github.com/shareefsakk2/shellle
 For the `.deb`, install it with apt so it can pull in what it needs. Use the file name of the version you downloaded:
 
 ```bash
-sudo apt install ./shell-leap_1.2.5_amd64.deb
+sudo apt install ./shell-leap_1.2.6_amd64.deb
 ```
 
 For the AppImage, make it executable and run it:
 
 ```bash
-chmod +x ShellLeap-1.2.5.AppImage
-./ShellLeap-1.2.5.AppImage
+chmod +x ShellLeap-1.2.6.AppImage
+./ShellLeap-1.2.6.AppImage
 ```
 
 Each file is over 90 MB because ShellLeap is an Electron app. There is no `.rpm`, Flatpak or Snap package, and the project doesn't publish a list of tested distributions.

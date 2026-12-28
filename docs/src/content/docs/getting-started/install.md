@@ -17,7 +17,7 @@ Download ShellLeap from [shellleap.com](https://shellleap.com/#download) or from
 **.deb package.** Install it with apt, which also pulls in what it needs:
 
 ```bash
-sudo apt install ./shell-leap_1.2.5_amd64.deb
+sudo apt install ./shell-leap_1.2.6_amd64.deb
 ```
 
 Use the file name of the version you downloaded.
@@ -31,7 +31,7 @@ chmod +x ShellLeap-*.AppImage
 
 ## Windows
 
-Run `ShellLeap-Setup-<version>.exe`, for example `ShellLeap-Setup-1.2.5.exe`.
+Run `ShellLeap-Setup-<version>.exe`, for example `ShellLeap-Setup-1.2.6.exe`.
 
 ### First launch on Windows
 
