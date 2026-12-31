@@ -1,0 +1,44 @@
+name: Commit rules
+
+# Fails when a new commit carries an AI co-author trailer or a "Generated with" line.
+# See CLAUDE.md.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check new commit messages
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$BASE..$HEAD_SHA"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            # New branch or tag: only the commits master doesn't have yet
+            range="origin/master..$HEAD_SHA"
+          else
+            range="$BEFORE..$HEAD_SHA"
+          fi
+          bad=$(git log --format='%h %s' -i -E \
+            --grep='^co-authored-by:.*(claude|anthropic)' \
+            --grep='generated with .*claude' "$range")
+          if [ -n "$bad" ]; then
+            echo "These commits carry an AI attribution line. Remove it (see CLAUDE.md):"
+            echo "$bad"
+            exit 1
+          fi
+          echo "No AI attribution lines in $range"
